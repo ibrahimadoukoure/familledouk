@@ -1,0 +1,109 @@
+import type { Currency } from './money'
+import type { ISODate, Month } from './dates'
+
+export interface HistoryItem {
+  at: string
+  action: 'création' | 'modification' | 'suppression' | 'restauration'
+  /** Valeurs précédentes des champs modifiés. */
+  before?: Record<string, unknown>
+}
+export interface Base {
+  id: string
+  createdAt: string
+  updatedAt: string
+  /** Suppression réversible : la fiche sort de tous les calculs mais reste dans la corbeille. */
+  deletedAt?: string
+  history: HistoryItem[]
+}
+
+export interface Member extends Base { name: string; common: boolean }
+
+export type AccountType = 'banque' | 'especes' | 'mobile' | 'epargne' | 'placement'
+export interface Account extends Base {
+  name: string; type: AccountType; currency: Currency
+  opening: number; openingDate: ISODate; ownerId: string; archived: boolean
+}
+
+export type Nature = 'fixe' | 'variable'
+export interface Category extends Base {
+  name: string; kind: 'depense' | 'revenu'; parentId?: string
+  nature: Nature; obligatory: boolean; archived: boolean
+  /** Nom d'une icône de ui/icons ; absent : icône proposée. */
+  icon?: string
+}
+
+export interface Payment {
+  id: string; date: ISODate; accountId: string
+  /** Part réglée, dans la devise de l'opération. */
+  amount: number
+  /** Montant réellement débité ou crédité, dans la devise du compte. Égal à `amount` si même devise. */
+  accountAmount: number
+  method: string
+}
+/** Dépense, facture ou revenu. Le statut n'est jamais stocké : il se déduit des paiements. */
+export interface Entry extends Base {
+  kind: 'depense' | 'revenu'; title: string; amount: number; currency: Currency
+  categoryId: string; memberId: string; date: ISODate; due?: ISODate
+  nature: Nature; obligatory: boolean; unplanned: boolean
+  payments: Payment[]; note: string
+  recurringId?: string; occurrence?: ISODate; expected?: number
+}
+
+export type Frequency = 'hebdo' | 'mensuel' | 'trimestriel' | 'annuel' | 'perso'
+export interface Recurring extends Base {
+  kind: 'depense' | 'revenu'; title: string; amount: number; currency: Currency
+  categoryId: string; memberId: string; accountId: string; method: string
+  frequency: Frequency; every: number; unit: 'jours' | 'mois'
+  start: ISODate; end?: ISODate; nature: Nature; obligatory: boolean
+  skipped: ISODate[]; archived: boolean; note: string
+}
+
+export interface Transfer extends Base {
+  fromId: string; toId: string; date: ISODate
+  /** Montant quittant le compte source, hors frais, dans sa devise. */
+  sent: number
+  /** Frais débités en plus du compte source, dans sa devise. */
+  fees: number
+  /** Montant arrivé sur le compte destinataire, dans sa devise. */
+  received: number
+  rateDate?: ISODate; rateSource: string; note: string
+}
+
+/** Écart constaté au rapprochement : ni revenu ni dépense, toujours motivé. */
+export interface Adjustment extends Base { accountId: string; date: ISODate; amount: number; reason: string }
+
+export interface BudgetLine { categoryId: string; initial: number; revised: number }
+export interface Budget extends Base {
+  month: Month; currency: Currency
+  income: { initial: number; revised: number }
+  lines: BudgetLine[]
+}
+
+export interface Goal extends Base {
+  name: string; kind: 'projet' | 'placement'; accountId: string
+  target: number; end?: Month; priority: 'haute' | 'normale' | 'basse'; note: string; archived: boolean
+}
+
+export interface Rate extends Base { date: ISODate; xofPerCad: string; source: string }
+
+export interface Settings {
+  displayCurrency: Currency
+  country: 'CI' | 'CA'
+  timezone: string
+  /** « historique » : taux connu à la date de chaque opération ; « rapport » : dernier taux connu. */
+  valuation: 'historique' | 'rapport'
+  staleDays: number; alertDays: number; lockMinutes: number
+}
+
+export interface Doc {
+  schema: 1
+  members: Member[]; accounts: Account[]; categories: Category[]; entries: Entry[]
+  recurring: Recurring[]; transfers: Transfer[]; adjustments: Adjustment[]
+  budgets: Budget[]; goals: Goal[]; rates: Rate[]
+  settings: Settings
+}
+export type Collections = Omit<Doc, 'schema' | 'settings'>
+export type CollectionName = keyof Collections
+export type RecordOf<K extends CollectionName> = Collections[K][number]
+export type Draft<T> = Omit<T, keyof Base> & { id?: string }
+export type Errors = Record<string, string>

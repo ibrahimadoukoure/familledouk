@@ -1,0 +1,69 @@
+# Architecture de la version 2
+
+Application locale : tout s'exécute dans le navigateur, rien n'est transmis. React et TypeScript, construits par Vite en un seul fichier HTML.
+
+```
+app/src/domain/    calculs et règles, sans interface ni stockage
+  money.ts         montants entiers, lecture, format, conversion exacte (BigInt)
+  dates.ts         dates civiles et mois, « aujourd'hui » selon le fuseau
+  types.ts         schéma des données
+  engine.ts        soldes, flux, consolidation, indicateurs du mois, bilans, définitions
+  recurring.ts     échéances calculées depuis les récurrences
+  budget.ts        suivi, proposition et révision des budgets
+  commands.ts      toute écriture : validation, identifiant, historique, corbeille
+  check.ts         contrôle d'intégrité à l'ouverture et à la restauration
+  legacy.ts        reprise des sauvegardes de la version 1
+  journal.ts, csv.ts
+app/src/services/  crypto.ts (AES-GCM, PBKDF2), vault.ts (IndexedDB, copies, sauvegardes)
+app/src/ui/        écrans, formulaires, graphiques SVG, réglages
+app/public/        manifeste, icônes et service worker (réseau d'abord, fichiers de l'application seulement)
+```
+
+`domain` ne dépend ni de `services` ni de `ui`. Une synchronisation future remplacera ou complétera `vault.ts` sans toucher aux calculs.
+
+## Schéma
+
+| Collection | Rôle | Liens |
+|---|---|---|
+| `members` | Monsieur, Madame, Commun, autres | |
+| `accounts` | Banque, espèces, Mobile Money, épargne, placement ; devise et solde d'ouverture daté | titulaire |
+| `categories` | Dépenses et revenus, un niveau de sous-catégories | mère |
+| `entries` | Dépense, facture ou revenu, avec sa liste de paiements | catégorie, personne, compte par paiement, récurrence |
+| `recurring` | Modèles d'échéances | catégorie, personne, compte |
+| `transfers` | Virement ou change : envoyé, frais, reçu, source et date du taux | deux comptes |
+| `adjustments` | Écarts de rapprochement motivés | compte |
+| `budgets` | Un par mois et par devise, montants initiaux et révisés | catégories |
+| `goals` | Projet ou placement adossé à un compte d'épargne ou de placement | compte |
+| `rates` | XOF pour 1 CAD, date, source | |
+
+Chaque fiche porte un identifiant unique, ses dates et son historique. Une suppression pose `deletedAt`.
+
+## Règles de calcul
+
+- Un montant est un entier : franc pour XOF, cent pour CAD. Aucun flottant dans un calcul monétaire.
+- Le statut d'une facture n'est pas stocké. Reste = montant − somme des paiements.
+- Solde d'un compte = ouverture + encaissements − paiements + virements reçus − (virements émis + frais) + ajustements, jusqu'à la date voulue.
+- Revenus et dépenses ne viennent que des paiements. Un virement, un change, une ouverture ou un ajustement n'en crée pas ; seuls les frais sont une dépense.
+- Une échéance récurrente est calculée, jamais enregistrée d'office. Une même échéance ne peut être enregistrée qu'une fois.
+- Un budget ne suit que les dépenses de sa devise. Un mois passé ne peut plus être modifié.
+- Une conversion est arrondie au plus proche, une fois par sous-total de même taux. Sans taux, le montant est affiché à part.
+- Les formules des indicateurs sont dans `DEFINITIONS` (`engine.ts`) et affichées dans l'application.
+
+## Sécurité et données
+
+- Chiffrement AES-GCM 256, clé dérivée de la phrase secrète par PBKDF2-SHA-256, 600 000 itérations. La phrase n'est stockée nulle part et ne peut pas être récupérée.
+- La politique de sécurité de la page interdit toute connexion réseau et tout script autre que celui du fichier.
+- Chaque écriture vérifie la révision dans la même transaction, ce qui empêche deux onglets de s'écraser.
+- Douze copies chiffrées au plus : une par jour de modification, et une avant chaque restauration.
+- La phrase secrète protège l'accès à l'appareil. Elle ne distingue pas les membres du foyer : il n'y a pas encore de comptes ni de droits individuels.
+
+## Retour arrière
+
+La version 1 n'est pas modifiée et garde son propre stockage (`localStorage`). La version 2 utilise une base IndexedDB séparée. Revenir en arrière consiste à rouvrir l'ancienne adresse ; les opérations saisies entre-temps dans la version 2 n'y seront pas.
+
+## Version 2.1
+
+- Le nom affiché est « Gestion Douk family ». La base `family-finance-os` et l'extension `.ffos` gardent leur nom : les données et sauvegardes de la 2.0 restent lisibles.
+- `domain/series.ts` calcule la courbe de trésorerie ; son dernier point du mois courant égale l'indicateur « Fin de mois estimée » (testé).
+- Le mode découverte utilise `DemoSession`, en mémoire : aucune écriture dans le coffre.
+- Le manifeste et le service worker ne sont activés que sur un site ; un fichier ouvert localement s'en passe.
