@@ -28,6 +28,8 @@ export type Nature = 'fixe' | 'variable'
 export interface Category extends Base {
   name: string; kind: 'depense' | 'revenu'; parentId?: string
   nature: Nature; obligatory: boolean; archived: boolean
+  /** Nom d'une icône de ui/icons ; absent : icône proposée. */
+  icon?: string
 }
 
 export interface Payment {

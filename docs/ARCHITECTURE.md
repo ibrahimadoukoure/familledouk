@@ -15,7 +15,8 @@ app/src/domain/    calculs et règles, sans interface ni stockage
   legacy.ts        reprise des sauvegardes de la version 1
   journal.ts, csv.ts
 app/src/services/  crypto.ts (AES-GCM, PBKDF2), vault.ts (IndexedDB, copies, sauvegardes)
-app/src/ui/        écrans, formulaires, réglages
+app/src/ui/        écrans, formulaires, graphiques SVG, réglages
+app/public/        manifeste, icônes et service worker (réseau d'abord, fichiers de l'application seulement)
 ```
 
 `domain` ne dépend ni de `services` ni de `ui`. Une synchronisation future remplacera ou complétera `vault.ts` sans toucher aux calculs.
@@ -59,3 +60,10 @@ Chaque fiche porte un identifiant unique, ses dates et son historique. Une suppr
 ## Retour arrière
 
 La version 1 n'est pas modifiée et garde son propre stockage (`localStorage`). La version 2 utilise une base IndexedDB séparée. Revenir en arrière consiste à rouvrir l'ancienne adresse ; les opérations saisies entre-temps dans la version 2 n'y seront pas.
+
+## Version 2.1
+
+- Le nom affiché est « Gestion Douk family ». La base `family-finance-os` et l'extension `.ffos` gardent leur nom : les données et sauvegardes de la 2.0 restent lisibles.
+- `domain/series.ts` calcule la courbe de trésorerie ; son dernier point du mois courant égale l'indicateur « Fin de mois estimée » (testé).
+- Le mode découverte utilise `DemoSession`, en mémoire : aucune écriture dans le coffre.
+- Le manifeste et le service worker ne sont activés que sur un site ; un fichier ouvert localement s'en passe.

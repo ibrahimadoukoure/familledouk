@@ -45,8 +45,25 @@ async function write(next: Stored, expected: number | null, reason: string | nul
   await done
 }
 
+/** Ce que l'interface attend d'une session, chiffrée ou d'essai. */
+export interface Store {
+  readonly demo: boolean
+  save(doc: Doc, reason?: string | null): Promise<void>
+  reload(): Promise<Doc>
+  changePassphrase(current: string, next: string): Promise<void>
+}
+/** Mode découverte : tout reste en mémoire, rien n'est écrit sur l'appareil. */
+export class DemoSession implements Store {
+  readonly demo = true
+  constructor(private doc: Doc) {}
+  async save(doc: Doc) { this.doc = doc }
+  async reload() { return this.doc }
+  async changePassphrase(): Promise<void> { throw new Error('Indisponible avec les données d’exemple.') }
+}
+
 /** Session ouverte. La clé reste en mémoire, non exportable, et disparaît au verrouillage. */
-export class Session {
+export class Session implements Store {
+  readonly demo = false
   private constructor(private key: CryptoKey, private salt: string, private rev: number) {}
 
   static async create(passphrase: string, doc: Doc): Promise<Session> {

@@ -1,24 +1,41 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookOpen, ChartColumn, ChevronLeft, ChevronRight, House, LockKeyhole, PiggyBank, Plus, ReceiptText, Settings2, Wallet } from 'lucide-react'
+import { ArrowLeftRight, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
+import { LABEL, CURRENCIES } from './domain/money'
 import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
+import { setSettings } from './domain/commands'
 import { emptyDoc } from './domain/defaults'
+import { demoDoc } from './domain/demo'
+import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
-import { ConflictError, exists, Session } from './services/vault'
+import { ConflictError, DemoSession, exists, Session, type Store } from './services/vault'
+import { installable } from './services/install'
 import { AddMenu } from './ui/forms'
-import { Text } from './ui/kit'
-import { PASS_MIN, SettingsScreen } from './ui/settings'
-import { Ctx, errorsOf, type App, type View } from './ui/state'
-import { Accounts, BudgetScreen, Charges, Home, Journal, Reports } from './ui/views'
+import { Home } from './ui/home'
+import { Incomes } from './ui/income'
+import { Sheet, Text } from './ui/kit'
+import { Projects } from './ui/projects'
+import { Categories, Currencies, PASS_MIN, SettingsScreen, VERSION } from './ui/settings'
+import { Ctx, errorsOf, useApp, type App, type View } from './ui/state'
+import { Accounts, BudgetScreen, Charges, Journal, Reports } from './ui/views'
 
-const TABS: [View, string, typeof House][] = [['accueil', 'Accueil', House], ['journal', 'Journal', BookOpen], ['charges', 'Charges', ReceiptText], ['budget', 'Budget', Wallet], ['comptes', 'Comptes', PiggyBank], ['bilan', 'Bilan', ChartColumn]]
-const TITLES: Record<View, string> = { accueil: 'Budget du foyer', journal: 'Journal', charges: 'Charges', budget: 'Budget', comptes: 'Comptes et projets', bilan: 'Bilan', reglages: 'Réglages' }
+const APP = 'Gestion Douk family'
+const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
+  { group: 'Au quotidien', items: [['accueil', 'Accueil', House], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
+  { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['projets', 'Épargne et projets', Target], ['bilan', 'Bilan', ChartColumn]] },
+  { group: 'Configuration', items: [['devises', 'Devises et taux', Coins], ['categories', 'Catégories', Tags], ['reglages', 'Réglages', Settings2]] },
+]
+const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['accueil', 'journal', 'budget']
+const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View, string>
+const SCREENS: Record<View, () => React.ReactNode> = { accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, devises: Currencies, categories: Categories, reglages: SettingsScreen }
+const MONTHLY: View[] = ['accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
+installable()
 
 function Root() {
   const [state, setState] = useState<'chargement' | 'nouveau' | 'verrouille' | 'indisponible'>('chargement')
-  const [open, setOpen] = useState<{ session: Session; doc: Doc } | null>(null)
+  const [open, setOpen] = useState<{ session: Store; doc: Doc } | null>(null)
   const check = useCallback(() => {
     setOpen(null)
     if (!globalThis.crypto?.subtle) return setState('indisponible')
@@ -28,7 +45,7 @@ function Root() {
   return open ? <Main session={open.session} first={open.doc} lock={check} /> : <Gate state={state} enter={setOpen} />
 }
 
-function Gate({ state, enter }: { state: string; enter: (x: { session: Session; doc: Doc }) => void }) {
+function Gate({ state, enter }: { state: string; enter: (x: { session: Store; doc: Doc }) => void }) {
   const [a, setA] = useState(''), [b, setB] = useState(''), [errors, setErrors] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
   const fresh = state === 'nouveau'
   const submit = async (e: FormEvent) => {
@@ -40,19 +57,22 @@ function Gate({ state, enter }: { state: string; enter: (x: { session: Session; 
       if (fresh) { const doc = emptyDoc(); enter({ session: await Session.create(a, doc), doc }) } else enter(await Session.unlock(a))
     } catch (x) { setErrors({ a: errorsOf(x)._! }); setBusy(false) }
   }
-  return <main className="entry"><div className="brand"><img src={logo} alt="" />Family Finance OS</div>
-    <section className="safe"><div className="scene" /><form onSubmit={submit} noValidate>
-      <h1>{fresh ? 'Créer le budget du foyer' : 'Budget du foyer'}</h1>
+  return <main className="entry"><div className="brand"><img src={logo} alt="" />{APP}</div>
+    <section className="safe"><form onSubmit={submit} noValidate>
+      <h1>{fresh ? 'Créer le budget du foyer' : 'Bon retour'}</h1>
       {state === 'chargement' ? <p>Ouverture…</p> : state === 'indisponible' ? <p role="alert" className="error">Ce navigateur bloque le stockage ou le chiffrement. Ouvrez l’application en HTTPS, hors navigation privée.</p> : <>
         <p>{fresh ? 'Vos données sont chiffrées sur cet appareil avec votre phrase secrète. Il n’existe aucun moyen de la récupérer : notez-la en lieu sûr.' : 'Saisissez votre phrase secrète.'}</p>
         <Text label="Phrase secrète" name="a" type="password" auto={fresh ? 'new-password' : 'current-password'} value={a} set={setA} errors={errors} max={200} />
         {fresh && <Text label="Confirmer" name="b" type="password" auto="new-password" value={b} set={setB} errors={errors} max={200} />}
         <button className="cta wide" disabled={busy}>{busy ? 'Vérification…' : fresh ? 'Créer' : 'Déverrouiller'}</button></>}
-    </form></section></main>
+    </form>
+      <div className="try"><button className="soft wide" onClick={() => { const doc = demoDoc(todayIn('Africa/Abidjan')); enter({ session: new DemoSession(doc), doc }) }}>Découvrir avec des données d’exemple</button>
+        <p>Foyer fictif : rien n’est enregistré{state === 'verrouille' ? ' et votre budget n’est pas touché' : ''}.</p></div></section>
+    <p className="version">{APP}, {VERSION}</p></main>
 }
 
-function Main({ session, first, lock }: { session: Session; first: Doc; lock: () => void }) {
-  const [doc, setDoc] = useState(first), [view, setView] = useState<View>('accueil'), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState('')
+function Main({ session, first, lock }: { session: Store; first: Doc; lock: () => void }) {
+  const [doc, setDoc] = useState(first), [view, setView] = useState<View>('accueil'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState('')
   const current = useRef(first), writing = useRef(false)
   const zone = doc.settings.timezone
   const [today, setToday] = useState(() => todayIn(zone)), [month, setMonth] = useState(() => monthOf(todayIn(zone)))
@@ -91,20 +111,29 @@ function Main({ session, first, lock }: { session: Session; first: Doc; lock: ()
       return errorsOf(e)
     } finally { writing.current = false }
   }
-  const go = (v: View) => { setView(v); window.scrollTo(0, 0) }
-  const app: App = { doc, today, month, view, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast: setText, lock, session }
-  const Screen = { accueil: Home, journal: Journal, charges: Charges, budget: BudgetScreen, comptes: Accounts, bilan: Reports, reglages: SettingsScreen }[view]
+  const go: App['go'] = (v, f = {}) => { setFilters(f); setView(v); setVisit((n) => n + 1); setForm(null); window.scrollTo(0, 0) }
+  const app: App = { doc, today, month, view, filters, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast: setText, lock, session }
+  const Screen = SCREENS[view], add = () => setForm(<AddMenu />)
+  const link = ([v, l, Icon]: [View, string, LucideIcon], short = l) => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon /><span>{short}</span></button>
+  const currency = <div className="money" role="group" aria-label="Afficher les totaux en">{CURRENCIES.map((c) => <button key={c} aria-pressed={doc.settings.displayCurrency === c} onClick={() => doc.settings.displayCurrency !== c && void mutate((d) => setSettings(d, { displayCurrency: c }), `Totaux affichés en ${LABEL[c]}. Vos opérations ne changent pas.`)}>{LABEL[c]}</button>)}</div>
   return <Ctx.Provider value={app}>
-    <header><nav aria-label="Navigation principale"><div className="brand"><img src={logo} alt="" /><span>Family Finance OS</span></div>
-      <div className="tabs">{TABS.map(([v, l, Icon]) => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon /><span>{l}</span></button>)}</div>
-      <button className="icon" aria-label="Réglages" aria-current={view === 'reglages' ? 'page' : undefined} onClick={() => go('reglages')}><Settings2 /></button>
-      <button className="icon locknow" aria-label="Verrouiller" onClick={lock}><LockKeyhole /></button></nav></header>
-    <main><div className="top"><h1>{TITLES[view]}</h1>{view !== 'reglages' && <div className="controls">
-      {view !== 'comptes' && <div className="date"><button className="icon" aria-label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></button><span aria-live="polite">{showMonth(month)}</span><button className="icon" aria-label="Mois suivant" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></button></div>}
-      <button className="cta add" onClick={() => setForm(<AddMenu />)}><Plus />Ajouter</button></div>}</div>
-      <Screen /></main>
+    <nav className="side" aria-label="Navigation principale"><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>
+      {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => link(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
+    <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
+      {session.demo && <div className="demo" role="note"><span><b>Données d’exemple.</b> Rien n’est enregistré.</span><button onClick={lock}>Quitter</button></div>}
+      <main><div className="top"><h1>{TITLES[view]}</h1><div className="controls">
+        {MONTHLY.includes(view) && <div className="date"><button className="icon" aria-label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></button><button className="now" aria-live="polite" title="Revenir au mois en cours" onClick={() => setMonth(monthOf(today))}>{showMonth(month)}</button><button className="icon" aria-label="Mois suivant" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></button></div>}
+        <button className="cta add" onClick={add}><Plus />Ajouter</button></div></div>
+        <Screen key={visit} /></main></div>
+    <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => link(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => link(x))}
+      <button className={BOTTOM.includes(view) ? '' : 'active'} onClick={() => setForm(<MenuSheet />)}><Menu /><span>Menu</span></button></nav>
     {form}
     <div className="toast" role="status" aria-live="polite">{text && <span>{text}</span>}</div>
   </Ctx.Provider>
+}
+function MenuSheet() {
+  const { go, view, lock, session } = useApp()
+  return <Sheet title="Menu" dirty={false}><div className="menu grid2 all">{ITEMS.filter(([v]) => !BOTTOM.includes(v)).map(([v, l, Icon]) => <button type="button" key={v} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><i aria-hidden><Icon /></i><b>{l}</b></button>)}
+    <button type="button" onClick={lock}><i aria-hidden><LockKeyhole /></i><b>{session.demo ? 'Quitter la découverte' : 'Verrouiller'}</b></button></div></Sheet>
 }
 createRoot(document.getElementById('app')!).render(<Root />)

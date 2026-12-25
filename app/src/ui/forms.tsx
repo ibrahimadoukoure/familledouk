@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, ReceiptText, Target, type LucideIcon } from 'lucide-react'
 import { DECIMALS, effectiveRate, format, LABEL, parseAmount, parseRate, sum, toInput, type Currency } from '../domain/money'
 import { monthOf, showDate, showMonth, type Month } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS } from '../domain/defaults'
@@ -7,6 +8,7 @@ import { InvalidError, paymentsFor, remove, save, type PayMode } from '../domain
 import { findBudget, proposeBudget, reviseBudget } from '../domain/budget'
 import { entryFrom, type Planned } from '../domain/recurring'
 import type { Account, AccountType, Category, CollectionName, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
+import { CategoryIcon, iconName, ICONS } from './icons'
 import { accountOptions, Amount, categoryOptions, Check, Choice, Field, History, memberOptions, Pick, Sheet, Text, useSubmit } from './kit'
 import { useApp } from './state'
 
@@ -30,7 +32,7 @@ export function DeleteButton({ name, id, label = 'Supprimer' }: { name: Collecti
 }
 
 /** Dépense, facture ou revenu. */
-export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 'revenu'; entry?: Entry; planned?: Planned; preset?: { categoryId?: string; mode?: PayMode } }) {
+export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 'revenu'; entry?: Entry; planned?: Planned; preset?: { categoryId?: string; memberId?: string; due?: string; mode?: PayMode } }) {
   const { doc, today, show } = useApp()
   const { errors, setErrors, busy, run } = useSubmit()
   const income = kind === 'revenu'
@@ -46,8 +48,8 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
   const [f, setF] = useState({
     title: from?.title ?? '', currency: from?.currency ?? doc.accounts.find((a) => a.id === defaultAccount)?.currency ?? doc.settings.displayCurrency as Currency,
     amount: from ? toInput(from.amount, from.currency) : '', categoryId: firstCat,
-    memberId: from?.memberId ?? (income ? live(doc.members).find((m) => !m.common)?.id : live(doc.members).find((m) => m.common)?.id) ?? '',
-    date: from ? from.date > today && planned ? today : from.date : today, due: from?.due ?? '',
+    memberId: from?.memberId ?? preset?.memberId ?? (income ? live(doc.members).find((m) => !m.common)?.id : live(doc.members).find((m) => m.common)?.id) ?? '',
+    date: from ? from.date > today && planned ? today : from.date : today, due: from?.due ?? preset?.due ?? '',
     nature: from?.nature ?? cat0?.nature ?? 'variable', obligatory: from?.obligatory ?? cat0?.obligatory ?? false, unplanned: from?.unplanned ?? false,
     note: from?.note ?? '', repeat: '',
     mode: (entry ? (remaining(entry) <= 0 ? 'payee' : only ? 'partielle' : 'impayee') : preset?.mode ?? 'payee') as string,
@@ -57,11 +59,19 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
   const acc = doc.accounts.find((a) => a.id === f.accountId)
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
   const cross = !!acc && acc.currency !== f.currency
+  // Raccourcis : les catégories les plus utilisées, complétées par les plus courantes.
+  const [shortcuts] = useState(() => {
+    const used = new Map<string, number>(), usable = (id: string) => doc.categories.some((c) => c.id === id && c.kind === kind && !c.archived && !c.deletedAt)
+    for (const e of live(doc.entries)) if (e.kind === kind) used.set(e.categoryId, (used.get(e.categoryId) ?? 0) + 1)
+    const common = income ? ['rev-1', 'rev-2', 'rev-4', 'rev-9'] : ['marche', 'alimentation', 'eau', 'electricite', 'sante', 'carburant', 'divers', 'imprevus'].map((x) => 'cat-' + x)
+    return [...new Set([...[...used].sort((a, b) => b[1] - a[1]).map(([id]) => id), ...common])].filter(usable).slice(0, income ? 4 : 8)
+  })
   const pickCategory = (id: string) => {
     const c = doc.categories.find((x) => x.id === id)
     setF((x) => ({ ...x, categoryId: id, ...(c && !entry && !planned ? { nature: c.nature, obligatory: c.obligatory } : {}) }))
   }
-  const submit = () => run((d, clock) => {
+  const again = () => { setErrors({}); setF((x) => ({ ...x, amount: '', title: '', note: '', paid: '', accountAmount: '', repeat: '', unplanned: false })) }
+  const submit = (after?: () => void) => run((d, clock) => {
     const e: Errors = {}
     const amount = read(f.amount, f.currency, 'amount', e)
     const part = !many && f.mode === 'partielle' ? read(f.paid, f.currency, 'paid', e) : 0
@@ -79,22 +89,22 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
     const next = save(d, 'recurring', { id, kind, title, amount, currency: f.currency, categoryId: f.categoryId, memberId: f.memberId, accountId: f.accountId, method: f.method,
       frequency: f.repeat as Frequency, every: 1, unit: 'mois', start, nature: f.nature, obligatory: f.obligatory, skipped: [], archived: false, note: '' }, clock)
     return save(next, 'entries', { ...draft, recurringId: id, occurrence: start, expected: amount }, clock)
-  }, entry ? 'Correction enregistrée.' : income ? 'Revenu enregistré.' : 'Dépense enregistrée.')
+  }, entry ? 'Correction enregistrée.' : income ? 'Revenu enregistré.' : 'Dépense enregistrée.', after)
 
   return (
     <Sheet title={entry ? `Modifier : ${entry.title}` : planned ? `${planned.recurring.title} du ${showDate(planned.date)}` : income ? 'Nouveau revenu' : 'Nouvelle dépense ou facture'}
-      submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={entry && <DeleteButton name="entries" id={entry.id} />}>
+      submit="Enregistrer" onSubmit={() => submit()} errors={errors} busy={busy} danger={entry && <DeleteButton name="entries" id={entry.id} />}
+      extra={!entry && !planned && <button type="button" className="soft" disabled={busy} onClick={() => submit(again)}>Enregistrer et continuer</button>}>
       {planned && <p>Montant prévu : {format(planned.recurring.amount, planned.recurring.currency)}. Indiquez le montant réel.</p>}
-      <div className="two">
+      <div className={'amount' + (income ? ' in' : '')}>
         <Amount label="Montant" name="amount" currency={f.currency} value={f.amount} set={set('amount')} errors={errors} />
-        <Pick label="Devise" name="currency" value={f.currency} set={(v) => { set('currency')(v); setErrors({}) }} errors={errors} options={many || planned ? CUR.filter(([c]) => c === f.currency) : CUR} />
+        <Choice legend="Devise" name="currency" value={f.currency} set={(v) => { set('currency')(v); setErrors({}) }} options={(many || planned ? [f.currency] : ['XOF', 'CAD'] as const).map((c): [string, string] => [c, LABEL[c]])} />
       </div>
+      {!entry && !planned && <div className="chips" role="group" aria-label="Raccourcis">{shortcuts.map((id) => <button type="button" key={id} aria-pressed={f.categoryId === id} onClick={() => pickCategory(id)}><CategoryIcon doc={doc} id={id} />{doc.categories.find((c) => c.id === id)!.name}</button>)}</div>}
       <Pick label={income ? 'Source' : 'Catégorie'} name="categoryId" value={f.categoryId} set={pickCategory} errors={errors} empty="Choisir" options={categoryOptions(doc, kind, from?.categoryId)} />
       <Text label="Intitulé (facultatif)" name="title" value={f.title} set={set('title')} errors={errors} hint="Vide : le nom de la catégorie est repris." />
-      <div className="two">
-        <Text label={income ? 'Date prévue' : 'Date de la dépense'} name="date" type="date" value={f.date} set={set('date')} errors={errors} />
-        <Pick label={income ? 'Bénéficiaire' : 'Personne'} name="memberId" value={f.memberId} set={set('memberId')} errors={errors} options={memberOptions(doc)} />
-      </div>
+      <Choice legend={income ? 'Bénéficiaire' : 'Personne'} name="memberId" value={f.memberId} set={set('memberId')} options={memberOptions(doc)} />
+      <Text label={income ? 'Date prévue' : 'Date de la dépense'} name="date" type="date" value={f.date} set={set('date')} errors={errors} />
       {many ? <p className="note">{pays.length} paiements enregistrés, total {format(paidAmount(entry!), entry!.currency)}. Modifiez-les ci-dessous.</p> : <>
         <Choice legend={income ? 'Encaissement' : 'Paiement'} name="mode" value={f.mode} set={set('mode')} options={income ? [['payee', 'Encaissé'], ['partielle', 'En partie'], ['impayee', 'Attendu']] : [['payee', 'Payée'], ['partielle', 'En partie'], ['impayee', 'À payer']]} />
         {f.mode !== 'impayee' && <>
@@ -349,7 +359,7 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
 export function CategoryForm({ category }: { category?: Category }) {
   const { doc } = useApp()
   const { errors, busy, run } = useSubmit()
-  const [f, setF] = useState({ name: category?.name ?? '', kind: category?.kind ?? 'depense', parentId: category?.parentId ?? '', nature: category?.nature ?? 'variable', obligatory: category?.obligatory ?? false, archived: category?.archived ?? false })
+  const [f, setF] = useState({ name: category?.name ?? '', kind: category?.kind ?? 'depense', parentId: category?.parentId ?? '', nature: category?.nature ?? 'variable', obligatory: category?.obligatory ?? false, archived: category?.archived ?? false, icon: iconName(category) })
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
   const parents = live(doc.categories).filter((c) => c.kind === f.kind && !c.parentId && c.id !== category?.id).map((c): [string, string] => [c.id, c.name])
   return (
@@ -357,6 +367,7 @@ export function CategoryForm({ category }: { category?: Category }) {
       onSubmit={() => run((d, c) => { const { parentId, ...r } = f; return save(d, 'categories', { ...r, ...(category ? { id: category.id } : {}), name: f.name.trim(), ...(parentId ? { parentId } : {}) }, c) }, 'Catégorie enregistrée.')}>
       {!category && <Choice legend="Pour" name="kind" value={f.kind} set={(v) => { set('kind')(v); set('parentId')('') }} options={[['depense', 'Dépenses'], ['revenu', 'Revenus']]} />}
       <Text label="Nom" name="name" value={f.name} set={set('name')} errors={errors} />
+      <fieldset><legend>Icône</legend><div className="iconpick">{Object.entries(ICONS).map(([k, Icon]) => <button type="button" key={k} aria-label={'Icône ' + k} aria-pressed={f.icon === k} onClick={() => set('icon')(k)}><Icon /></button>)}</div></fieldset>
       <Pick label="Sous-catégorie de" name="parentId" value={f.parentId} set={set('parentId')} errors={errors} empty="Aucune (catégorie principale)" options={parents} />
       {f.kind === 'depense' && <><Choice legend="Type proposé" name="nature" value={f.nature} set={set('nature')} options={[['fixe', 'Fixe'], ['variable', 'Variable']]} /><Check label="Obligatoire par défaut" value={f.obligatory} set={set('obligatory')} /></>}
       {category && <Check label="Désactivée (masquée des saisies, historique conservé)" value={f.archived} set={set('archived')} />}
@@ -382,12 +393,13 @@ export function RateForm({ rate }: { rate?: Rate }) {
 
 export function AddMenu() {
   const { show } = useApp()
-  const items: [string, string, () => void][] = [
-    ['Dépense payée', 'Marché, carburant, pharmacie…', () => show(<EntryForm key="d" kind="depense" />)],
-    ['Facture à payer', 'SODECI, CIE, loyer… sans débit immédiat', () => show(<EntryForm key="f" kind="depense" preset={{ mode: 'impayee' }} />)],
-    ['Revenu', 'Salaire, prime, activité secondaire…', () => show(<EntryForm key="r" kind="revenu" />)],
-    ['Virement, épargne ou change', 'Entre vos propres comptes', () => show(<TransferForm key="t" />)],
-    ['Charge récurrente', 'Proposée à chaque échéance', () => show(<RecurringForm key="c" />)],
+  const items: [string, string, LucideIcon, string, () => void][] = [
+    ['Dépense payée', 'Marché, carburant, pharmacie…', BanknoteArrowUp, 'out', () => show(<EntryForm key="d" kind="depense" />)],
+    ['Revenu', 'Salaire, prime, activité…', BanknoteArrowDown, 'in', () => show(<EntryForm key="r" kind="revenu" />)],
+    ['Facture à payer', 'Sans débit immédiat', ReceiptText, '', () => show(<EntryForm key="f" kind="depense" preset={{ mode: 'impayee' }} />)],
+    ['Virement, épargne ou change', 'Entre vos comptes', ArrowLeftRight, '', () => show(<TransferForm key="t" />)],
+    ['Charge récurrente', 'Proposée à chaque échéance', CalendarClock, '', () => show(<RecurringForm key="c" />)],
+    ['Projet d’épargne', 'Objectif et échéance', Target, '', () => show(<GoalForm key="g" />)],
   ]
-  return <Sheet title="Ajouter" dirty={false}><div className="menu">{items.map(([t, s, go]) => <button type="button" key={t} onClick={go}><b>{t}</b><small>{s}</small></button>)}</div></Sheet>
+  return <Sheet title="Ajouter" dirty={false}><div className="menu grid2">{items.map(([t, s, Icon, tone, go]) => <button type="button" key={t} onClick={go}><i className={tone} aria-hidden><Icon /></i><b>{t}</b><small>{s}</small></button>)}</div></Sheet>
 }

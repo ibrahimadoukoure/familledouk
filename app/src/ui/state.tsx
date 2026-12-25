@@ -2,22 +2,25 @@ import { createContext, useContext } from 'react'
 import { InvalidError, type Clock } from '../domain/commands'
 import type { Consolidated } from '../domain/engine'
 import { format } from '../domain/money'
+import type { Filters } from '../domain/journal'
 import type { Month } from '../domain/dates'
 import type { Doc, Errors } from '../domain/types'
-import type { Session } from '../services/vault'
+import type { Store } from '../services/vault'
 
-export type View = 'accueil' | 'journal' | 'charges' | 'budget' | 'comptes' | 'bilan' | 'reglages'
+export type View = 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'bilan' | 'devises' | 'categories' | 'reglages'
 export interface App {
   doc: Doc; today: string; month: Month; view: View
   setMonth(m: Month): void
-  go(v: View): void
+  /** Filtres d'ouverture des opérations, posés depuis un graphique ou une enveloppe. */
+  filters: Filters
+  go(v: View, filters?: Filters): void
   /** Calcule, enregistre puis affiche. Renvoie les erreurs de saisie, ou null si l'écriture est confirmée. */
   mutate(fn: (doc: Doc, clock: Clock) => Doc, done?: string, snapshot?: string): Promise<Errors | null>
   show(form: React.ReactNode): void
   close(): void
   toast(text: string): void
   lock(): void
-  session: Session
+  session: Store
 }
 export const Ctx = createContext<App | null>(null)
 export const useApp = () => useContext(Ctx)!

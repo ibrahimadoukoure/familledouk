@@ -159,6 +159,19 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
   }
 }
 
+/* ---------- Salaires ---------- */
+export const SALARY = 'rev-1'
+/** Salaire d'une personne sur le mois : reçu, encore attendu, et les fiches ou échéances à encaisser. */
+export function salaryView(doc: Doc, v: MonthView, month: Month, memberId: string, today: ISODate) {
+  const is = (x: { categoryId: string; memberId: string }) => x.memberId === memberId && (x.categoryId === SALARY || doc.categories.find((c) => c.id === x.categoryId)?.parentId === SALARY)
+  const bills = v.bills.filter((b) => b.kind === 'revenu' && is(b)), planned = v.planned.filter((p) => p.recurring.kind === 'revenu' && is(p.recurring))
+  return {
+    received: consolidate(doc, flows(doc).filter((f) => f.kind === 'revenu' && monthOf(f.date) === month && is(f)), today),
+    expected: consolidate(doc, [...bills.map((b) => ({ amount: remaining(b), currency: b.currency })), ...planned.map((p) => ({ amount: p.recurring.amount, currency: p.recurring.currency }))], today),
+    bills, planned, recurring: live(doc.recurring).find((r) => r.kind === 'revenu' && !r.archived && is(r)),
+  }
+}
+
 /* ---------- Objectifs ---------- */
 export interface GoalView { currency: Currency; saved: number; left: number; percent: number; monthly: number | null }
 export function goalView(doc: Doc, g: Goal, today: ISODate): GoalView {
@@ -188,13 +201,15 @@ export function yearRows(doc: Doc, year: string, today: ISODate) {
   return [...Array.from({ length: 12 }, (_, i) => addMonths(year + '-01', i)).map((m) => row(m, (d) => monthOf(d) === m)),
     row(year, (d) => d.startsWith(year))]
 }
-export function breakdown(doc: Doc, period: string, kind: Flow['kind'], by: 'categoryId' | 'memberId' | 'nature', today: ISODate) {
+export function breakdown(doc: Doc, period: string, kind: Flow['kind'], by: 'categoryId' | 'memberId' | 'nature' | 'top', today: ISODate) {
+  // « top » : une sous-catégorie est comptée dans sa catégorie principale.
+  const parent = new Map(doc.categories.map((c) => [c.id, c.parentId ?? c.id]))
   const groups = new Map<string, Flow[]>()
   for (const f of flows(doc)) {
     if (f.kind !== kind || !f.date.startsWith(period)) continue
-    const list = groups.get(f[by])
+    const key = by === 'top' ? parent.get(f.categoryId) ?? f.categoryId : f[by], list = groups.get(key)
     if (list) list.push(f)
-    else groups.set(f[by], [f])
+    else groups.set(key, [f])
   }
   return [...groups].map(([key, list]) => ({ key, value: consolidate(doc, list, today) })).sort((a, b) => b.value.total - a.value.total)
 }

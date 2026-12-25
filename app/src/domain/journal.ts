@@ -1,5 +1,6 @@
 import type { Currency } from './money'
 import type { ISODate } from './dates'
+import { FEES_CATEGORY } from './defaults'
 import { live, paidAmount, statusOf } from './engine'
 import type { Doc } from './types'
 
@@ -8,8 +9,12 @@ export interface JournalRow {
   id: string; collection: 'entries' | 'transfers' | 'adjustments'; date: ISODate; type: RowType; title: string
   category: string; categoryId: string; member: string; memberId: string; accounts: string; accountIds: string[]
   status: string; amount: number; paid: number; currency: Currency; sign: 1 | -1 | 0; note: string; search: string
+  /** Dates des paiements réels. */
+  paidOn: ISODate[]
 }
-export interface Filters { from?: string; to?: string; text?: string; type?: string; status?: string; memberId?: string; accountId?: string; categoryId?: string }
+export interface Filters { from?: string; to?: string; text?: string; type?: string; status?: string; memberId?: string; accountId?: string; categoryId?: string
+  /** Mois ou année des paiements : retrouve les opérations derrière un total « payé ». */
+  paidIn?: string }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
@@ -22,23 +27,23 @@ export function journal(doc: Doc, f: Filters = {}): JournalRow[] {
       category: cat.get(e.categoryId)?.name ?? '', categoryId: e.categoryId, member: mem.get(e.memberId) ?? '', memberId: e.memberId,
       accounts: ids.map((i) => acc.get(i)?.name).join(', '), accountIds: ids,
       status: income ? { payée: 'encaissé', partielle: 'partiel', impayée: 'attendu' }[st] : st,
-      amount: e.amount, paid: paidAmount(e), currency: e.currency, sign: income ? 1 : -1, note: e.note })
+      amount: e.amount, paid: paidAmount(e), currency: e.currency, sign: income ? 1 : -1, note: e.note, paidOn: e.payments.map((p) => p.date) })
   }
   for (const t of live(doc.transfers)) {
     const a = acc.get(t.fromId)!, b = acc.get(t.toId)!
     rows.push({ id: t.id, collection: 'transfers', date: t.date, type: a.currency === b.currency ? 'Virement' : 'Change', title: `${a.name} → ${b.name}`,
-      category: '', categoryId: '', member: '', memberId: '', accounts: `${a.name}, ${b.name}`, accountIds: [a.id, b.id], status: 'effectué',
-      amount: t.sent, paid: t.sent, currency: a.currency, sign: 0, note: t.note })
+      category: '', categoryId: t.fees ? FEES_CATEGORY : '', member: '', memberId: '', accounts: `${a.name}, ${b.name}`, accountIds: [a.id, b.id], status: 'effectué',
+      amount: t.sent, paid: t.sent, currency: a.currency, sign: 0, note: t.note, paidOn: [t.date] })
   }
   for (const x of live(doc.adjustments)) {
     const a = acc.get(x.accountId)!
     rows.push({ id: x.id, collection: 'adjustments', date: x.date, type: 'Ajustement', title: x.reason, category: '', categoryId: '', member: '', memberId: '',
-      accounts: a.name, accountIds: [a.id], status: 'effectué', amount: x.amount, paid: x.amount, currency: a.currency, sign: 0, note: '' })
+      accounts: a.name, accountIds: [a.id], status: 'effectué', amount: x.amount, paid: x.amount, currency: a.currency, sign: 0, note: '', paidOn: [x.date] })
   }
   const children = new Set(doc.categories.filter((c) => c.parentId === f.categoryId).map((c) => c.id))
   const text = fold(f.text?.trim() ?? '')
   return rows.map((r) => ({ ...r, search: fold([r.title, r.note, r.category, r.member, r.accounts].join(' ')) }))
-    .filter((r) => (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to) && (!f.type || r.type === f.type) && (!f.status || r.status === f.status)
+    .filter((r) => (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to) && (!f.paidIn || r.paidOn.some((d) => d.startsWith(f.paidIn!))) && (!f.type || r.type === f.type) && (!f.status || r.status === f.status)
       && (!f.memberId || r.memberId === f.memberId) && (!f.accountId || r.accountIds.includes(f.accountId))
       && (!f.categoryId || r.categoryId === f.categoryId || children.has(r.categoryId)) && (!text || r.search.includes(text)))
     .sort((a, b) => b.date.localeCompare(a.date))

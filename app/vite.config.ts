@@ -16,7 +16,7 @@ const csp = (): Plugin => ({
         const hashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
           .map((m) => `'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`)
         if (!hashes.length) throw new Error('CSP : aucun script intégré trouvé')
-        const policy = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'`
+        const policy = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src data: 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'`
         f.source = html.replace('<!--CSP-->', () => `<meta http-equiv="Content-Security-Policy" content="${policy}">`)
       }
     },

@@ -7,8 +7,8 @@ import type { Base, Doc, Errors, HistoryItem } from '../domain/types'
 import { useApp } from './state'
 
 /** Fenêtre de saisie : <dialog> natif, donc focus piégé et touche Échap. */
-export function Sheet({ title, children, onSubmit, submit, errors, busy, danger, dirty = true }: {
-  title: string; children: ReactNode; onSubmit?: () => void; submit?: string; errors?: Errors; busy?: boolean; danger?: ReactNode; dirty?: boolean
+export function Sheet({ title, children, onSubmit, submit, errors, busy, danger, extra, dirty = true }: {
+  title: string; children: ReactNode; onSubmit?: () => void; submit?: string; errors?: Errors; busy?: boolean; danger?: ReactNode; extra?: ReactNode; dirty?: boolean
 }) {
   const { close } = useApp()
   const ref = useRef<HTMLDialogElement>(null)
@@ -27,9 +27,9 @@ export function Sheet({ title, children, onSubmit, submit, errors, busy, danger,
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); quit() }}>
       <form onSubmit={send} onChange={() => { touched.current = true }} noValidate>
         <div className="sub"><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Fermer" onClick={quit}><X /></button></div>
-        {children}
-        {loose.map(([k, v]) => <p key={k} role="alert" tabIndex={-1} className="error">{v}</p>)}
-        {(submit || danger) && <div className="foot">{danger}{submit && <button className="cta" disabled={busy}>{busy ? 'Enregistrement…' : submit}</button>}</div>}
+        <div className="body">{children}
+        {loose.map(([k, v]) => <p key={k} role="alert" tabIndex={-1} className="error">{v}</p>)}</div>
+        {(submit || danger) && <div className="foot">{danger}{extra}{submit && <button className="cta" disabled={busy}>{busy ? 'Enregistrement…' : submit}</button>}</div>}
       </form>
     </dialog>
   )
