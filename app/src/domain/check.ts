@@ -1,0 +1,77 @@
+/** Contrôle d'intégrité d'un document lu depuis une sauvegarde ou le stockage. Refuse tout ce qui fausserait un calcul. */
+import { isDate, isMonth } from './dates'
+import { FEES_CATEGORY } from './defaults'
+import { paidAmount } from './engine'
+import { parseRate } from './money'
+import type { Base, CollectionName, Doc } from './types'
+
+const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'entries', 'recurring', 'transfers', 'adjustments', 'budgets', 'goals', 'rates']
+
+export function checkDoc(input: unknown): Doc {
+  const fail = (why: string): never => { throw new Error('Données incohérentes : ' + why) }
+  const ok = (cond: unknown, why: string) => { if (!cond) fail(why) }
+  const d = input as Doc
+  ok(d && typeof d === 'object' && d.schema === 1, 'version inconnue')
+  const ids = {} as Record<CollectionName, Set<string>>
+  for (const n of NAMES) {
+    ok(Array.isArray(d[n]), n)
+    ids[n] = new Set()
+    for (const x of d[n] as Base[]) {
+      ok(x && typeof x.id === 'string' && x.id && !ids[n].has(x.id), n + ' : identifiant absent ou en double')
+      ok(typeof x.createdAt === 'string' && typeof x.updatedAt === 'string' && Array.isArray(x.history), n + ' : historique absent')
+      ids[n].add(x.id)
+    }
+  }
+  const int = (n: unknown) => Number.isSafeInteger(n)
+  const pos = (n: unknown) => int(n) && (n as number) > 0
+  const nat = (n: unknown) => int(n) && (n as number) >= 0
+  const text = (...v: unknown[]) => v.every((x) => typeof x === 'string')
+  const cur = (c: unknown) => c === 'XOF' || c === 'CAD'
+  const kind = (k: unknown) => k === 'depense' || k === 'revenu'
+  const currencyOf = (id: string) => d.accounts.find((a) => a.id === id)?.currency
+
+  for (const m of d.members) ok(text(m.name), 'personne')
+  ok(d.members.some((m) => m.common && !m.deletedAt), 'profil commun absent')
+  for (const a of d.accounts)
+    ok(text(a.name) && cur(a.currency) && int(a.opening) && isDate(a.openingDate) && ids.members.has(a.ownerId)
+      && ['banque', 'especes', 'mobile', 'epargne', 'placement'].includes(a.type), 'compte ' + a.name)
+  for (const c of d.categories) ok(text(c.name) && kind(c.kind) && (!c.parentId || ids.categories.has(c.parentId)), 'catégorie ' + c.name)
+  ok(ids.categories.has(FEES_CATEGORY), 'catégorie de frais absente')
+  const occ = new Set<string>()
+  for (const e of d.entries) {
+    ok(text(e.title, e.note) && kind(e.kind) && pos(e.amount) && cur(e.currency) && isDate(e.date) && (e.due === undefined || isDate(e.due))
+      && ids.categories.has(e.categoryId) && ids.members.has(e.memberId) && Array.isArray(e.payments), 'opération ' + e.title)
+    for (const p of e.payments)
+      ok(pos(p.amount) && pos(p.accountAmount) && isDate(p.date) && ids.accounts.has(p.accountId) && text(p.method)
+        && (currencyOf(p.accountId) !== e.currency || p.amount === p.accountAmount), 'paiement de ' + e.title)
+    ok(new Set(e.payments.map((p) => p.id)).size === e.payments.length, 'paiement en double : ' + e.title)
+    ok(paidAmount(e) <= e.amount, 'paiement supérieur au montant : ' + e.title)
+    if (e.recurringId) {
+      ok(ids.recurring.has(e.recurringId) && isDate(e.occurrence), 'échéance de ' + e.title)
+      const key = e.recurringId + '|' + e.occurrence
+      if (!e.deletedAt) { ok(!occ.has(key), 'échéance enregistrée deux fois : ' + e.title); occ.add(key) }
+    }
+  }
+  for (const r of d.recurring)
+    ok(text(r.title, r.note) && kind(r.kind) && pos(r.amount) && cur(r.currency) && isDate(r.start) && (r.end === undefined || isDate(r.end))
+      && ['hebdo', 'mensuel', 'trimestriel', 'annuel', 'perso'].includes(r.frequency) && Number.isInteger(r.every) && r.every >= 1
+      && ids.categories.has(r.categoryId) && ids.members.has(r.memberId) && (!r.accountId || ids.accounts.has(r.accountId))
+      && Array.isArray(r.skipped) && r.skipped.every(isDate), 'charge récurrente ' + r.title)
+  for (const t of d.transfers)
+    ok(ids.accounts.has(t.fromId) && ids.accounts.has(t.toId) && t.fromId !== t.toId && isDate(t.date) && pos(t.sent) && nat(t.fees) && pos(t.received)
+      && (currencyOf(t.fromId) !== currencyOf(t.toId) || t.sent === t.received), 'virement du ' + t.date)
+  for (const a of d.adjustments) ok(ids.accounts.has(a.accountId) && isDate(a.date) && int(a.amount) && text(a.reason), 'ajustement')
+  const months = new Set<string>()
+  for (const b of d.budgets) {
+    ok(isMonth(b.month) && cur(b.currency) && nat(b.income?.initial) && nat(b.income?.revised) && Array.isArray(b.lines)
+      && b.lines.every((l) => ids.categories.has(l.categoryId) && nat(l.initial) && nat(l.revised)), 'budget ' + b.month)
+    ok(!months.has(b.month + b.currency), 'budget en double ' + b.month); months.add(b.month + b.currency)
+  }
+  for (const g of d.goals) ok(text(g.name) && pos(g.target) && ids.accounts.has(g.accountId) && (g.end === undefined || isMonth(g.end)), 'objectif ' + g.name)
+  for (const r of d.rates) ok(isDate(r.date) && parseRate(r.xofPerCad) === r.xofPerCad && text(r.source), 'taux du ' + r.date)
+  const s = d.settings
+  ok(s && cur(s.displayCurrency) && text(s.timezone) && ['historique', 'rapport'].includes(s.valuation)
+    && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
+  try { new Date().toLocaleString('fr', { timeZone: s.timezone }) } catch { fail('fuseau horaire') }
+  return d
+}

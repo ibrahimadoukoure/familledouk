@@ -1,0 +1,10 @@
+node_modules/
+app/dist/
+app/test-results/
+app/playwright-report/
+# Données financières : jamais dans ce dépôt public
+*.dk
+*.ffos
+*.csv
+*.xlsx
+.env*
