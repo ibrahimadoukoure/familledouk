@@ -29,12 +29,13 @@ export function budgetView(doc: Doc, budget: Budget): BudgetView {
 }
 
 /**
- * Proposition pour un nouveau mois : dernière enveloppe révisée de la même devise, relevée au total des
- * charges récurrentes du mois si celui-ci est supérieur. Rien n'est enregistré sans validation.
+ * Proposition pour un nouveau mois : dernière enveloppe révisée de la même devise. Une charge récurrente nouvelle,
+ * modifiée depuis ou plus lourde ce mois-ci relève son enveloppe ; sinon, le choix de l'utilisateur est gardé. Rien n'est enregistré sans validation.
  */
 export function proposeBudget(doc: Doc, month: Month, currency: Currency, carryOver: boolean) {
   const previous = live(doc.budgets).filter((b) => b.currency === currency && b.month < month).sort((a, b) => b.month.localeCompare(a.month))[0]
   const plan = new Map<string, number>()
+  const due = (m: Month, id: string) => sum(doc.recurring.filter((r) => r.categoryId === id && !r.deletedAt && !r.archived && r.currency === currency).map((r) => r.amount * occurrences(r, m + '-01', lastDay(m)).filter((d) => !r.skipped.includes(d)).length))
   let income = 0
   for (const r of doc.recurring) {
     if (r.deletedAt || r.archived || r.currency !== currency) continue
@@ -46,7 +47,11 @@ export function proposeBudget(doc: Doc, month: Month, currency: Currency, carryO
   const left = previous && carryOver && previous.month === addMonths(month, -1) ? budgetView(doc, previous).rows : []
   for (const l of previous?.lines ?? [])
     amounts.set(l.categoryId, l.revised + Math.max(0, left.find((r) => r.categoryId === l.categoryId)?.left ?? 0))
-  for (const [id, total] of plan) amounts.set(id, Math.max(total, amounts.get(id) ?? 0))
+  for (const [id, total] of plan) {
+    // Une enveloppe baissée ou retirée le reste, sauf charge modifiée depuis ou plus lourde ce mois-ci.
+    const since = !previous || total > due(previous.month, id) || doc.recurring.some((r) => r.categoryId === id && !r.deletedAt && !r.archived && r.currency === currency && (r.createdAt >= previous.updatedAt || r.history.some((h) => h.at >= previous.updatedAt && !!h.before && 'amount' in h.before)))
+    if (since) amounts.set(id, Math.max(total, amounts.get(id) ?? 0))
+  }
   return {
     income: income || previous?.income.revised || 0,
     lines: [...amounts].filter(([id]) => doc.categories.some((c) => c.id === id && !c.archived && !c.deletedAt)).map(([categoryId, amount]) => ({ categoryId, amount })),

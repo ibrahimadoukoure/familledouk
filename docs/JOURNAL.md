@@ -1,5 +1,23 @@
 # Journal de développement
 
+## 26 décembre 2026 : version 4.1, Santé et modifications conservées
+
+| Point | Statut |
+|---|---|
+| Santé à 65 000 FCFA par mois dans les dépenses prévues, une seule fois, sans remplacer un montant saisi | TERMINÉE ET TESTÉE |
+| Enveloppe baissée ou retirée gardée le mois suivant, malgré la charge récurrente | TERMINÉE ET TESTÉE |
+| Changement de budget reporté, au choix, sur les mois suivants déjà préparés | TERMINÉE ET TESTÉE |
+| Compte utilisé, type et période du graphique retrouvés à la réouverture | TERMINÉE ET TESTÉE |
+| Découverte : perte des modifications annoncée ; vrai budget créé avec les noms, catégories, réglages et montants prévus changés | TERMINÉE ET TESTÉE |
+| Quitter la page pendant une saisie : confirmation du navigateur ; stockage durable demandé à chaque ouverture | TERMINÉE, effet réel dépendant du navigateur |
+
+Audit : chaque bouton de chaque écran touché, sur trois mois et dans les deux devises. Trois défauts corrigés :
+- écran vide après « Rythme » sur un mois à venir ou au retour du tableau ;
+- une question facultative posée au navigateur avant la dictée faisait planter Chromium ;
+- un écran en défaut masquait toute l'application : il affiche maintenant un message, et le menu reste utilisable.
+
+Tests : 123 unitaires sur 123 ; 82 parcours sur 82 ; 13 parcours à deux appareils sur 13 (serveur fictif) ; 5 essais croisés avec les versions 3.1 et 4.0 sur 5. Non exécuté : Safari, Firefox, téléphones réels, vrai micro, serveur réel.
+
 ## 26 décembre 2026 : version 4.0, coach, prévision, reçus, dictée, coût de la vie
 
 | Point | Statut |
@@ -106,6 +124,7 @@ Le fichier `app/tests/fixtures/sauvegarde-v1-fictive.json` a été exporté par 
 ## Problèmes connus
 
 - Une saisie en cours est perdue si le verrouillage automatique survient (10 minutes par défaut, réglable).
+- Une saisie en cours est aussi perdue si l'application est fermée de force par le téléphone.
 - Modifier le montant d'une récurrence change aussi ses échéances passées non encore confirmées.
 - Sur téléphone, ouvrir le fichier HTML reçu ne garantit pas la conservation des données : il faut l'adresse du site.
 

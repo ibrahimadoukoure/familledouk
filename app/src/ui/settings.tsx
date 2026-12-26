@@ -17,7 +17,7 @@ import { Section } from './parts'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 4.0'
+export const VERSION = 'version 4.1'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')

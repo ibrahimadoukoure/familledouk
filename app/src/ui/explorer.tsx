@@ -10,6 +10,7 @@ import { breakdown, live } from '../domain/engine'
 import { categoryMonths, lastMonths, monthFlows, pace, type MonthFlow } from '../domain/series'
 import { compact, ticks, useWidth } from './charts'
 import { CategoryIcon } from './icons'
+import { recall, remember } from '../services/remember'
 import { useApp } from './state'
 
 type Mode = 'flux' | 'poste' | 'rythme'
@@ -22,7 +23,8 @@ const gap = (n: number, c: Currency) => (n === 0 ? 'autant' : `${format(Math.abs
 export function Explorer({ span: start = 6 }: { span?: (typeof SPANS)[number] }) {
   const { doc, today, month, setMonth, go } = useApp()
   const c = doc.settings.displayCurrency, now = monthOf(today)
-  const [mode, setMode] = useState<Mode>('flux'), [span, setSpan] = useState<number>(start), [table, setTable] = useState(false), [picked, setPicked] = useState('')
+  const [mode, pickMode] = useState<Mode>(() => MODES.find(([k]) => k === recall('graphique'))?.[0] ?? 'flux'), [span, pickSpan] = useState<number>(() => SPANS.find((n) => String(n) === recall('periode')) ?? start), [table, setTable] = useState(false), [picked, setPicked] = useState('')
+  const setMode = (m: Mode) => { pickMode(m); remember('graphique', m) }, setSpan = (n: number) => { pickSpan(n); remember('periode', String(n)) }
   const months = useMemo(() => { const last = month > now || monthsBetween(month, now) >= span ? month : now; return lastMonths(last, span) }, [month, now, span])
   const flow = useMemo(() => monthFlows(doc, months, today), [doc, months, today])
   const ranking = useMemo(() => breakdown(doc, month, 'depense', 'top', today).filter((r) => r.value.total > 0), [doc, month, today])

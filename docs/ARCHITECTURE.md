@@ -120,3 +120,10 @@ Une conversation intégrée suppose un service payant, un relais serveur qui gar
 
 ### Licences ajoutées
 tesseract.js et tesseract.js-core (Apache-2.0), données `@tesseract.js-data/fra` (voir `package-lock.json`).
+
+## Version 4.1
+- `domain/start.ts` : `addHealth` ajoute la Santé (65 000 FCFA) aux budgets FCFA du mois en cours et suivants qui n'ont ni ce poste ni une de ses sous-catégories, puis pose `settings.healthStart` ; elle n'est ensuite plus jamais ajoutée. Les mois passés restent figés.
+- `proposeBudget` : la dernière enveloppe révisée l'emporte. Une charge récurrente ne la relève que si elle est nouvelle, si son montant a changé depuis, ou si elle pèse plus ce mois-ci.
+- `carryForward` reporte les seuls postes modifiés sur les mois déjà préparés.
+- `services/remember.ts` : choix d'affichage propres à l'appareil, sans aucun montant.
+- `fromDemo` ne reprend de la découverte que des choix de l'utilisateur, jamais un compte, un revenu ou une opération fictifs.

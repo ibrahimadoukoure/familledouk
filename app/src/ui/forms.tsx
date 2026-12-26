@@ -4,7 +4,8 @@ import { DECIMALS, effectiveRate, format, LABEL, parseAmount, readRate, sum, toI
 import { monthOf, showDate, showMonth, type Month } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS } from '../domain/defaults'
 import { balance, live, paidAmount, refundedAmount, remaining } from '../domain/engine'
-import { InvalidError, paymentsFor, remove, restore, save, type PayMode } from '../domain/commands'
+import { setSettings, InvalidError, paymentsFor, remove, restore, save, type PayMode } from '../domain/commands'
+import { carryForward, HEALTH, HEALTH_START, lacksHealth, laterBudgets } from '../domain/start'
 import { findBudget, proposeBudget, reviseBudget } from '../domain/budget'
 import { entryFrom, type Planned } from '../domain/recurring'
 import type { Account, AccountType, Category, CollectionName, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
@@ -336,10 +337,13 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
   const { doc } = useApp()
   const { errors, setErrors, busy, run } = useSubmit()
   const budget = findBudget(doc, month, currency)
+  /** Premier budget en FCFA : la Santé y figure d'office, modifiable avant d'accepter. */
+  const withStart = (p: ReturnType<typeof proposeBudget>) => (currency === 'XOF' && !doc.settings.healthStart && lacksHealth(doc, p.lines) ? { ...p, lines: [...p.lines, { categoryId: HEALTH, amount: HEALTH_START }] } : p)
   const seed = (carry: boolean) => {
-    const p = budget ? { income: budget.income.revised, lines: budget.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised })) } : proposeBudget(doc, month, currency, carry)
+    const p = budget ? { income: budget.income.revised, lines: budget.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised })) } : withStart(proposeBudget(doc, month, currency, carry))
     return { income: toInput(p.income, currency), lines: p.lines.map((l) => ({ id: l.categoryId, text: toInput(l.amount, currency) })) }
   }
+  const [spread, setSpread] = useState(true), later = budget ? laterBudgets(doc, budget) : []
   const [carry, setCarry] = useState(false), [f, setF] = useState(() => seed(false))
   const name = (id: string) => doc.categories.find((c) => c.id === id)?.name ?? ''
   const total = sum(f.lines.map((l) => parseAmount(l.text, currency) ?? 0)), income = parseAmount(f.income, currency) ?? 0
@@ -348,11 +352,12 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
     const inc = f.income.trim() ? read(f.income, currency, 'income', e) : 0
     const lines = f.lines.map((l) => ({ categoryId: l.id, amount: l.text.trim() ? read(l.text, currency, l.id, e) : 0 }))
     guard(e)
-    return save(d, 'budgets', reviseBudget(findBudget(d, month, currency), month, currency, inc, lines), c)
-  }, 'Budget enregistré.')
+    const kept = save(d, 'budgets', reviseBudget(findBudget(d, month, currency), month, currency, inc, lines), c), saved = currency === 'XOF' ? setSettings(kept, { healthStart: true }) : kept
+    return budget && spread ? carryForward(saved, findBudget(saved, month, currency)!, { income: budget.income.revised, lines: budget.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised })) }, c) : saved
+  }, budget && spread && later.length ? 'Budget enregistré, mois suivants compris.' : 'Budget enregistré. Les prochains mois partiront de ces montants.')
   return (
     <Sheet title={`Budget de ${showMonth(month).toLowerCase()} en ${LABEL[currency]}`} submit={budget ? 'Réviser' : 'Accepter ce budget'} onSubmit={submit} errors={errors} busy={busy} danger={budget && <DeleteButton name="budgets" id={budget.id} />}>
-      {budget ? <p>Le budget initial reste conservé. Vous modifiez le budget révisé de ce mois uniquement.</p>
+      {budget ? <p>Le budget initial reste conservé. Les mois à venir partiront des montants que vous enregistrez ici.</p>
         : <p>Proposition tirée du dernier budget et de vos charges récurrentes. Modifiez, retirez ou ajoutez des postes avant d’accepter.</p>}
       {!budget && <Check label="Reporter les restes positifs du mois précédent" value={carry} set={(v) => { setCarry(v); setF(seed(v)) }} />}
       <Amount label="Revenus prévus" name="income" currency={currency} value={f.income} set={(v) => setF((x) => ({ ...x, income: v }))} errors={errors} />
@@ -360,6 +365,7 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
         <Amount label={name(l.id)} name={l.id} currency={currency} value={l.text} set={(v) => setF((x) => ({ ...x, lines: x.lines.map((y) => (y.id === l.id ? { ...y, text: v } : y)) }))} errors={errors} />
         <button type="button" className="soft" aria-label={'Retirer ' + name(l.id)} onClick={() => { setErrors({}); setF((x) => ({ ...x, lines: x.lines.filter((y) => y.id !== l.id) })) }}>Retirer</button></div>)}
       <Pick label="Ajouter un poste" name="add" value="" set={(id) => id && !f.lines.some((l) => l.id === id) && setF((x) => ({ ...x, lines: [...x.lines, { id, text: '' }] }))} empty="Choisir une catégorie" options={categoryOptions(doc, 'depense')} />
+      {later.length > 0 && <Check label={`Appliquer aussi ces changements aux mois suivants déjà préparés (${later.map((b) => showMonth(b.month).toLowerCase()).join(', ')})`} value={spread} set={setSpread} />}
       <p className="note">Total des enveloppes : <b>{format(total, currency)}</b>. Reste à répartir : <b className={income < total ? 'error' : ''}>{format(income - total, currency)}</b></p>
     </Sheet>
   )

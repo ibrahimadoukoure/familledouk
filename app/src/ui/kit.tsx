@@ -17,6 +17,8 @@ export function Sheet({ title, children, onSubmit, submit, errors, busy, danger,
   const touched = useRef(false)
   const id = useId()
   useEffect(() => { ref.current?.showModal() }, [])
+  // Quitter la page pendant une saisie : le navigateur demande confirmation au lieu de la perdre.
+  useEffect(() => { const stay = (e: BeforeUnloadEvent) => { if (dirty && touched.current) e.preventDefault() }; window.addEventListener('beforeunload', stay); return () => window.removeEventListener('beforeunload', stay) }, [dirty])
   useEffect(() => {
     const first = errors && Object.keys(errors).length ? ref.current?.querySelector<HTMLElement>('[aria-invalid=true], [role=alert]') : null
     first?.focus(); first?.scrollIntoView({ block: 'center' })

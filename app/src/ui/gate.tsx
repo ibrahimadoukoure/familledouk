@@ -13,22 +13,24 @@ import { PASS_MIN, VERSION } from './settings'
 import { APP, errorsOf } from './state'
 import type { Errors } from '../domain/types'
 
+const HAS = 'Un budget existe déjà. Ouvrez-le pour y faire vos modifications : elles y seront conservées. Celles de l’exemple n’y sont pas ajoutées.'
 type Enter = (x: { session: Store; doc: Doc }) => void
-export function Gate({ enter }: { enter: Enter }) {
+/** `start` : budget préparé depuis la découverte, utilisé seulement si l'on crée un nouveau budget. */
+export function Gate({ enter, start }: { enter: Enter; start: Doc | null }) {
   const [shared, setShared] = useState<boolean | null>(shareable && location.protocol !== 'file:' ? null : false)
   /** Un budget déjà tenu sur cet appareil reste proposé en premier, tant que le partage n'y a jamais servi. */
   useEffect(() => {
     if (shared === null) void Promise.all([exists().catch(() => false), hasOfflineCopy()]).then(([local, copy]) => setShared((s) => s ?? (copy || !local)))
   }, [shared])
   return <main className="dkgate">
-    <section><div className="dkcover"><img src={logo} alt="" />{APP}</div>{shared === null ? <p>Ouverture…</p> : shared ? <Shared enter={enter} /> : <Local enter={enter} />}
+    <section><div className="dkcover"><img src={logo} alt="" />{APP}</div>{shared === null ? <p>Ouverture…</p> : shared ? <Shared enter={enter} start={start} /> : <Local enter={enter} start={start} />}
       <div className="try"><button className="soft wide" onClick={() => { const doc = demoDoc(todayIn('Africa/Abidjan')); enter({ session: new DemoSession(doc), doc }) }}>Découvrir avec des données d’exemple</button>
-        <p>Foyer fictif : rien n’est enregistré et votre budget n’est pas touché.</p></div></section>
+        <p>Foyer fictif : vos modifications n’y sont pas conservées et votre budget n’est pas touché.</p></div></section>
     {shareable && shared !== null && <button className="soft quiet" onClick={() => setShared(!shared)}>{shared ? 'Ouvrir le budget gardé sur cet appareil' : 'Ouvrir le budget partagé du foyer'}</button>}
     <p className="version">{APP}, {VERSION}</p></main>
 }
 
-function Local({ enter }: { enter: Enter }) {
+function Local({ enter, start }: { enter: Enter; start: Doc | null }) {
   const [state, setState] = useState<'chargement' | 'nouveau' | 'verrouille' | 'indisponible'>('chargement')
   const [a, setA] = useState(''), [b, setB] = useState(''), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -42,20 +44,22 @@ function Local({ enter }: { enter: Enter }) {
     if (fresh && a !== b) return setErrors({ b: 'Les deux saisies diffèrent.' })
     setBusy(true); setErrors({})
     try {
-      if (fresh) { const doc = emptyDoc(); enter({ session: await Session.create(a, doc), doc }) } else enter(await Session.unlock(a))
+      if (fresh) { const doc = start ?? emptyDoc(); enter({ session: await Session.create(a, doc), doc }) } else enter(await Session.unlock(a))
     } catch (x) { setErrors({ a: Object.values(errorsOf(x))[0]! }); setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
     <h1>{fresh ? 'Créer le budget du foyer' : 'Bon retour'}</h1>
     {state === 'chargement' ? <p>Ouverture…</p> : state === 'indisponible' ? <p role="alert" className="error">Ce navigateur bloque le stockage ou le chiffrement. Ouvrez l’application en HTTPS, hors navigation privée.</p> : <>
       <p>{fresh ? 'Vos données sont chiffrées sur cet appareil avec votre phrase secrète. Il n’existe aucun moyen de la récupérer : notez-la en lieu sûr.' : 'Saisissez votre phrase secrète.'}</p>
+      {start && <p className="note">{fresh ? 'Vos modifications de l’exemple seront reprises dans ce budget.' : HAS}</p>}
+      {location.protocol === 'file:' && <p className="note">Fichier ouvert sans site : ce budget reste dans ce navigateur, sur cet appareil. Sur un téléphone, utilisez plutôt l’adresse du site, sinon vos modifications peuvent disparaître.</p>}
       <Text label="Phrase secrète" name="a" type="password" auto={fresh ? 'new-password' : 'current-password'} value={a} set={setA} errors={errors} max={200} />
       {fresh && <Text label="Confirmer" name="b" type="password" auto="new-password" value={b} set={setB} errors={errors} max={200} />}
       <button className="cta wide" disabled={busy}>{busy ? 'Vérification…' : fresh ? 'Créer' : 'Déverrouiller'}</button></>}
   </form>
 }
 
-function Shared({ enter }: { enter: Enter }) {
+function Shared({ enter, start }: { enter: Enter; start: Doc | null }) {
   const [now, setNow] = useState<Status | null>(null), [offline, setOffline] = useState(false), [copy, setCopy] = useState(false)
   const [recover, setRecover] = useState(false), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
   const [f, setF] = useState({ user: '', password: '', confirm: '', code: '', label: deviceLabel() })
@@ -79,12 +83,13 @@ function Shared({ enter }: { enter: Enter }) {
     setErrors(bad)
     if (Object.keys(bad).length || (recover && !await ask('Définir cet appareil comme principal et retirer les autres ?', 'Définir', true))) return
     setBusy(true)
-    try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first)) } catch (x) { setErrors(errorsOf(x)); setBusy(false) }
+    try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first, start ?? undefined)) } catch (x) { setErrors(errorsOf(x)); setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
     <h1>{offline ? 'Hors connexion' : first ? 'Activer le foyer' : recover ? 'Rétablir mon accès' : 'Mon budget familial'}</h1>
     {offline ? <p role="alert">Le budget partagé est injoignable.{copy ? ' Vous pouvez ouvrir la dernière version reçue et y faire vos saisies : elles seront envoyées à votre prochaine connexion.' : ' Vérifiez votre connexion à Internet.'}</p>
       : !now ? <p>Connexion…</p> : <p>{first ? 'Sur votre appareil principal, choisissez le mot de passe commun. Personne ne pourra le retrouver : notez-le en lieu sûr.' : recover ? 'Le code d’activation désigne cet appareil comme principal. Le mot de passe du foyer reste nécessaire : le code ne le remplace pas.' : 'Budget partagé et chiffré, quatre appareils au maximum.'}</p>}
+    {start && now && <p className="note">{first ? 'Vos modifications de l’exemple seront reprises dans ce budget.' : HAS}</p>}
     {now && <Text label="Identifiant" name="user" auto="username" value={f.user} set={set('user')} errors={errors} />}
     {now && code && <Text label="Code privé d’activation" name="code" type="password" value={f.code} set={set('code')} errors={errors} />}
     {(now || copy) && <Text label="Mot de passe" name="password" type="password" auto={first ? 'new-password' : 'current-password'} value={f.password} set={set('password')} errors={errors} max={200} />}

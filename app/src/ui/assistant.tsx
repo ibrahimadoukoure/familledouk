@@ -11,7 +11,7 @@ import { readReceipt } from '../domain/receipt'
 import { setSettings } from '../domain/commands'
 import type { Doc } from '../domain/types'
 import { canRead, readImage } from '../services/ocr'
-import { agree, agreed, canListen, listen, onDevice } from '../services/voice'
+import { agree, agreed, canListen, listen } from '../services/voice'
 import { AmountInput } from './amount'
 import { ask as confirmed } from './ask'
 import { DossierForm } from './dossier'
@@ -47,14 +47,14 @@ export function Assistant({ account }: { account: string }) {
   }
   const speak = async () => {
     if (mic.current) return mic.current.stop()
-    const lang = doc.settings.country === 'CA' ? 'fr-CA' : 'fr-FR', local = await onDevice(lang)
-    if (!local && !agreed()) {
+    const lang = doc.settings.country === 'CA' ? 'fr-CA' : 'fr-FR'
+    if (!agreed()) {
       if (!await confirmed('Pour transcrire votre voix, ce navigateur peut l’envoyer à son propre service (Google, Apple ou Microsoft selon l’appareil). L’application ne reçoit que le texte, ne garde aucun son et n’envoie rien de votre budget.\n\nAutoriser la dictée sur cet appareil ?', 'Autoriser')) return
       agree(true)
     }
     try {
       setNote(''); setBusy('écoute')
-      const l = listen(lang, local, (t) => alive.current && setText(t))
+      const l = listen(lang, (t) => alive.current && setText(t))
       mic.current = l
       const said = await l.text
       if (alive.current && said) send(said)

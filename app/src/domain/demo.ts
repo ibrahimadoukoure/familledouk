@@ -54,7 +54,7 @@ export function demoDoc(today: ISODate): Doc {
     spend('Courses de fin de mois', 'cat-alimentation', 16_000 + v, `${m}-23`); spend('Taxi', 'cat-transport', 4_000, `${m}-26`, 'd-cash')
   }
   spend('Réparation voiture', 'cat-reparations', 85_000, addDays(today, -1) >= month + '-01' ? addDays(today, -1) : today, 'd-banque', { payments: [{ id: 'd-part', date: today, accountId: 'd-banque', amount: 40_000, accountAmount: 40_000, method: 'Virement' }], due: lastDay(month), unplanned: true })
-  const lines = Object.entries({ 'cat-logement': 220_000, 'cat-electricite': 35_000, 'cat-eau': 15_000, 'cat-menage': 60_000, 'cat-alimentation': 145_000, 'cat-transport': 50_000, 'cat-sante': 30_000, 'cat-loisirs': 40_000, 'cat-internet': 25_000 }).map(([categoryId, amount]) => ({ categoryId, amount }))
+  const lines = Object.entries({ 'cat-logement': 220_000, 'cat-electricite': 35_000, 'cat-eau': 15_000, 'cat-menage': 60_000, 'cat-alimentation': 145_000, 'cat-transport': 50_000, 'cat-sante': 65_000, 'cat-loisirs': 40_000, 'cat-internet': 25_000 }).map(([categoryId, amount]) => ({ categoryId, amount }))
   put('budgets', reviseBudget(undefined, month, 'XOF', 1_130_000, lines))
   return doc
 }

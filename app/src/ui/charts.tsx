@@ -5,12 +5,15 @@ import { showDate, showMonth, type Month } from '../domain/dates'
 import type { Point } from '../domain/series'
 
 export function useWidth() {
-  const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(0)
+  const ref = useRef<HTMLDivElement>(null), seen = useRef<HTMLDivElement | null>(null), eye = useRef<ResizeObserver | null>(null), [w, setW] = useState(0)
+  // Le graphique peut apparaître après coup (mois sans donnée, retour du tableau) : on suit l'élément présent à chaque rendu.
   useEffect(() => {
-    const o = new ResizeObserver(([e]) => setW(Math.round(e!.contentRect.width)))
-    o.observe(ref.current!)
-    return () => o.disconnect()
-  }, [])
+    if (seen.current === ref.current) return
+    eye.current ??= new ResizeObserver((l) => setW(Math.round(l.at(-1)!.contentRect.width)))
+    eye.current.disconnect(); seen.current = ref.current
+    if (ref.current) eye.current.observe(ref.current)
+  })
+  useEffect(() => () => { eye.current?.disconnect(); eye.current = null; seen.current = null }, [])
   return [ref, w] as const
 }
 /** Graduations rondes couvrant [min, max], zéro compris. */
