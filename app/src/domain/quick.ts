@@ -3,7 +3,7 @@
  * Fonctions pures. Une saisie règle d'abord les factures ouvertes du poste, puis ses échéances prévues ;
  * seul le surplus crée une nouvelle dépense. Rien n'est donc compté deux fois.
  */
-import { sum, type Currency } from './money'
+import { CURRENCIES, sum, type Currency } from './money'
 import { lastDay, monthOf, type ISODate, type Month } from './dates'
 import { LIQUID } from './defaults'
 import { budgetView, findBudget, reviseBudget } from './budget'
@@ -30,6 +30,8 @@ export interface QuickView {
   outside: { categoryId: string; actual: number }[]
   unplanned: { id: string; title: string; categoryId: string; amount: number }[]
   accounts: Account[]
+  /** Mouvements du mois dans l'autre devise : ils ne sont pas dans les montants ci-dessus. */
+  others: { currency: Currency; received: number; spent: number; planned: number }[]
 }
 
 const model = (doc: Doc, month: Month, currency: Currency): [Budget | undefined, boolean] => {
@@ -64,6 +66,11 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   })
   const entries = new Map(doc.entries.map((e) => [e.id, e])), extra = new Map<string, number>()
   for (const f of all) if (f.kind === 'depense' && entries.get(f.ref)?.unplanned) extra.set(f.ref, (extra.get(f.ref) ?? 0) + f.amount)
+  const others = CURRENCIES.filter((c) => c !== currency).flatMap((c) => {
+    const l = flows(doc).filter((f) => f.currency === c && monthOf(f.date) === month), of = (kind: string) => sum(l.filter((f) => f.kind === kind).map((f) => f.amount))
+    const x = { currency: c, received: of('revenu'), spent: of('depense'), planned: sum(findBudget(doc, month, c)?.lines.map((k) => k.revised) ?? []) }
+    return l.length || x.planned ? [x] : []
+  })
   const income = Math.max(budget?.income.revised ?? 0, received)
   return {
     currency, received, spent, transfers, balance: received - spent + transfers, income,
@@ -71,6 +78,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
     budget: budget ? (own ? 'propre' : 'repris') : null, planned: view.revised, salaries, lines, outside: view.outside,
     unplanned: [...extra].map(([id, amount]) => ({ id, amount, title: entries.get(id)!.title, categoryId: entries.get(id)!.categoryId })),
     accounts: live(doc.accounts).filter((a) => !a.archived && liquid.has(a.id) && a.openingDate <= payDay(month, today)),
+    others,
   }
 }
 
@@ -84,7 +92,9 @@ function covers(doc: Doc, month: Month, currency: Currency, line: QuickLine) {
   }
 }
 
-export interface QuickPay { month: Month; amount: number; accountId: string; date: ISODate }
+export interface QuickPay { month: Month; amount: number; accountId: string; date: ISODate
+  /** Précision saisie (« doliprane ») : intitulé d'une nouvelle dépense, ou note d'une facture déjà connue. */
+  detail?: string }
 /** Le mois reprend les enveloppes du dernier budget dès la première saisie, comme annoncé à l'écran. */
 function adoptBudget(doc: Doc, month: Month, currency: Currency, clock: Clock): Doc {
   const [budget, own] = model(doc, month, currency)
@@ -104,21 +114,22 @@ export function quickPay(doc: Doc, line: QuickLine, p: QuickPay, clock: Clock): 
   const currency = doc.settings.displayCurrency, batch = crypto.randomUUID(), pay = paymentOf(doc, p, batch), mine = covers(doc, p.month, currency, line)
   let next = adoptBudget(doc, p.month, currency, clock), rest = p.amount
   const current = p.month === monthOf(clock.today), end = lastDay(p.month), start = p.month + '-01'
+  const said = p.detail?.trim() ?? '', detail = said.toLowerCase() === line.name.toLowerCase() ? '' : said, noted = (note: string) => (!detail || note.includes(detail) ? note : [note, detail].filter(Boolean).join(' · ').slice(0, 300))
   const bills = live(next.entries).filter((e) => mine(e) && remaining(e) > 0 && dueOf(e) <= end && (current || dueOf(e) >= start)).sort((a, b) => dueOf(a).localeCompare(dueOf(b)))
   for (const e of bills) {
     if (!rest) break
     const part = Math.min(rest, remaining(e))
-    next = save(next, 'entries', { ...e, payments: [...e.payments, pay(part)] }, clock); rest -= part
+    next = save(next, 'entries', { ...e, note: noted(e.note), payments: [...e.payments, pay(part)] }, clock); rest -= part
   }
   for (const o of pending(next, start, end)) {
     if (!rest) break
     if (!mine(o.recurring)) continue
     const part = Math.min(rest, o.recurring.amount)
-    next = save(next, 'entries', { ...entryFrom(o), quick: batch, payments: [pay(part)] }, clock); rest -= part
+    next = save(next, 'entries', { ...entryFrom(o), note: noted(''), quick: batch, payments: [pay(part)] }, clock); rest -= part
   }
   if (rest) {
     const common = live(doc.members).find((m) => m.common)!
-    next = save(next, 'entries', { kind: line.kind, title: line.kind === 'revenu' ? 'Salaire ' + line.name : line.name, amount: rest, currency, categoryId: line.categoryId, memberId: line.memberId ?? common.id,
+    next = save(next, 'entries', { kind: line.kind, title: line.kind === 'revenu' ? 'Salaire ' + line.name : detail || line.name, amount: rest, currency, categoryId: line.categoryId, memberId: line.memberId ?? common.id,
       date: p.date, nature: line.fixed ? 'fixe' : 'variable', obligatory: line.kind === 'depense' && !!doc.categories.find((c) => c.id === line.categoryId)?.obligatory, unplanned: false, note: '', quick: batch, payments: [pay(rest)] }, clock)
   }
   return next
@@ -149,6 +160,7 @@ export function quickUndo(doc: Doc, line: QuickLine, month: Month, clock: Clock)
   for (const e of live(doc.entries)) {
     const kept = e.payments.filter((p) => !last.batch(e, p))
     if (kept.length === e.payments.length) continue
+    if (e.refunds?.length) throw new InvalidError({ _: `« ${e.title} » a été remboursée. Retirez d’abord le remboursement depuis les opérations.` })
     next = !kept.length && e.quick ? remove(next, 'entries', e.id, clock) : save(next, 'entries', { ...e, payments: kept }, clock)
   }
   return next

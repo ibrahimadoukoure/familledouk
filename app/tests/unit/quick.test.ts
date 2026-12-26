@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountIn, answer, guessCategory } from '../../src/domain/assistant'
+import { amountIn, guessCategory, reply } from '../../src/domain/assistant'
 import { reviseBudget } from '../../src/domain/budget'
 import { checkDoc } from '../../src/domain/check'
 import { save } from '../../src/domain/commands'
@@ -87,14 +87,14 @@ describe('Mon mois', () => {
 })
 
 describe('Assistant local', () => {
-  const d = budget(home(), [['cat-alimentation', 145_000], ['cat-loisirs', 40_000]]), v = quickView(d, M, D.today)
+  const d = budget(home(), [['cat-alimentation', 145_000], ['cat-loisirs', 40_000]])
   it('lit le bon montant', () => {
     for (const [t, n] of [['2 poulets 8000', 8_000], ['Courses 15.000', 15_000], ['courses 15 000 F', 15_000], ['taxi 2 mille', 2_000], ['loyer 150k', 150_000], ['bonjour', null]] as const) expect(amountIn(t, 'XOF')).toBe(n)
     expect(amountIn('courses 85,25', 'CAD')).toBe(8_525)
   })
   it('reconnaît le poste ou le demande, sans deviner au hasard', () => {
     expect(guessCategory(d, 'Taxi 2000')).toBe('cat-transport'); expect(guessCategory(d, '2 poulets 8000')).toBe('cat-alimentation'); expect(guessCategory(d, 'combien il me reste en poche')).toBeNull()
-    expect(answer(d, v, 'truc bizarre 5000')).toMatchObject({ choose: 5_000 }); expect(answer(d, v, 'combien il me reste en poche').text).toContain('Solde des mouvements')
+    expect(reply(d, 'truc bizarre 5000', M, D.today).drafts).toMatchObject([{ categoryId: '' }]); expect(reply(d, 'combien il me reste en poche', M, D.today).drafts).toBeUndefined()
   })
 })
 

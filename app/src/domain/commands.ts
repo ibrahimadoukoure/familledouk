@@ -1,9 +1,9 @@
 /** Toutes les écritures passent par ici : validation, identifiant, horodatage et historique. */
 import { MAX_MINOR, parseRate, type Currency } from './money'
 import { isDate, isMonth, monthOf, type ISODate } from './dates'
-import { live, movements, paidAmount } from './engine'
+import { live, movements, paidAmount, refundedAmount } from './engine'
 import { FEES_CATEGORY, LIQUID } from './defaults'
-import type { Base, CollectionName, Doc, Draft, Entry, Errors, Payment, RecordOf, Settings } from './types'
+import type { Base, Budget, CollectionName, Doc, Draft, Entry, Errors, Payment, RecordOf, Settings } from './types'
 
 export class InvalidError extends Error {
   constructor(public errors: Errors) { super(Object.values(errors)[0] ?? 'Saisie invalide') }
@@ -75,6 +75,15 @@ const validators: { [K in CollectionName]: Validator<K> } = {
       const a = doc.accounts.find((x) => x.id === p.accountId)
       if (a && a.currency === r.currency && p.accountAmount !== p.amount) e.accountAmount = 'Même devise : les deux montants doivent être égaux.'
     }
+    for (const p of r.refunds ?? []) {
+      if (r.kind !== 'depense') e.refund = 'Seule une dépense se rembourse.'
+      if (!positive(p.amount)) e.refund = 'Indiquez un montant remboursé supérieur à zéro.'
+      if (!positive(p.accountAmount)) e.refundAccountAmount = 'Indiquez le montant réellement reçu sur le compte.'
+      checkMove(doc, p.accountId, p.date, today, e, 'refundDate', 'refundAccountId')
+      const a = doc.accounts.find((x) => x.id === p.accountId)
+      if (a && a.currency === r.currency && p.accountAmount !== p.amount) e.refundAccountAmount = 'Même devise : les deux montants doivent être égaux.'
+    }
+    if (!e.refund && refundedAmount(r as Entry) > paidAmount(r as Entry)) e.refund = 'Les remboursements dépassent ce qui a été payé. Corrigez d’abord les remboursements.'
     if (!e.amount && !e.paid && paidAmount(r as Entry) > r.amount) e.paid = 'Le total payé dépasse le montant de l’opération.'
     if (r.recurringId && live(doc.entries).some((x) => x.id !== r.id && x.recurringId === r.recurringId && x.occurrence === r.occurrence))
       e.title = 'Cette échéance est déjà enregistrée.'
@@ -154,6 +163,14 @@ export function validate<K extends CollectionName>(doc: Doc, name: K, draft: Dra
 export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<RecordOf<K>>, clock: Clock): Doc {
   const errors = validate(doc, name, draft, clock.today)
   if (Object.keys(errors).length) throw new InvalidError(errors)
+  // Un seul budget par mois et par devise, corbeille comprise : en recréer un reprend la fiche supprimée.
+  if (name === 'budgets' && !draft.id) {
+    const b = draft as unknown as Draft<Budget>, twin = doc.budgets.find((x) => x.deletedAt && x.month === b.month && x.currency === b.currency)
+    if (twin) {
+      const { deletedAt: _d, ...kept } = twin
+      return { ...doc, budgets: doc.budgets.map((x) => (x.id === twin.id ? { ...kept, ...b, id: twin.id, updatedAt: clock.now, history: [...twin.history, { at: clock.now, action: 'restauration', before: { lines: twin.lines, income: twin.income } }] } : x)) }
+    }
+  }
   const list = doc[name] as unknown as Base[]
   const old = list.find((x) => x.id === draft.id)
   const meta = ['id', 'createdAt', 'updatedAt', 'deletedAt', 'history']
@@ -186,7 +203,6 @@ export function usage(doc: Doc, name: CollectionName, id: string): string | null
     case 'members': return uses([...live(doc.entries), ...live(doc.recurring)].some((e) => e.memberId === id) || live(doc.accounts).some((a) => a.ownerId === id), 'Cette personne est liée à des opérations.')
       ?? uses(!!doc.members.find((m) => m.id === id)?.common, 'Le profil commun est nécessaire.')
     case 'recurring': return uses(live(doc.entries).some((e) => e.recurringId === id), 'Des échéances sont enregistrées. Archivez cette charge.')
-    case 'budgets': return 'Un budget ne se supprime pas.'
     default: return null
   }
 }
@@ -194,8 +210,9 @@ export function usage(doc: Doc, name: CollectionName, id: string): string | null
 export function remove(doc: Doc, name: CollectionName, id: string, clock: Clock): Doc {
   const reason = usage(doc, name, id)
   if (reason) throw new InvalidError({ _: reason })
+  if (name === 'budgets' && doc.budgets.find((b) => b.id === id)!.month < monthOf(clock.today)) throw new InvalidError({ _: 'Le budget d’un mois passé est figé.' })
   return { ...doc, [name]: (doc[name] as Base[]).map((x) => (x.id === id
-    ? { ...x, deletedAt: clock.now, history: [...x.history, { at: clock.now, action: 'suppression' }] } : x)) }
+    ? { ...x, deletedAt: clock.now, updatedAt: clock.now, history: [...x.history, { at: clock.now, action: 'suppression' }] } : x)) }
 }
 
 /** Sort une fiche de la corbeille, après les mêmes contrôles qu'une saisie. */
@@ -229,6 +246,18 @@ export function paymentsFor(existing: Payment[], mode: PayMode, amount: number, 
   const part = mode === 'payee' ? amount : p.amount
   return [{ id: existing[0]?.id ?? crypto.randomUUID(), date: p.date, accountId: p.accountId, method: p.method,
     amount: part, accountAmount: sameCurrency ? part : p.accountAmount }]
+}
+/** Allège l'historique : la création et les `keep` dernières étapes restent. Aucun montant ni solde n'en dépend. */
+export function trimHistory(doc: Doc, before: string, keep = 3): { doc: Doc; removed: number } {
+  let removed = 0
+  const next = { ...doc } as unknown as Record<string, unknown>
+  for (const [name, list] of Object.entries(doc)) if (Array.isArray(list)) next[name] = (list as Base[]).map((x) => {
+    const kept = x.history.filter((h, i) => i === 0 || i >= x.history.length - keep || h.at >= before)
+    if (kept.length === x.history.length) return x
+    removed += x.history.length - kept.length
+    return { ...x, history: kept }
+  })
+  return { doc: removed ? (next as unknown as Doc) : doc, removed }
 }
 export const isLiquid = (doc: Doc, id: string) => LIQUID.includes(doc.accounts.find((a) => a.id === id)?.type ?? 'banque')
 export type { Currency }

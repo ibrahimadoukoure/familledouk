@@ -6,12 +6,13 @@ import { convert, sum, type Currency, type Money } from './money'
 import { addMonths, daysBetween, lastDay, monthOf, monthsBetween, type ISODate, type Month } from './dates'
 import { FEES_CATEGORY, LIQUID } from './defaults'
 import { pending, type Planned } from './recurring'
-import type { Account, Doc, Entry, Goal, Rate } from './types'
+import type { Account, Doc, Entry, Goal, Payment, Rate } from './types'
 
 export const live = <T extends { deletedAt?: string }>(list: T[]): T[] => list.filter((x) => !x.deletedAt)
 
 /* ---------- Factures ---------- */
 export const paidAmount = (e: Entry) => sum(e.payments.map((p) => p.amount))
+export const refundedAmount = (e: Entry) => sum((e.refunds ?? []).map((p) => p.amount))
 export const remaining = (e: Entry) => e.amount - paidAmount(e)
 export type Status = 'payée' | 'partielle' | 'impayée'
 export const statusOf = (e: Entry): Status =>
@@ -22,20 +23,26 @@ export const isLate = (e: Entry, today: ISODate) => remaining(e) > 0 && dueOf(e)
 /* ---------- Comptes ---------- */
 export interface Movement { date: ISODate; amount: number; label: string; ref: string }
 
-/** Mouvements d'un compte, dans sa devise. Le solde d'ouverture n'y figure pas. */
-export function movements(doc: Doc, accountId: string): Movement[] {
-  const out: Movement[] = []
-  for (const e of live(doc.entries)) for (const p of e.payments)
-    if (p.accountId === accountId)
-      out.push({ date: p.date, amount: e.kind === 'revenu' ? p.accountAmount : -p.accountAmount, label: e.title, ref: e.id })
-  for (const t of live(doc.transfers)) {
-    if (t.fromId === accountId) out.push({ date: t.date, amount: -(t.sent + t.fees), label: 'Virement émis', ref: t.id })
-    if (t.toId === accountId) out.push({ date: t.date, amount: t.received, label: 'Virement reçu', ref: t.id })
+/** Un document n'est jamais modifié sur place : un calcul fait une fois pour lui reste valable. */
+const once = <T>(compute: (doc: Doc) => T) => { const known = new WeakMap<Doc, T>(); return (doc: Doc): T => { let v = known.get(doc); if (v === undefined) known.set(doc, v = compute(doc)); return v } }
+
+/** Mouvements d'un compte, dans sa devise, du plus récent au plus ancien. Le solde d'ouverture n'y figure pas. */
+export const movements = (doc: Doc, accountId: string): readonly Movement[] => allMovements(doc).get(accountId) ?? []
+const allMovements = once((doc) => {
+  const all = new Map<string, Movement[]>()
+  const put = (id: string, m: Movement) => { const l = all.get(id); if (l) l.push(m); else all.set(id, [m]) }
+  for (const e of live(doc.entries)) {
+    for (const p of e.payments) put(p.accountId, { date: p.date, amount: e.kind === 'revenu' ? p.accountAmount : -p.accountAmount, label: e.title, ref: e.id })
+    for (const p of e.refunds ?? []) put(p.accountId, { date: p.date, amount: p.accountAmount, label: 'Remboursement : ' + e.title, ref: e.id })
   }
-  for (const a of live(doc.adjustments))
-    if (a.accountId === accountId) out.push({ date: a.date, amount: a.amount, label: 'Ajustement : ' + a.reason, ref: a.id })
-  return out.sort((a, b) => b.date.localeCompare(a.date))
-}
+  for (const t of live(doc.transfers)) {
+    put(t.fromId, { date: t.date, amount: -(t.sent + t.fees), label: 'Virement émis', ref: t.id })
+    put(t.toId, { date: t.date, amount: t.received, label: 'Virement reçu', ref: t.id })
+  }
+  for (const a of live(doc.adjustments)) put(a.accountId, { date: a.date, amount: a.amount, label: 'Ajustement : ' + a.reason, ref: a.id })
+  for (const l of all.values()) l.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  return all
+})
 export function balance(doc: Doc, account: Account, asOf: ISODate): number {
   if (account.openingDate > asOf) return 0
   return account.opening + sum(movements(doc, account.id).filter((m) => m.date <= asOf).map((m) => m.amount))
@@ -43,23 +50,30 @@ export function balance(doc: Doc, account: Account, asOf: ISODate): number {
 
 /* ---------- Taux et consolidation ---------- */
 export function rateAt(rates: Rate[], date: ISODate): Rate | undefined {
-  return live(rates).filter((r) => r.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0]
+  let list = sorted.get(rates)
+  if (!list) sorted.set(rates, list = live(rates).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)))
+  return list.find((r) => r.date <= date)
 }
+const sorted = new WeakMap<Rate[], Rate[]>()
 export const isStale = (rate: Rate, today: ISODate, staleDays: number) => daysBetween(rate.date, today) > staleDays
 
 export interface Consolidated { total: number; currency: Currency; missing: Money[]; converted: boolean }
-type Dated = Money & { date?: ISODate }
+/** `real` : montant réellement passé sur un compte tenu dans une autre devise que l'opération. */
+type Dated = Money & { date?: ISODate; real?: Money }
+const negate = <T extends Dated>(x: T): T => ({ ...x, amount: -x.amount, ...(x.real ? { real: { ...x.real, amount: -x.real.amount } } : {}) })
 
 /**
  * Additionne des montants dans la devise d'affichage. Sans taux connu, le montant n'est pas additionné :
  * il est renvoyé dans `missing` pour être affiché à part, jamais supposé.
+ * Si l'opération a été payée depuis un compte tenu dans la devise d'affichage, son montant réel prime sur tout taux.
  */
 export function consolidate(doc: Doc, items: Dated[], today: ISODate): Consolidated {
   const to = doc.settings.displayCurrency
   const groups = new Map<string, { net: number; currency: Currency; rate?: Rate }>()
+  let total = 0, converted = false
   for (const i of items) {
     if (!i.amount) continue
+    if (i.currency !== to && i.real?.currency === to) { total += i.real.amount; continue }
     const on = doc.settings.valuation === 'historique' && i.date ? i.date : today
     const rate = i.currency === to ? undefined : rateAt(doc.rates, on)
     const key = i.currency + '|' + (rate?.id ?? '')
@@ -67,7 +81,6 @@ export function consolidate(doc: Doc, items: Dated[], today: ISODate): Consolida
     g.net += i.amount
     groups.set(key, g)
   }
-  let total = 0, converted = false
   const missing: Money[] = []
   // Conversion par sous-total de même taux : un seul arrondi par groupe.
   for (const g of groups.values()) {
@@ -80,22 +93,26 @@ export function consolidate(doc: Doc, items: Dated[], today: ISODate): Consolida
 
 /* ---------- Flux ---------- */
 export interface Flow extends Money {
+  real?: Money
   date: ISODate; kind: 'depense' | 'revenu'; categoryId: string; memberId: string
   nature: 'fixe' | 'variable'; obligatory: boolean; ref: string
 }
-/** Encaissements et décaissements réels. Virements, soldes d'ouverture et ajustements en sont exclus ; seuls les frais de virement comptent. */
-export function flows(doc: Doc): Flow[] {
-  const out: Flow[] = []
-  for (const e of live(doc.entries)) for (const p of e.payments)
-    out.push({ date: p.date, kind: e.kind, amount: p.amount, currency: e.currency, categoryId: e.categoryId,
-      memberId: e.memberId, nature: e.nature, obligatory: e.obligatory, ref: e.id })
+/** Encaissements et décaissements réels. Un remboursement est une dépense négative, à sa date. Virements, soldes d'ouverture et ajustements en sont exclus ; seuls les frais de virement comptent. */
+export const flows = once((doc): Flow[] => {
+  const out: Flow[] = [], currencyOf = new Map(doc.accounts.map((a) => [a.id, a.currency]))
+  for (const e of live(doc.entries)) {
+    const flow = (p: Payment): Flow => { const c = currencyOf.get(p.accountId)!; return { date: p.date, kind: e.kind, amount: p.amount, currency: e.currency, ...(c !== e.currency ? { real: { amount: p.accountAmount, currency: c } } : {}),
+      categoryId: e.categoryId, memberId: e.memberId, nature: e.nature, obligatory: e.obligatory, ref: e.id } }
+    for (const p of e.payments) out.push(flow(p))
+    for (const p of e.refunds ?? []) out.push(negate(flow(p)))
+  }
   for (const t of live(doc.transfers)) if (t.fees > 0) {
     const from = doc.accounts.find((a) => a.id === t.fromId)!
     out.push({ date: t.date, kind: 'depense', amount: t.fees, currency: from.currency, categoryId: FEES_CATEGORY,
       memberId: from.ownerId, nature: 'variable', obligatory: false, ref: t.id })
   }
   return out
-}
+})
 
 /** Versements nets de la trésorerie vers l'épargne et les placements, valeur reçue. */
 export function savingFlows(doc: Doc): Dated[] {
@@ -124,7 +141,7 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
   // Le mois courant reprend aussi les retards des mois précédents ; un autre mois se limite à ses propres échéances.
   const inScope = (d: ISODate) => d <= end && (month === current || d >= start)
   const all = flows(doc).filter((f) => monthOf(f.date) === month)
-  const neg = <T extends Money>(l: T[]) => l.map((x) => ({ ...x, amount: -x.amount }))
+  const neg = <T extends Dated>(l: T[]) => l.map(negate)
   const cons = (l: Dated[]) => consolidate(doc, l, today)
 
   const received = all.filter((f) => f.kind === 'revenu'), spent = all.filter((f) => f.kind === 'depense')
@@ -194,7 +211,7 @@ export function yearRows(doc: Doc, year: string, today: ISODate) {
     const inc = f.filter((x) => x.kind === 'revenu'), out = f.filter((x) => x.kind === 'depense')
     return {
       label, received: consolidate(doc, inc, today), spent: consolidate(doc, out, today),
-      net: consolidate(doc, [...inc, ...out.map((x) => ({ ...x, amount: -x.amount }))], today),
+      net: consolidate(doc, [...inc, ...out.map(negate)], today),
       saved: consolidate(doc, saving.filter((x) => match(x.date!)), today),
     }
   }
@@ -216,9 +233,9 @@ export function breakdown(doc: Doc, period: string, kind: Flow['kind'], by: 'cat
 
 export const DEFINITIONS: Record<string, string> = {
   'Trésorerie': 'Somme des comptes bancaires, espèces et Mobile Money à ce jour : solde d’ouverture + mouvements réels. L’épargne et les placements n’y sont pas.',
-  'Revenus encaissés': 'Montants réellement reçus sur un compte pendant le mois. Les virements entre vos comptes ne comptent pas.',
+  'Revenus encaissés': 'Montants réellement reçus sur un compte pendant le mois. Les virements entre vos comptes et les remboursements ne comptent pas.',
   'Revenus attendus': 'Revenus enregistrés mais non reçus, et revenus récurrents non confirmés. Ils ne sont jamais ajoutés aux soldes.',
-  'Dépenses payées': 'Paiements réellement effectués pendant le mois, frais de virement et de change compris.',
+  'Dépenses payées': 'Paiements réellement effectués pendant le mois, frais de virement et de change compris, moins les remboursements reçus. Un paiement fait depuis un compte d’une autre devise compte pour le montant réellement débité.',
   'Factures impayées': 'Reste dû sur les factures enregistrées, retards des mois précédents compris pour le mois en cours.',
   'Charges prévues': 'Échéances récurrentes pas encore enregistrées. Ce sont des prévisions, aucun compte n’est débité.',
   'Reste à vivre constaté': 'Revenus encaissés − dépenses obligatoires payées.',

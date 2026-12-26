@@ -3,7 +3,7 @@ import type { ISODate, Month } from './dates'
 
 export interface HistoryItem {
   at: string
-  action: 'création' | 'modification' | 'suppression' | 'restauration'
+  action: 'création' | 'modification' | 'suppression' | 'autre version écartée' | 'écartée : déjà saisie sur un autre appareil' | 'restauration'
   /** Valeurs précédentes des champs modifiés. */
   before?: Record<string, unknown>
 }
@@ -48,6 +48,8 @@ export interface Entry extends Base {
   categoryId: string; memberId: string; date: ISODate; due?: ISODate
   nature: Nature; obligatory: boolean; unplanned: boolean
   payments: Payment[]; note: string
+  /** Sommes rendues sur cette dépense (mutuelle, proche, commerçant). Elles la réduisent à leur date ; ce ne sont pas des revenus. */
+  refunds?: Payment[]
   recurringId?: string; occurrence?: ISODate; expected?: number
   /** Lot qui a créé la fiche, si elle vient de « Mon mois ». */
   quick?: string | true
@@ -97,6 +99,10 @@ export interface Settings {
   /** « historique » : taux connu à la date de chaque opération ; « rapport » : dernier taux connu. */
   valuation: 'historique' | 'rapport'
   staleDays: number; alertDays: number; lockMinutes: number
+  /** Verrouiller dès que l'application passe en arrière-plan. Absent : non. */
+  lockOnHide?: boolean
+  /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
+  coach?: { week: ISODate; done: string[] }
 }
 
 export interface Doc {

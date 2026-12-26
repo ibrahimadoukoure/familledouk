@@ -1,7 +1,7 @@
 import type { Currency } from './money'
 import type { ISODate } from './dates'
 import { FEES_CATEGORY } from './defaults'
-import { live, paidAmount, statusOf } from './engine'
+import { live, paidAmount, refundedAmount, statusOf } from './engine'
 import type { Doc } from './types'
 
 export type RowType = 'Dépense' | 'Revenu' | 'Virement' | 'Change' | 'Ajustement'
@@ -11,6 +11,8 @@ export interface JournalRow {
   status: string; amount: number; paid: number; currency: Currency; sign: 1 | -1 | 0; note: string; search: string
   /** Dates des paiements réels. */
   paidOn: ISODate[]
+  /** Total remboursé, déjà déduit des dépenses. */
+  refunded?: number
 }
 export interface Filters { from?: string; to?: string; text?: string; type?: string; status?: string; memberId?: string; accountId?: string; categoryId?: string
   /** Mois ou année des paiements : retrouve les opérations derrière un total « payé ». */
@@ -22,12 +24,12 @@ export function journal(doc: Doc, f: Filters = {}): JournalRow[] {
   const acc = new Map(doc.accounts.map((a) => [a.id, a])), cat = new Map(doc.categories.map((c) => [c.id, c])), mem = new Map(doc.members.map((m) => [m.id, m.name]))
   const rows: Omit<JournalRow, 'search'>[] = []
   for (const e of live(doc.entries)) {
-    const income = e.kind === 'revenu', st = statusOf(e), ids = [...new Set(e.payments.map((p) => p.accountId))]
+    const income = e.kind === 'revenu', st = statusOf(e), moves = [...e.payments, ...(e.refunds ?? [])], ids = [...new Set(moves.map((p) => p.accountId))]
     rows.push({ id: e.id, collection: 'entries', date: e.date, type: income ? 'Revenu' : 'Dépense', title: e.title,
       category: cat.get(e.categoryId)?.name ?? '', categoryId: e.categoryId, member: mem.get(e.memberId) ?? '', memberId: e.memberId,
       accounts: ids.map((i) => acc.get(i)?.name).join(', '), accountIds: ids,
       status: income ? { payée: 'encaissé', partielle: 'partiel', impayée: 'attendu' }[st] : st,
-      amount: e.amount, paid: paidAmount(e), currency: e.currency, sign: income ? 1 : -1, note: e.note, paidOn: e.payments.map((p) => p.date) })
+      amount: e.amount, paid: paidAmount(e), currency: e.currency, sign: income ? 1 : -1, note: e.note, paidOn: moves.map((p) => p.date), refunded: refundedAmount(e) })
   }
   for (const t of live(doc.transfers)) {
     const a = acc.get(t.fromId)!, b = acc.get(t.toId)!

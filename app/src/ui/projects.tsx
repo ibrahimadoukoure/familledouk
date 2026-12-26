@@ -1,6 +1,7 @@
 /** Épargne, projets familiaux et placements, avec simulation de versement. */
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { AmountInput } from './amount'
 import { format, LABEL, parseAmount, toInput } from '../domain/money'
 import { monthOf, showDate, showMonth } from '../domain/dates'
 import { goalView, live, movements } from '../domain/engine'
@@ -27,7 +28,7 @@ function Simulator({ g }: { g: Goal }) {
   const n = parseAmount(text, v.currency), list = n ? scenarios(v.left, n, monthOf(today)) : []
   const id = 'sim-' + g.id
   if (!v.left) return <p className="note">Objectif atteint.</p>
-  return <div className="simulator"><div className="field"><label htmlFor={id}>Si nous versons chaque mois ({LABEL[v.currency]})</label><input id={id} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></div>
+  return <div className="simulator"><div className="field"><label htmlFor={id}>Si nous versons chaque mois ({LABEL[v.currency]})</label><AmountInput id={id} currency={v.currency} value={text} set={setText} /></div>
     {text.trim() && !list.length ? <p className="error">{n ? 'Versement trop faible : l’objectif demanderait plus de cinquante ans.' : 'Montant illisible.'}</p>
       : <div className="scenarios" aria-live="polite">{list.map((s) => <div key={s.name} className={g.end && s.end > g.end ? 'missed' : ''}><small>{s.name}</small><b>{showMonth(s.end)}</b><small>{format(s.monthly, v.currency)} par mois, {s.months} mois</small>{g.end && <em>{s.end > g.end ? 'Après l’échéance' : 'Dans les temps'}</em>}</div>)}</div>}
     <p>Il reste {format(v.left, v.currency)} à réunir. Hypothèses : 70 %, 100 % et 120 % du versement indiqué, sans intérêts ni frais. Rien n’est enregistré.</p></div>

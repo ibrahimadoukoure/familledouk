@@ -3,13 +3,14 @@ import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, Rece
 import { DECIMALS, effectiveRate, format, LABEL, parseAmount, readRate, sum, toInput, type Currency } from '../domain/money'
 import { monthOf, showDate, showMonth, type Month } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS } from '../domain/defaults'
-import { balance, live, paidAmount, remaining } from '../domain/engine'
-import { InvalidError, paymentsFor, remove, save, type PayMode } from '../domain/commands'
+import { balance, live, paidAmount, refundedAmount, remaining } from '../domain/engine'
+import { InvalidError, paymentsFor, remove, restore, save, type PayMode } from '../domain/commands'
 import { findBudget, proposeBudget, reviseBudget } from '../domain/budget'
 import { entryFrom, type Planned } from '../domain/recurring'
 import type { Account, AccountType, Category, CollectionName, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
 import { CategoryIcon, iconName, ICONS } from './icons'
 import { accountOptions, Amount, categoryOptions, Check, Choice, Field, History, memberOptions, Pick, Sheet, Text, useSubmit } from './kit'
+import { ask } from './ask'
 import { RATE_SOURCES } from '../domain/sources'
 import { useApp } from './state'
 
@@ -24,12 +25,11 @@ function read(text: string, c: Currency, key: string, errors: Errors): number {
 const guard = (errors: Errors) => { if (Object.keys(errors).length) throw new InvalidError(errors) }
 
 export function DeleteButton({ name, id, label = 'Supprimer' }: { name: CollectionName; id: string; label?: string }) {
-  const { mutate, close, toast } = useApp()
-  return <button type="button" className="danger" onClick={async () => {
-    if (!confirm('Mettre cette fiche à la corbeille ? Elle sortira des calculs et pourra être restaurée depuis les réglages.')) return
-    const e = await mutate((d, c) => remove(d, name, id, c), 'Mis à la corbeille.')
-    if (e) toast(Object.values(e)[0]!); else close()
-  }}>{label}</button>
+  const { mutate, close } = useApp(), [error, setError] = useState('')
+  return <><button type="button" className="danger" onClick={async () => {
+    const e = await mutate((d, c) => remove(d, name, id, c), 'Mis à la corbeille.', undefined, () => void mutate((d, c) => restore(d, name, id, c), 'Fiche restaurée.'))
+    if (e) setError(Object.values(e)[0]!); else close()
+  }}>{label}</button>{error && <small role="alert" className="error">{error}</small>}</>
 }
 
 /** Dépense, facture ou revenu. */
@@ -83,7 +83,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
     const payments = paymentsFor(pays, f.mode as PayMode, amount, { date: f.payDate, accountId: f.accountId, amount: part, accountAmount: real, method: f.method }, !cross)
     const title = f.title.trim() || d.categories.find((c) => c.id === f.categoryId)!.name
     const draft = { ...(entry ? { id: entry.id } : {}), kind, title, amount, currency: f.currency, categoryId: f.categoryId, memberId: f.memberId, date: f.date,
-      ...(f.due ? { due: f.due } : {}), nature: f.nature, obligatory: f.obligatory, unplanned: f.unplanned, payments, note: f.note.trim(),
+      ...(f.due ? { due: f.due } : {}), nature: f.nature, obligatory: f.obligatory, unplanned: f.unplanned, payments, note: f.note.trim(), ...(entry?.refunds?.length ? { refunds: entry.refunds } : {}),
       ...(from?.recurringId ? { recurringId: from.recurringId, occurrence: from.occurrence!, expected: from.expected! } : {}) }
     if (!f.repeat) return save(d, 'entries', draft, clock)
     const id = crypto.randomUUID(), start = f.due || f.date
@@ -134,39 +134,47 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
         {!pays.length && <p>Aucun.</p>}
         {pays.map((p) => <button type="button" className="line" key={p.id} onClick={() => show(<PayForm key={p.id} entry={entry} payment={p} />)}>
           <span><b>{showDate(p.date)}</b><small>{doc.accounts.find((a) => a.id === p.accountId)?.name} · {p.method}</small></span><strong>{format(p.amount, entry.currency)}</strong></button>)}
-        <p>Reste : <b>{format(remaining(entry), entry.currency)}</b></p></div>}
+        <p>Reste : <b>{format(remaining(entry), entry.currency)}</b></p>
+        {!income && paidAmount(entry) > 0 && <><div className="sub"><h3>Remboursements</h3>
+          {refundedAmount(entry) < paidAmount(entry) && <button type="button" className="soft" onClick={() => show(<PayForm key="r" entry={entry} refund />)}>Ajouter un remboursement</button>}</div>
+          {(entry.refunds ?? []).map((p) => <button type="button" className="line" key={p.id} onClick={() => show(<PayForm key={p.id} entry={entry} payment={p} refund />)}>
+            <span><b>{showDate(p.date)}</b><small>{doc.accounts.find((a) => a.id === p.accountId)?.name} · {p.method}</small></span><strong className="green">{format(p.amount, entry.currency)}</strong></button>)}
+          <p>{entry.refunds?.length ? <>Coût réel après remboursement : <b>{format(paidAmount(entry) - refundedAmount(entry), entry.currency)}</b></> : 'Mutuelle, proche ou commerçant : la somme rendue réduit cette dépense, sans compter comme un revenu.'}</p></>}</div>}
       {entry && <History items={entry.history} currency={entry.currency} />}
     </Sheet>
   )
 }
 
-export function PayForm({ entry, payment }: { entry: Entry; payment?: Payment }) {
+/** Paiement d'une fiche, ou somme rendue sur une dépense (`refund`). */
+export function PayForm({ entry, payment, refund = false }: { entry: Entry; payment?: Payment; refund?: boolean }) {
   const { doc, today, close } = useApp()
   const { errors, busy, run } = useSubmit()
-  const accounts = accountOptions(doc, payment?.accountId), income = entry.kind === 'revenu'
+  const accounts = accountOptions(doc, payment?.accountId), income = entry.kind === 'revenu', left = refund ? paidAmount(entry) - refundedAmount(entry) + (payment?.amount ?? 0) : remaining(entry)
   const paidFrom = doc.accounts.find((a) => a.id === payment?.accountId)
-  const init = payment?.accountId ?? doc.recurring.find((r) => r.id === entry.recurringId)?.accountId ?? accounts[0]?.[0] ?? ''
-  const [f, setF] = useState({ amount: toInput(payment?.amount ?? remaining(entry), entry.currency), date: payment?.date ?? today, accountId: init, method: payment?.method ?? 'Espèces',
+  const init = payment?.accountId ?? (refund ? entry.payments[0]?.accountId : undefined) ?? doc.recurring.find((r) => r.id === entry.recurringId)?.accountId ?? accounts[0]?.[0] ?? ''
+  const [f, setF] = useState({ amount: toInput(payment?.amount ?? left, entry.currency), date: payment?.date ?? today, accountId: init, method: payment?.method ?? 'Espèces',
     real: payment && paidFrom && paidFrom.currency !== entry.currency ? toInput(payment.accountAmount, paidFrom.currency) : '' })
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
   const acc = doc.accounts.find((a) => a.id === f.accountId), cross = !!acc && acc.currency !== entry.currency
-  const others = entry.payments.filter((p) => p.id !== payment?.id)
-  const { id: _i, ...rest } = entry
+  const others = (refund ? entry.refunds ?? [] : entry.payments).filter((p) => p.id !== payment?.id)
+  const { id: _i, ...rest } = entry, keys = refund ? { paid: 'refund', accountId: 'refundAccountId', accountAmount: 'refundAccountAmount', payDate: 'refundDate' } : { paid: 'paid', accountId: 'accountId', accountAmount: 'accountAmount', payDate: 'payDate' }
+  /** Une liste vide de remboursements n'est pas gardée : la fiche redevient exactement celle d'avant. */
+  const withList = (l: Payment[]) => { if (!refund) return { ...rest, id: entry.id, payments: l }; const { refunds: _r, ...x } = rest; return { ...x, id: entry.id, ...(l.length ? { refunds: l } : {}) } }
   const submit = () => run((d, c) => {
     const e: Errors = {}
-    const amount = read(f.amount, entry.currency, 'paid', e), accountAmount = cross ? read(f.real, acc!.currency, 'accountAmount', e) : amount
-    if (!acc) e.accountId = 'Choisissez un compte.'
+    const amount = read(f.amount, entry.currency, keys.paid, e), accountAmount = cross ? read(f.real, acc!.currency, keys.accountAmount, e) : amount
+    if (!acc) e[keys.accountId] = 'Choisissez un compte.'
     guard(e)
-    return save(d, 'entries', { ...rest, id: entry.id, payments: [...others, { id: payment?.id ?? crypto.randomUUID(), date: f.date, accountId: f.accountId, amount, accountAmount, method: f.method }] }, c)
-  }, 'Paiement enregistré.')
+    return save(d, 'entries', withList([...others, { id: payment?.id ?? crypto.randomUUID(), date: f.date, accountId: f.accountId, amount, accountAmount, method: f.method }]), c)
+  }, refund ? 'Remboursement enregistré.' : 'Paiement enregistré.')
   return (
-    <Sheet title={`${income ? 'Encaisser' : 'Payer'} : ${entry.title}`} submit="Confirmer" onSubmit={submit} errors={errors} busy={busy}
-      danger={payment && <button type="button" className="danger" onClick={() => confirm('Annuler ce paiement ? Le compte sera recrédité et la facture redeviendra due.') && run((d, c) => save(d, 'entries', { ...rest, id: entry.id, payments: others }, c), 'Paiement annulé.', close)}>Annuler ce paiement</button>}>
-      <p>Montant total {format(entry.amount, entry.currency)}, reste {format(remaining(entry), entry.currency)}.</p>
-      <Amount label="Montant" name="paid" currency={entry.currency} value={f.amount} set={set('amount')} errors={errors} />
-      <Pick label="Compte" name="accountId" value={f.accountId} set={set('accountId')} errors={errors} options={accounts} empty={accounts.length ? undefined : 'Aucun compte'} />
-      {cross && <Amount label="Montant réel sur le compte" name="accountAmount" currency={acc!.currency} value={f.real} set={set('real')} errors={errors} />}
-      <div className="two"><Text label="Date" name="payDate" type="date" value={f.date} set={set('date')} errors={errors} />
+    <Sheet title={`${refund ? 'Remboursement' : income ? 'Encaisser' : 'Payer'} : ${entry.title}`} submit="Confirmer" onSubmit={submit} errors={errors} busy={busy}
+      danger={payment && <button type="button" className="danger" onClick={async () => await ask(refund ? 'Retirer ce remboursement ? Le compte sera débité d’autant et la dépense reprendra son montant.' : income ? 'Annuler cet encaissement ? Le compte sera débité d’autant et la somme redeviendra attendue.' : 'Annuler ce paiement ? Le compte sera recrédité et la facture redeviendra due.', refund ? 'Retirer' : 'Annuler le paiement', true) && void run((d, c) => save(d, 'entries', withList(others), c), refund ? 'Remboursement retiré.' : 'Paiement annulé.', close)}>{refund ? 'Retirer ce remboursement' : 'Annuler ce paiement'}</button>}>
+      <p>{refund ? <>Payé {format(paidAmount(entry), entry.currency)}, au plus {format(left, entry.currency)} à rembourser. La somme réduit les dépenses à la date où vous la recevez.</> : <>Montant total {format(entry.amount, entry.currency)}, reste {format(remaining(entry), entry.currency)}.</>}</p>
+      <Amount label={refund ? 'Montant remboursé' : 'Montant'} name={keys.paid} currency={entry.currency} value={f.amount} set={set('amount')} errors={errors} />
+      <Pick label={refund ? 'Compte crédité' : 'Compte'} name={keys.accountId} value={f.accountId} set={set('accountId')} errors={errors} options={accounts} empty={accounts.length ? undefined : 'Aucun compte'} />
+      {cross && <Amount label="Montant réel sur le compte" name={keys.accountAmount} currency={acc!.currency} value={f.real} set={set('real')} errors={errors} />}
+      <div className="two"><Text label={refund ? 'Reçu le' : 'Date'} name={keys.payDate} type="date" value={f.date} set={set('date')} errors={errors} />
         <Pick label="Moyen de paiement" name="method" value={f.method} set={set('method')} options={METHOD_OPTIONS} /></div>
     </Sheet>
   )
@@ -343,7 +351,7 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
     return save(d, 'budgets', reviseBudget(findBudget(d, month, currency), month, currency, inc, lines), c)
   }, 'Budget enregistré.')
   return (
-    <Sheet title={`Budget de ${showMonth(month).toLowerCase()} en ${LABEL[currency]}`} submit={budget ? 'Réviser' : 'Accepter ce budget'} onSubmit={submit} errors={errors} busy={busy}>
+    <Sheet title={`Budget de ${showMonth(month).toLowerCase()} en ${LABEL[currency]}`} submit={budget ? 'Réviser' : 'Accepter ce budget'} onSubmit={submit} errors={errors} busy={busy} danger={budget && <DeleteButton name="budgets" id={budget.id} />}>
       {budget ? <p>Le budget initial reste conservé. Vous modifiez le budget révisé de ce mois uniquement.</p>
         : <p>Proposition tirée du dernier budget et de vos charges récurrentes. Modifiez, retirez ou ajoutez des postes avant d’accepter.</p>}
       {!budget && <Check label="Reporter les restes positifs du mois précédent" value={carry} set={(v) => { setCarry(v); setF(seed(v)) }} />}

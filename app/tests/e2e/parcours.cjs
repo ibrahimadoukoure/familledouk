@@ -1,12 +1,12 @@
 /**
  * Parcours de bout en bout sur le fichier livré (../v2/index.html), au format téléphone, avec des données fictives.
  * Prérequis : Playwright et Chromium disponibles. SHOTS=dossier enregistre des captures.
- * PART=1, 2 ou 3 n'exécute qu'une partie : elles sont indépendantes et peuvent tourner en parallèle.
+ * PART=1, 2, 3 ou 4 n'exécute qu'une partie : elles sont indépendantes et peuvent tourner en parallèle.
  * FAST=1 s'arrête au premier échec.
  */
 const { chromium } = require('playwright')
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert')
-const root = path.join(__dirname, '../../../v2'), shots = process.env.SHOTS
+const root = process.env.ROOT ?? path.join(__dirname, '../../../v2'), shots = process.env.SHOTS
 const PASS = 'quatre mots fictifs ici', FILE = 'phrase du fichier fictive'
 const results = []
 let part = 1
@@ -15,17 +15,19 @@ async function test(name, fn) {
   try { await fn(); results.push(['RÉUSSI', name]) } catch (e) { results.push(['ÉCHOUÉ', name, String(e.message).split('\n').slice(0, 4).join(' ')]); if (process.env.FAST) { for (const r of results) console.log(r.join(' | ')); process.exit(1) } }
 }
 ;(async () => {
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' }
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.bin': 'application/octet-stream' }
   const server = http.createServer((q, r) => { if (q.url === '/api/sync') { r.setHeader('content-type', 'application/json'); return r.end('{"first":true}') } const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(f)) }).listen(0)
   const url = `http://localhost:${server.address().port}/`
   const browser = await chromium.launch(), problems = []
-  const watch = (p) => { p.setDefaultTimeout(3500); p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text() + m.location().url) && problems.push(m.text())); p.on('dialog', (d) => d.accept()) }
+  const watch = (p) => { p.setDefaultTimeout(3500); p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text() + m.location().url) && problems.push(m.text())); p.on('dialog', (d) => { problems.push('boîte du navigateur : ' + d.message()); void d.accept() }) }
   /** Construite avec le partage, la page l'ouvre en premier sur un appareil neuf : ces parcours portent sur le budget gardé sur l'appareil. */
   const onDevice = async (p) => { const b = p.getByRole('button', { name: 'Ouvrir le budget gardé sur cet appareil' }), f = p.getByLabel('Phrase secrète'); await b.or(f).first().waitFor(); if (await b.isVisible()) await b.click() }
   const open = async (opts = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true, ...opts }); await c.clock.install({ time: new Date('2026-12-25T10:00:00Z') }); const p = await c.newPage(); watch(p); await p.goto(url); await onDevice(p); return [c, p] }
   let [ctx, p] = await open()
   const flat = (s) => s.replace(/[\s\u00a0\u202f]+/g, ' ')
   const dlg = () => p.locator('dialog[open]')
+  /** Répond à une question posée dans la fenêtre de l'application. */
+  const answer = async (name, text) => { const q = p.locator('dialog.ask'); await q.waitFor(); if (text) assert(flat(await q.innerText()).includes(text), flat(await q.innerText())); await q.getByRole('button', { name, exact: true }).click(); await q.waitFor({ state: 'detached' }) }
   const fill = async (label, v, scope = dlg()) => { const f = scope.getByLabel(label, { exact: false }).first(); (await f.evaluate((e) => e.tagName)) === 'SELECT' ? await f.selectOption(v) : await f.fill(v) }
   const send = async (name) => { await dlg().getByRole('button', { name, exact: true }).click(); await dlg().waitFor({ state: 'detached' }) }
   const NAMES = { Journal: 'Opérations', Charges: 'Factures', Accueil: 'Vue détaillée' }
@@ -36,6 +38,8 @@ async function test(name, fn) {
     await p.locator('.tabs button', { hasText: 'Menu' }).click(); await dlg().locator('button', { hasText: n }).click(); await dlg().waitFor({ state: 'detached' })
   }
   const more = () => p.getByText('Tous les indicateurs du mois').click()
+  /** Restauration : une question précède le remplacement si le budget contient déjà quelque chose. */
+  const swap = async () => { await dlg().getByRole('button', { name: 'Remplacer par cette sauvegarde' }).click(); const q = p.locator('dialog.ask'); await p.waitForTimeout(250); if (await q.isVisible()) await q.getByRole('button', { name: 'Remplacer', exact: true }).click(); await dlg().first().waitFor({ state: 'detached' }) }
   const add = async (n) => { await p.locator('.add:visible').click(); await dlg().getByRole('button', { name: n }).click() }
   const mode = (n) => dlg().locator('.choice label', { hasText: new RegExp('^' + n + '$') }).click()
   const main = async () => flat(await p.locator('main').innerText())
@@ -61,7 +65,7 @@ async function test(name, fn) {
   await test('Erreur de saisie : message affiché et saisie conservée', async () => {
     await add('Dépense payée'); await fill('Montant', '12,5'); await fill('Catégorie', 'cat-marche'); await dlg().getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await dlg().getByText('Montant illisible').waitFor(); assert.equal(await dlg().getByLabel('Montant').first().inputValue(), '12,5')
-    await shot('1-erreur'); await dlg().getByRole('button', { name: 'Fermer' }).click()
+    await shot('1-erreur'); await dlg().getByRole('button', { name: 'Fermer' }).click(); await answer('Fermer')
   })
   await test('Revenus : salaire encaissé et revenu attendu séparés', async () => {
     await add('Revenu'); await fill('Montant', '600 000'); await send('Enregistrer')
@@ -84,7 +88,7 @@ async function test(name, fn) {
   await test('Paiement partiel puis solde de la facture', async () => {
     await tab('Charges'); const bill = () => p.locator('.bill', { hasText: 'SODECI 2' })
     await bill().getByRole('button', { name: 'Payer', exact: true }).click(); await fill('Montant', '8900'); await send('Confirmer'); await has('payé 8 900 FCFA sur 18 900 FCFA')
-    await bill().getByRole('button', { name: 'Payer', exact: true }).click(); assert.equal(await dlg().getByLabel('Montant').first().inputValue(), '10000'); await send('Confirmer')
+    await bill().getByRole('button', { name: 'Payer', exact: true }).click(); assert.equal(flat(await dlg().getByLabel('Montant').first().inputValue()), '10 000'); await send('Confirmer')
     assert.equal(await solde('Banque foyer'), '1 034 350 FCFA')
   })
   await test('C. Aide-ménagère proposée en janvier, aucun paiement automatique', async () => {
@@ -136,7 +140,7 @@ async function test(name, fn) {
     assert.equal(await solde('Banque foyer'), '778 350 FCFA'); await add('Dépense payée'); assert.equal(await dlg().locator('option', { hasText: 'Tontine' }).count(), 1); await dlg().getByRole('button', { name: 'Fermer' }).click()
   })
   await test('H. Budget de janvier sans effet sur décembre', async () => {
-    await tab('Budget'); const dec = await main(); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByRole('button', { name: 'Préparer' }).click(); assert.equal(await dlg().getByLabel('Aide-ménagère', { exact: false }).first().inputValue(), '60000')
+    await tab('Budget'); const dec = await main(); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByRole('button', { name: 'Préparer' }).click(); assert.equal(await dlg().getByLabel('Aide-ménagère', { exact: false }).first().inputValue().then(flat), '60 000')
     await fill('Santé', '90000'); await send('Accepter ce budget'); await has('Santé 0 FCFA / 90 000 FCFA'); await p.getByRole('button', { name: 'Mois précédent' }).click(); assert.equal(await main(), dec)
   })
   await test('Stockage : aucune donnée lisible en clair', async () => {
@@ -156,7 +160,7 @@ async function test(name, fn) {
     const [d] = await Promise.all([p.waitForEvent('download'), dlg().getByRole('button', { name: 'Créer le fichier' }).click()]); await d.saveAs(file); assert(!fs.readFileSync(file, 'utf8').includes('SODECI'))
     await tab('Accueil'); before = await drawn(); await shot('5-accueil'); const [c2, p2] = await open(); const old = p; p = p2
     await p.getByLabel('Phrase secrète').fill(PASS); await p.getByLabel('Confirmer').fill(PASS); await p.getByRole('button', { name: 'Créer' }).click(); await tab('Réglages')
-    await p.getByRole('button', { name: 'Restaurer', exact: true }).click(); await dlg().getByLabel('Fichier', { exact: true }).setInputFiles(file); await fill('Phrase secrète', FILE); await dlg().getByRole('button', { name: 'Ouvrir le fichier' }).click(); await dlg().getByText('Sauvegarde du').waitFor(); await send('Remplacer par cette sauvegarde')
+    await p.getByRole('button', { name: 'Restaurer', exact: true }).click(); await dlg().getByLabel('Fichier', { exact: true }).setInputFiles(file); await fill('Phrase secrète', FILE); await dlg().getByRole('button', { name: 'Ouvrir le fichier' }).click(); await dlg().getByText('Sauvegarde du').waitFor(); await swap()
     await tab('Accueil'); const clean = (s) => s.replace(/Aucune sauvegarde exportée depuis cet appareil ›/, '').replace(/\s+/g, ' '); assert.equal(clean(await drawn()), clean(before)); p = old; await c2.close()
   })
   await test('Verrouillage automatique après inactivité', async () => { await ctx.clock.fastForward(11 * 60_000); await p.getByRole('button', { name: 'Déverrouiller' }).waitFor(); await unlock() })
@@ -167,7 +171,7 @@ async function test(name, fn) {
   })
   await test('J. Téléphone étroit (320 px) : aucun débordement, cibles tactiles suffisantes', async () => {
     await p.setViewportSize({ width: 320, height: 640 })
-    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Devises', 'Catégories', 'Réglages']) { await tab(t); const r = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, small: [...document.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).map((b) => b.innerText) })); assert(r.w <= 320, `${t} déborde : ${r.w}px`); assert.deepEqual(r.small, [], t) }
+    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Coût de la vie', 'Devises', 'Catégories', 'Réglages']) { await tab(t); const r = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, small: [...document.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).map((b) => b.innerText) })); assert(r.w <= 320, `${t} déborde : ${r.w}px`); assert.deepEqual(r.small, [], t) }
     await add('Dépense payée'); assert(await dlg().evaluate((e) => e.scrollWidth <= e.clientWidth)); await p.keyboard.press('Escape'); await dlg().waitFor({ state: 'detached' })
   })
   await test('Rapprochement : écart tracé, solde aligné, dépenses inchangées', async () => {
@@ -178,11 +182,11 @@ async function test(name, fn) {
     await tab('Journal'); await p.locator('label', { hasText: 'Toutes les dates' }).click(); await p.getByLabel('Rechercher').fill('sodeci'); await has('2 opérations'); await p.getByLabel('Rechercher').fill('')
     await p.getByText('Filtres').click(); const main$ = p.locator('main'); const pick = async (l, v) => { await main$.getByLabel(l, { exact: true }).selectOption(v); const n = await p.locator('main .line').count(); await main$.getByRole('button', { name: 'Effacer' }).click(); return n }
     assert.equal(await pick('Type', 'Change'), 1); assert.equal(await pick('Statut', 'attendu'), 1); assert.equal(await pick('Personne', 'mem-2'), 1); assert.equal(await pick('Catégorie', 'cat-sante'), 1)
-    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exporter en CSV' }).click()]); const csv = fs.readFileSync(await d.path(), 'utf8'); assert(csv.startsWith('\ufeffDate;Type;')); assert(csv.includes('SODECI 2')); assert.equal(csv.split('\r\n').length - 1, await p.locator('main .line').count())
+    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exporter en CSV' }).click().then(() => answer('Exporter', 'en clair'))]); const csv = fs.readFileSync(await d.path(), 'utf8'); assert(csv.startsWith('\ufeffDate;Type;')); assert(csv.includes('SODECI 2')); assert.equal(csv.split('\r\n').length - 1, await p.locator('main .line').count())
   })
   await test('Copie automatique : retour à l’état d’avant restauration', async () => {
     await add('Dépense payée'); await fill('Montant', '99'); await fill('Catégorie', 'cat-divers'); await fill('Compte', await p.locator('dialog select[name=accountId] option', { hasText: 'Orange' }).getAttribute('value')); await send('Enregistrer'); assert.equal(await solde('Orange Money'), '34 401 FCFA')
-    await tab('Réglages'); await p.getByRole('button', { name: 'Restaurer', exact: true }).click(); await dlg().getByLabel('Fichier', { exact: true }).setInputFiles(file); await fill('Phrase secrète', FILE); await dlg().getByRole('button', { name: 'Ouvrir le fichier' }).click(); await dlg().getByText('Sauvegarde du').waitFor(); await send('Remplacer par cette sauvegarde')
+    await tab('Réglages'); await p.getByRole('button', { name: 'Restaurer', exact: true }).click(); await dlg().getByLabel('Fichier', { exact: true }).setInputFiles(file); await fill('Phrase secrète', FILE); await dlg().getByRole('button', { name: 'Ouvrir le fichier' }).click(); await dlg().getByText('Sauvegarde du').waitFor(); await swap()
     assert.equal(await solde('Orange Money'), '35 000 FCFA'); await tab('Réglages'); await p.getByText('Copies automatiques (').click(); await p.locator('.line', { hasText: 'Avant restauration' }).first().click(); await fill('Phrase secrète', PASS); await dlg().getByRole('button', { name: 'Ouvrir la copie' }).click(); await dlg().getByRole('button', { name: 'Revenir à cette copie' }).waitFor(); await send('Revenir à cette copie')
     assert.equal(await solde('Orange Money'), '34 401 FCFA')
   })
@@ -205,7 +209,7 @@ async function test(name, fn) {
     await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '300000'); await send('Enregistrer'); await has('1 étape sur 4')
     await p.getByRole('button', { name: /Régler les salaires/ }).click(); await dlg().locator('[name=amount-mem-1]').fill('650000'); await dlg().locator('[name=amount-mem-2]').fill('480000'); for (const m of ['mem-1', 'mem-2']) await dlg().locator(`[name=date-${m}]`).fill('2026-12-26'); await shot('7-salaires'); await send('Enregistrer')
     await p.getByRole('button', { name: /Régler les charges/ }).click(); await dlg().locator('[name=cat-electricite]').fill('30000'); await dlg().locator('[name=date-cat-electricite]').fill('2026-12-28'); await dlg().locator('[name=cat-menage]').fill('60000'); await dlg().locator('[name=cat-loisirs]').fill('25000'); await send('Enregistrer'); await has('3 étapes sur 4')
-    await p.getByRole('button', { name: /Établir le budget du mois/ }).click(); assert.equal(await dlg().getByLabel('Revenus prévus').inputValue(), '1130000'); await send('Accepter ce budget'); assert(!(await main()).includes('Mise en route')); await shot('8-accueil')
+    await p.getByRole('button', { name: /Établir le budget du mois/ }).click(); assert.equal(await dlg().getByLabel('Revenus prévus').inputValue().then(flat), '1 130 000'); await send('Accepter ce budget'); assert(!(await main()).includes('Mise en route')); await shot('8-accueil')
     assert.equal(await solde('Banque'), '300 000 FCFA')
   })
   await test('Salaires : encaisser celui de Monsieur, attendre celui de Madame, corriger puis supprimer', async () => {
@@ -260,15 +264,19 @@ async function test(name, fn) {
     const [c5, p5] = await open(); p = p5; await p.getByRole('button', { name: /données d’exemple/ }).click(); await p.locator('.top').waitFor(); await add('Dépense payée'); await fill('Montant', '1000'); await fill('Catégorie', 'cat-divers'); await send('Enregistrer'); await tab('Réglages'); await has('Indisponibles avec les données d’exemple')
     const stored = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('family-finance-os'); r.onsuccess = () => { const q = r.result.transaction('vault').objectStore('vault').count(); q.onsuccess = () => ok(q.result) } })); assert.equal(stored, 0); await p.getByRole('button', { name: 'Quitter', exact: true }).click(); await onDevice(p); await p.getByText('Créer le budget du foyer').waitFor(); await c5.close()
   })
-  await test('Ordinateur (1 360 px) : menu latéral, douze écrans, saisie et fichier ouvert sans site', async () => {
+  await test('Ordinateur (1 360 px) : menu latéral, treize écrans, saisie et fichier ouvert sans site', async () => {
     const c6 = await browser.newContext({ viewport: { width: 1360, height: 860 } }); p = await c6.newPage(); watch(p); await p.goto('file://' + path.join(root, 'index.html')); await create()
     await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Caisse'); await fill('Solde d’ouverture', '10000'); await send('Enregistrer'); await add('Dépense payée'); await fill('Montant', '2500'); await fill('Catégorie', 'cat-divers'); await send('Enregistrer')
-    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Devises', 'Catégories', 'Réglages']) { await tab(t); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t) }
+    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Coût de la vie', 'Devises', 'Catégories', 'Réglages']) { await tab(t); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t) }
     await p.reload(); await unlock(); assert.equal(await solde('Caisse'), '7 500 FCFA'); await c6.close()
   })
   /* « Mon mois » et graphique à explorer */
   part = 3
   let c7; [c7, p] = await open()
+  const review = () => p.locator('.dkreview'), keep = () => review().getByRole('button', { name: /^Enregistrer/ }).click(), D25 = '2026-12-25'
+  const say = async (q) => { await p.getByLabel('Dépense ou question').fill(q); await p.locator('.dkai').getByRole('button', { name: 'Valider' }).click() }
+  /** Intitulé, montant, date et poste proposés. */
+  const seen = async () => { await review().waitFor(); return [await review().getByLabel('Intitulé').inputValue(), flat(await review().getByLabel('Montant en').inputValue()), await review().getByLabel('Date').inputValue(), await review().getByLabel('Poste').inputValue()] }
   const line = (n) => p.locator('.dkline', { hasText: n }).first(), toast = async (t) => { await p.locator('.toast', { hasText: t }).waitFor() }
   const hero = async () => flat(await p.locator('.dkhero').innerText())
   await test('Mon mois : préparation d’un foyer fictif', async () => {
@@ -281,7 +289,7 @@ async function test(name, fn) {
   await test('Mon mois : cocher règle la facture ouverte, sans second débit, puis s’annule', async () => {
     await line('Électricité').getByRole('checkbox').click(); await toast('Électricité : 35 000 FCFA enregistrés'); assert.equal(await line('Électricité').getByRole('checkbox').getAttribute('aria-checked'), 'true')
     await tab('Charges'); assert(!(await main()).includes('30 000 FCFA En retard')); assert.equal(await p.locator('.bill', { hasText: 'CIE décembre' }).getByRole('button', { name: 'Payer', exact: true }).count(), 0); assert.equal(await solde('Banque'), '265 000 FCFA')
-    await tab('Mon mois'); await line('Électricité').getByRole('checkbox').click(); await toast('saisie annulée'); assert.equal(await solde('Banque'), '300 000 FCFA'); await tab('Charges'); assert.equal(await p.locator('.bill', { hasText: 'CIE décembre' }).getByRole('button', { name: 'Payer', exact: true }).count(), 1); await tab('Mon mois')
+    await tab('Mon mois'); await line('Électricité').getByRole('checkbox').click(); await answer('Annuler la saisie', '35 000 FCFA pour Électricité'); await toast('saisie annulée'); assert.equal(await solde('Banque'), '300 000 FCFA'); await tab('Charges'); assert.equal(await p.locator('.bill', { hasText: 'CIE décembre' }).getByRole('button', { name: 'Payer', exact: true }).count(), 1); await tab('Mon mois')
   })
   await test('Mon mois : « 15.000 » vaut quinze mille, « 1500,75 » est refusé, la date se choisit', async () => {
     await line('Alimentation').locator('.dkname').click(); const f = p.locator('.dkedit'); await f.locator('input').first().fill('1500,75'); await f.getByRole('button', { name: 'Payer' }).click(); await f.getByText('sans décimale').waitFor()
@@ -294,10 +302,10 @@ async function test(name, fn) {
   await test('Dépense non prévue : motif exigé, comptée une seule fois', async () => {
     await p.getByLabel('Dépense non prévue').check(); const f = p.locator('.dkextra form'); await f.getByLabel('Montant').fill('9 000'); await f.getByRole('button').click(); await f.getByText('Précisez le motif').waitFor(); await f.getByLabel('Motif').fill('Frigo'); await f.getByRole('button').dblclick(); await toast('Frigo : 9 000 FCFA'); await has('Non prévu ce mois : 9 000 FCFA'); assert((await hero()).includes('Dépenses 24 000 FCFA'))
   })
-  await test('Assistant : lit, ajoute, demande le poste s’il ne le reconnaît pas', async () => {
-    const say = async (q) => { await p.locator('.dkai input').fill(q); await p.locator('.dkai').getByRole('button', { name: 'Analyser' }).click(); return flat(await p.locator('.dktip').innerText()) }
-    assert((await say('combien il me reste en poche')).includes('Solde des mouvements du mois : 576 000 FCFA')); assert((await say('2 poulets 8.000')).includes('Ajouter 8 000 FCFA · Alimentation')); await p.locator('.dktip .cta').click(); await toast('Alimentation : 8 000 FCFA')
-    assert((await say('truc 5000')).includes('Où ranger 5 000 FCFA')); assert((await say('blabla')).includes('Je sais lire'))
+  await test('Saisie rapide : lit, ajoute, demande le poste s’il ne le reconnaît pas', async () => {
+    await say('combien il me reste en poche'); assert(flat(await p.locator('.dktip').first().innerText()).includes('576 000 FCFA'), flat(await p.locator('.dktip').first().innerText()))
+    await say('2 poulets 8.000'); assert.deepEqual(await seen(), ['2 poulets', '8 000', D25, 'cat-alimentation']); await keep(); await toast('Alimentation : 8 000 FCFA')
+    await say('truc 5000'); assert.equal((await seen())[3], ''); await keep(); await review().getByText('Choisissez le poste').waitFor(); await review().getByRole('button', { name: 'Annuler' }).click(); await say('blabla'); assert(flat(await p.locator('.dktip').first().innerText()).includes('Essayez'))
   })
   await test('Notes du mois : enregistrées, propres à chaque mois, conservées après réouverture', async () => {
     await p.getByText('Notes du mois').click(); await p.locator('.dknote textarea').fill('Reçu à demander'); await p.locator('.dknote').getByRole('button', { name: 'Enregistrer' }).click(); await toast('Notes enregistrées'); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByText('Ajouter une note').waitFor()
@@ -313,6 +321,95 @@ async function test(name, fn) {
     await p.locator('.split button', { hasText: 'Alimentation' }).click(); assert.equal(await p.getByLabel('Poste suivi').inputValue(), 'cat-alimentation'); assert(flat(await p.locator('.facts').innerText()).includes('100 000 FCFA Reste 77 000 FCFA'))
     await p.getByRole('button', { name: 'Rythme' }).click(); assert(flat(await p.locator('.facts').innerText()).includes('Dépensé au 25/12 32 000 FCFA')); await p.locator('.explorer svg[role=img]').focus(); for (let i = 0; i < 16; i++) await p.keyboard.press('ArrowLeft'); assert(flat(await p.locator('.tip').innerText()).includes('09/12/2026 Cumul 0 FCFA'))
     await p.getByRole('button', { name: 'Par poste' }).click(); await p.locator('.facts').getByRole('button', { name: 'Voir les opérations' }).click(); await has('Payé en décembre 2026 · Alimentation'); await has('2 opérations'); await c7.close()
+  })
+  /* Recommandations traitées en 3.2 */
+  part = 4
+  let c8; [c8, p] = await open()
+  const amount = () => dlg().getByLabel('Montant').first()
+  await test('Milliers séparés à la frappe, curseur en place, effacement naturel', async () => {
+    await create(); await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); const o = dlg().getByLabel('Solde d’ouverture'); await o.pressSequentially('1500000'); assert.equal(flat(await o.inputValue()), '1 500 000')
+    await o.press('Home'); await o.press('ArrowRight'); await p.keyboard.type('2'); assert.equal(flat(await o.inputValue()), '12 500 000'); await p.keyboard.type('3'); assert.equal(flat(await o.inputValue()), '123 500 000'); await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace'); assert.equal(flat(await o.inputValue()), '1 500 000')
+    await p.keyboard.press('ArrowRight'); await p.keyboard.press('Backspace'); assert.equal(flat(await o.inputValue()), '500 000'); await o.fill('1500000'); await fill('Date', '2026-10-01'); await send('Enregistrer'); assert.equal(await solde('Banque'), '1 500 000 FCFA')
+    await p.getByRole('button', { name: 'Compte', exact: true }).click(); await fill('Nom du compte', 'Canada'); await fill('Devise', 'CAD'); await fill('Solde d’ouverture', '2000,50'); await fill('Date', '2026-10-01'); await send('Enregistrer'); assert.equal(await solde('Canada'), '2 000,50 $ CA')
+  })
+  await test('Fermer une saisie commencée : question intégrée, saisie gardée si on renonce', async () => {
+    await add('Dépense payée'); await amount().fill('700'); await dlg().getByRole('button', { name: 'Fermer' }).click(); await p.waitForTimeout(250); assert((await p.locator('dialog.ask').boundingBox()).height < 260); await shot('12-question'); await answer('Annuler', 'Fermer sans enregistrer'); assert.equal(await amount().inputValue(), '700')
+    await p.keyboard.press('Escape'); await p.locator('dialog.ask').waitFor(); await p.keyboard.press('Escape'); await p.locator('dialog.ask').waitFor({ state: 'detached' }); assert.equal(await amount().inputValue(), '700'); await dlg().getByRole('button', { name: 'Fermer' }).click(); await answer('Fermer'); assert.equal(await dlg().count(), 0)
+  })
+  await test('Facture en dollars payée depuis le compte FCFA : dépenses et trésorerie bougent du même montant', async () => {
+    await tab('Devises'); await p.getByRole('button', { name: '+ Taux' }).click(); await fill('1 dollar canadien', '400'); await fill('Source', 'Taux fictif'); await send('Enregistrer')
+    await add('Dépense payée'); await mode('\\$ CA'); await amount().fill('100'); await fill('Catégorie', 'cat-divers'); await fill('Intitulé', 'Achat en ligne'); await fill('Compte', await p.locator('dialog select[name=accountId] option', { hasText: 'Banque' }).getAttribute('value')); await fill('Montant débité du compte', '43500'); await send('Enregistrer')
+    assert.equal(await solde('Banque'), '1 456 500 FCFA'); await tab('Bilan'); await has('Divers 43 500 FCFA')
+  })
+  await test('Mon mois : liste avant les graphiques, montants de l’autre devise signalés', async () => {
+    await tab('Mon mois'); const y = await p.evaluate(() => ['#cocher', '#saisie', '#graphique'].map((s) => document.querySelector(s).getBoundingClientRect().top)); assert(y[0] < y[1] && y[1] < y[2], String(y))
+    await has('absents des chiffres de cet écran : 100,00 $ CA de dépenses'); await p.locator('.note.other').getByRole('button', { name: 'Voir en $ CA' }).click(); await toast('Totaux affichés en $ CA'); assert((await hero()).includes('Dépenses 100,00 $ CA')); await p.locator('.money button', { hasText: 'FCFA' }).click(); await toast('en FCFA'); await shot('13-mois')
+  })
+  await test('Mon mois : changer de mois avec une ligne ouverte ne garde pas l’ancienne date', async () => {
+    await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Ajouter un poste', 'cat-alimentation'); await fill('Alimentation', '100000'); await send('Accepter ce budget'); await tab('Mon mois')
+    await line('Alimentation').locator('.dkname').click(); await p.locator('.dkedit').waitFor(); await p.getByRole('button', { name: 'Mois précédent' }).click(); assert.equal(await p.locator('.dkedit').count(), 0)
+    await say('courses 2000'); await keep(); await toast('Alimentation : 2 000 FCFA'); await tab('Journal'); await has('30 novembre'); await p.locator('.date .now').click(); await tab('Mon mois')
+  })
+  await test('Saisie rapide : « Pharmacie doliprane 5000 » garde doliprane, puis s’annule depuis le message', async () => {
+    await say('Pharmacie doliprane 5000'); await keep(); await toast('Pharmacie : 5 000 FCFA'); await tab('Journal'); await has('Pharmacie doliprane')
+    await p.locator('.toast').getByRole('button', { name: 'Annuler' }).click(); await toast('saisie annulée'); assert(!(await main()).includes('doliprane'))
+  })
+  await test('Remboursement : la dépense baisse, aucun revenu, plafond respecté, puis retrait', async () => {
+    await add('Dépense payée'); await amount().fill('50000'); await fill('Catégorie', 'cat-sante'); await fill('Intitulé', 'Clinique'); await fill('Compte', await p.locator('dialog select[name=accountId] option', { hasText: 'Banque' }).getAttribute('value')); await send('Enregistrer'); const before = await solde('Banque')
+    await tab('Journal'); await p.locator('.line', { hasText: 'Clinique' }).click(); await dlg().getByRole('button', { name: 'Ajouter un remboursement' }).click(); await fill('Montant remboursé', '60000'); await dlg().getByRole('button', { name: 'Confirmer' }).click(); await dlg().getByText('dépassent ce qui a été payé').waitFor(); await fill('Montant remboursé', '35000'); await shot('14-remboursement'); await send('Confirmer')
+    await has('remboursé 35 000 FCFA'); assert.equal(Number((await solde('Banque')).replace(/\D/g, '')) - Number(before.replace(/\D/g, '')), 35000); await tab('Bilan'); await has('Santé 15 000 FCFA'); await tab('Accueil'); await has('Revenus encaissés 0 FCFA')
+    await tab('Journal'); await p.locator('.line', { hasText: 'Clinique' }).click(); await fill('Intitulé', 'Clinique A'); await send('Enregistrer'); await has('remboursé 35 000 FCFA'); await p.locator('.line', { hasText: 'Clinique A' }).click(); await dlg().getByText('Coût réel').waitFor(); await dlg().locator('.line', { hasText: '35 000' }).click(); await dlg().getByRole('button', { name: 'Retirer ce remboursement' }).click(); await answer('Retirer'); await dlg().waitFor({ state: 'detached' }); assert.equal(await solde('Banque'), before)
+  })
+  await test('Budget créé par erreur : supprimé, annulé, supprimé, puis recréé', async () => {
+    await tab('Budget'); await p.getByRole('button', { name: 'Budget $ CA' }).click(); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Ajouter un poste', 'cat-divers'); await fill('Divers', '80'); await send('Accepter ce budget'); await has('80,00 $ CA')
+    const drop = async () => { await p.getByRole('button', { name: 'Réviser' }).click(); await dlg().getByRole('button', { name: 'Supprimer' }).click(); await dlg().waitFor({ state: 'detached' }); await has('Aucun budget') }
+    await drop(); await p.locator('.toast').getByRole('button', { name: 'Annuler' }).click(); await toast('Fiche restaurée'); await has('80,00 $ CA'); await drop(); await p.getByRole('button', { name: 'Préparer' }).click(); await send('Accepter ce budget'); assert(!(await main()).includes('Aucun budget')); await p.locator('.date .now').click()
+  })
+  await test('Bilan : le poste suivi part de la catégorie la plus utilisée', async () => { await tab('Bilan'); assert.notEqual(await p.getByLabel('Catégorie').inputValue(), 'cat-eau') })
+  await test('Graphique : mois choisi et mois survolé se distinguent', async () => {
+    await tab('Mon mois'); const hits = p.locator('.explorer .hit'); await hits.nth(2).scrollIntoViewIfNeeded(); await hits.nth(2).hover(); const look = (i) => hits.nth(i).locator('.zone').evaluate((e) => { const s = getComputedStyle(e); return [s.fill, s.stroke] }); const a = await look(2), b = await look(5); assert(a[0] !== b[0] && a[1] !== b[1], a + ' / ' + b); await shot('15-survol')
+  })
+  await test('Réglages : nombre enregistré par son bouton, état visible, hors limites refusé', async () => {
+    await tab('Réglages'); const f = p.locator('form.number', { hasText: 'Verrouiller' }); await f.getByText('Enregistré.').waitFor(); await f.locator('input').fill('99'); await f.getByText('entre 1 et 60').waitFor(); assert(await f.getByRole('button').isDisabled()); await f.locator('input').fill('7'); await f.getByText('Pas encore enregistré').waitFor(); await shot('16-reglage'); await f.getByRole('button', { name: 'Enregistrer' }).click(); await toast('Réglage enregistré'); await f.getByText('Enregistré.', { exact: true }).waitFor(); await has('avant chiffrement')
+  })
+  await test('Verrouillage en arrière-plan : désactivé par défaut, immédiat une fois choisi, sauf vers un site de taux', async () => {
+    const hide = (h) => p.evaluate((x) => { Object.defineProperty(document, 'hidden', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }, h)
+    await hide(true); await hide(false); await p.locator('.top').waitFor(); await p.getByLabel('Verrouiller dès que je quitte').click(); await toast('Réglage enregistré')
+    await c8.route((u) => u.hostname !== 'localhost', (r) => r.fulfill({ contentType: 'text/html', body: 'site fictif' })); await tab('Devises'); const [site] = await Promise.all([c8.waitForEvent('page'), p.locator('.ratesites a').first().click()]); await hide(true); await site.close(); await hide(false); await p.locator('.top').waitFor()
+    await c8.clock.fastForward(5000); await hide(true); await hide(false); await unlock(); assert.equal(await p.locator('.top').count(), 1); await c8.close()
+  })
+  await test('Page déposée sans sw.js : aucune erreur, même si l’hébergeur répond par une page HTML', async () => {
+    const lone = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(path.join(root, 'index.html'))) }).listen(0), c9 = await browser.newContext(), q = await c9.newPage(); watch(q); await q.goto(`http://localhost:${lone.address().port}/`); await q.waitForTimeout(600); assert.equal(await q.evaluate(() => navigator.serviceWorker.getRegistrations().then((l) => l.length)), 0); await c9.close(); lone.close()
+  })
+  /* Version 4.0 */
+  part = 5
+  const VOICE = () => { window.SpeechRecognition = class { start() { window.dictee = (window.dictee ?? 0) + 1; setTimeout(() => { this.onresult({ results: [{ isFinal: true, 0: { transcript: 'taxi deux mille cinq cents' } }] }); this.onend() }, 150) } stop() {} abort() { this.onend?.() } } }
+  let c10; [c10, p] = await open(); await c10.addInitScript(VOICE); await p.reload(); await onDevice(p)
+  await test('Deux dépenses en une phrase : chacune relue, doublon signalé, annulation', async () => {
+    await create(); await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '900000'); await fill('Date', '2026-10-01'); await send('Enregistrer'); await tab('Mon mois')
+    await say('Taxi 2 500 et courses 15 000 hier'); await p.getByText('À vérifier : 2 dépenses').waitFor(); assert.equal((await seen())[0], 'Taxi'); await keep(); await toast('Transport : 2 500 FCFA'); await p.getByText('À vérifier avant').waitFor(); assert.deepEqual(await seen(), ['Courses', '15 000', '2026-12-24', 'cat-alimentation']); await shot('15-verifier'); await keep(); await toast('Alimentation : 15 000 FCFA'); assert((await hero()).includes('17 500 FCFA'))
+    await say('courses 15 000 hier'); await keep(); await answer('Annuler', 'dépense identique'); await review().getByRole('button', { name: 'Annuler' }).click(); assert((await hero()).includes('17 500 FCFA'))
+  })
+  await test('Dictée : accord demandé une seule fois, texte relu avant d’être enregistré', async () => {
+    const mic = p.getByRole('button', { name: 'Dicter' }); await mic.click(); await answer('Annuler', 'son propre service'); assert.equal(await p.evaluate(() => window.dictee ?? 0), 0)
+    await mic.click(); await answer('Autoriser'); assert.deepEqual(await seen(), ['Taxi', '2 500', D25, 'cat-transport']); await review().getByRole('button', { name: 'Annuler' }).click(); await mic.click(); await review().waitFor(); assert.equal(await p.locator('dialog.ask').count(), 0); await review().getByRole('button', { name: 'Annuler' }).click()
+  })
+  await test('Reçu photographié : lu sur l’appareil, rien ne sort, montant et date proposés', async () => {
+    const out = []; p.on('request', (q) => !q.url().startsWith(url) && !/^(blob|data):/.test(q.url()) && out.push(q.url()))
+    const photo = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 760; c.height = 620; const x = c.getContext('2d'); x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 760, 620); x.fillStyle = '#222'; x.font = '28px monospace'; x.rotate(0.012); ['PHARMACIE DU JARDIN', 'Abidjan', 'Ticket 004512', '20/12/2026 18:42', '', 'SIROP TOUX           3 400', 'PARACETAMOL          1 250', 'TOTAL A PAYER  4 650 FCFA', 'ESPECES             10 000', 'MONNAIE RENDUE       5 350'].forEach((t, i) => x.fillText(t, 50, 70 + i * 52)); return c.toDataURL('image/png').split(',')[1] })
+    await p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'recu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') }); await review().waitFor({ timeout: 30000 })
+    assert.deepEqual(await seen(), ['Pharmacie du jardin', '4 650', '2026-12-20', 'cat-pharmacie']); await shot('16-recu'); await keep(); await toast('Pharmacie : 4 650 FCFA'); assert.equal(await p.locator('.dkphoto').count(), 0); assert.deepEqual(out, [])
+    await p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'texte.png', mimeType: 'image/png', buffer: Buffer.from('ceci n’est pas une image') }); await p.getByText('n’est pas une image lisible').waitFor()
+  })
+  await test('Question complexe : dossier relu avant copie, sans intitulé ni compte', async () => {
+    await say('Vaut-il mieux acheter une maison ou louer à Montréal avec un prêt ?'); await p.getByRole('button', { name: 'Préparer un dossier pour une IA' }).click(); const t = await dlg().getByLabel('Texte exact').inputValue(); assert(t.includes('Vaut-il mieux') && !/Banque|jardin/i.test(t), t); await dlg().getByRole('button', { name: 'Fermer' }).click()
+  })
+  await test('Coach : conseil traité, conservé après réouverture ; prévision affichée', async () => {
+    const list = p.locator('.dkcoach ol > li'), n = await list.count(); assert(n > 0); const title = await list.first().locator('b').innerText(); await list.first().getByRole('button', { name: /Marquer comme traité/ }).click(); await toast('Conseil traité'); assert(!(await p.locator('.dkcoach ol, .dkcoach .empty').first().innerText()).includes(title))
+    await p.reload(); await unlock(); assert(!(await p.locator('.dkcoach').innerText()).includes(title)); await p.locator('.dkforecast').waitFor()
+  })
+  await test('Coût de la vie : Canada et Côte d’Ivoire, sources liées, aucun taux inventé', async () => {
+    await tab('Coût de la vie'); await has('Aucun taux'); await p.getByRole('button', { name: 'Canada', exact: true }).click(); await has('Logement abordable'); assert(await p.locator('.cite a[href^="https://www150.statcan.gc.ca"]').count() >= 2); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot('17-vie'); await c10.close()
   })
   part = 0
   await test('Aucune erreur JavaScript ni violation de la politique de sécurité', async () => assert.deepEqual(problems, []))

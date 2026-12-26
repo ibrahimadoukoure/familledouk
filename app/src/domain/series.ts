@@ -83,7 +83,7 @@ export function categoryMonths(doc: Doc, categoryId: string, months: Month[], to
 export interface PaceDay { date: ISODate; spent: number | null; before: number | null }
 /** Dépenses cumulées jour par jour, face au mois précédent et à l'enveloppe totale. Rien n'est tracé après aujourd'hui. */
 export function pace(doc: Doc, month: Month, today: ISODate): { days: PaceDay[]; budget: number | null } {
-  const out = flows(doc).filter((f) => f.kind === 'depense'), previous = addMonths(month, -1), end = lastDay(month), size = Number(lastDay(previous).slice(8))
+  const previous = addMonths(month, -1), out = flows(doc).filter((f) => f.kind === 'depense' && (monthOf(f.date) === month || monthOf(f.date) === previous)), end = lastDay(month), size = Number(lastDay(previous).slice(8))
   const upTo = (m: Month, day: ISODate) => consolidate(doc, out.filter((f) => monthOf(f.date) === m && f.date <= day), today).total
   const used = out.some((f) => monthOf(f.date) === previous), days: PaceDay[] = []
   for (let d = month + '-01'; d <= end; d = addDays(d, 1)) {

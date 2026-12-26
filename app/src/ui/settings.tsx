@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { convert, format, LABEL, parseAmount, readRate, type Currency } from '../domain/money'
-import { showDate } from '../domain/dates'
+import { showDate, showMonth } from '../domain/dates'
 import { canadaCategories, TIMEZONES } from '../domain/defaults'
 import { balance, isStale, live, rateAt } from '../domain/engine'
-import { restore, save, setSettings } from '../domain/commands'
+import { restore, save, setSettings, trimHistory } from '../domain/commands'
 import { convertLegacy, legacyPeople, type LegacyReport, type OldData } from '../domain/legacy'
 import type { Base, CollectionName, Doc, Member, Settings } from '../domain/types'
 import { makeBackup, openSnapshot, readBackup, type Snapshot } from '../services/vault'
+import { AmountInput } from './amount'
+import { ask } from './ask'
 import { CategoryForm, DeleteButton, RateForm, RateSites } from './forms'
-import { Pick, Sheet, Text, useSubmit } from './kit'
+import { Check, Pick, Sheet, Text, useSubmit } from './kit'
 import { download, markBackup } from './files'
 import { APP, errorsOf, useApp } from './state'
 import { Section } from './parts'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 3.1'
+export const VERSION = 'version 4.0'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
@@ -31,7 +33,7 @@ function Converter() {
   const known = rateAt(doc.rates, today), typed = readRate(manual), rate = manual.trim() ? ('rate' in typed ? typed.rate : null) : known?.xofPerCad ?? null
   const n = parseAmount(text, from)
   return <Section title="Convertisseur">
-    <div className="two"><div className="field"><label htmlFor="cv">Montant en {LABEL[from]}</label><input id="cv" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></div>
+    <div className="two"><div className="field"><label htmlFor="cv">Montant en {LABEL[from]}</label><AmountInput id="cv" currency={from} value={text} set={setText} /></div>
       <div className="field"><label htmlFor="cr">Autre taux</label><input id="cr" inputMode="decimal" placeholder="1 $ CA = … FCFA" value={manual} onChange={(e) => setManual(e.target.value)} /></div></div>
     <p className="result" aria-live="polite">{n === null ? 'Montant illisible.' : !rate ? (manual ? 'Taux illisible.' : 'Aucun taux connu : saisissez-en un.') : <>≈ <b>{format(convert(n, from, to, rate), to)}</b></>}</p>
     {rate && <p>1 $ CA = {rate.replace('.', ',')} FCFA, {manual.trim() ? 'taux manuel non enregistré' : `taux du ${showDate(known!.date)}, source : ${known!.source}`}. {!manual.trim() && isStale(known!, today, doc.settings.staleDays) && <b className="error">Taux périmé. </b>}Résultat arrondi {to === 'XOF' ? 'au franc' : 'au cent'}. Estimation hors frais : votre banque appliquera son propre taux.</p>}
@@ -51,7 +53,7 @@ function ExportForm() {
     <Text label="Confirmer" name="b" type="password" auto="new-password" value={b} set={setB} errors={errors} /></Sheet>
 }
 
-const count = (d: Doc) => `${live(d.accounts).length} comptes, ${live(d.entries).length} revenus et dépenses, ${live(d.transfers).length} virements, ${d.budgets.length} budgets`
+const count = (d: Doc) => `${live(d.accounts).length} comptes, ${live(d.entries).length} revenus et dépenses, ${live(d.transfers).length} virements, ${live(d.budgets).length} budgets`
 function Preview({ doc, today }: { doc: Doc; today: string }) {
   return <div className="note"><p>{count(doc)}.</p>{live(doc.accounts).map((a) => <div className="move" key={a.id}><span>{a.name}</span><b>{format(balance(doc, a, today), a.currency)}</b></div>)}</div>
 }
@@ -63,7 +65,7 @@ function ImportForm() {
   const wrap = async (fn: () => Promise<void> | void) => { setBusy(true); setErrors({}); try { await fn() } catch (e) { setErrors(errorsOf(e)) } finally { setBusy(false) } }
   const submit = () => wrap(async () => {
     if (ready) {
-      if (live(doc.entries).length + live(doc.accounts).length && !confirm('Vos données actuelles seront remplacées. Une copie sera gardée dans « Copies automatiques ». Continuer ?')) return
+      if (live(doc.entries).length + live(doc.accounts).length && !await ask('Vos données actuelles seront remplacées. Une copie sera gardée dans « Copies automatiques ».', 'Remplacer', true)) return
       const e = await mutate(() => ready.doc, 'Sauvegarde restaurée.', 'Avant restauration')
       if (e) setErrors(e); else close()
     } else if (old) {
@@ -110,11 +112,32 @@ export function PassForm() {
   }}>{session.shared && <p>Les autres appareils seront déconnectés et devront utiliser le nouveau mot de passe.</p>}{([['old', session.shared ? 'Mot de passe actuel' : 'Phrase actuelle'], ['a', session.shared ? 'Nouveau mot de passe' : 'Nouvelle phrase'], ['b', 'Confirmer']] as const).map(([k, l]) => <Text key={k} label={l} name={k} type="password" value={f[k]} set={(v) => setF({ ...f, [k]: v })} errors={errors} />)}</Sheet>
 }
 
+const BOUNDS = { staleDays: [1, 365], alertDays: [0, 60], lockMinutes: [1, 60] } as const
+/** Nombre enregistré par son bouton ou la touche Entrée. Tant qu'il ne l'est pas, le champ le dit. */
+function NumberSetting({ id, label, value, save }: { id: keyof typeof BOUNDS; label: string; value: number; save: (n: number) => void }) {
+  const [text, setText] = useState(String(value)), [min, max] = BOUNDS[id], n = Number(text), changed = text !== String(value), valid = /^\d+$/.test(text) && n >= min && n <= max
+  return <form className="field number" noValidate onSubmit={(e) => { e.preventDefault(); if (changed && valid) save(n) }}><label htmlFor={id}>{label}</label>
+    <span><input id={id} type="text" inputMode="numeric" maxLength={3} value={text} aria-invalid={!valid} aria-describedby={id + 'h'} onChange={(e) => setText(e.target.value.trim())} />{changed && <button className="cta small" disabled={!valid}>Enregistrer</button>}</span>
+    <small id={id + 'h'} className={valid ? '' : 'error'} aria-live="polite">{!valid ? `Indiquez un nombre entre ${min} et ${max}.` : changed ? `Pas encore enregistré. Valeur en vigueur : ${value}.` : 'Enregistré.'}</small></form>
+}
+/** Place prise par l'historique des fiches, et son allègement à la demande. */
+function HistorySize() {
+  const { doc, mutate, toast } = useApp()
+  const limit = new Date(Date.now() - 365 * 86_400_000).toISOString()
+  const { total, removed, after } = useMemo(() => { const t = trimHistory(doc, limit.slice(0, 10)), size = (d: Doc) => new Blob([JSON.stringify(d)]).size; return { total: size(doc), removed: t.removed, after: size(t.doc) } }, [doc])
+  const ko = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('fr-FR')} Ko`
+  return <Section title="Taille du budget"><p>{ko(total)} avant chiffrement, historique des modifications compris. {removed > 0 ? `L’historique contient ${removed} étape${removed > 1 ? 's' : ''} de plus d’un an qui peu${removed > 1 ? 'vent' : 't'} être retirée${removed > 1 ? 's' : ''}.` : 'Aucune étape d’historique de plus d’un an à retirer.'}</p>
+    {removed > 0 && <button className="soft" onClick={async () => {
+      if (!await ask(`Retirer définitivement ${removed} étape${removed > 1 ? 's' : ''} d’historique de plus d’un an ? Les montants, les soldes, la création et les trois dernières étapes de chaque fiche restent. Le budget passera de ${ko(total)} à ${ko(after)}.`, 'Alléger', true)) return
+      const e = await mutate((d) => trimHistory(d, limit.slice(0, 10)).doc, 'Historique allégé.'); if (e) toast(Object.values(e)[0]!)
+    }}>Alléger l’historique</button>}</Section>
+}
+
 function useSettings() {
   const { doc, mutate, toast } = useApp()
   const s = doc.settings
   const patch = async (p: Partial<Settings>, extra?: (d: Doc) => Doc) => { const e = await mutate((d) => setSettings(extra ? extra(d) : d, p), 'Réglage enregistré.'); if (e) toast(Object.values(e)[0]!) }
-  const num = (label: string, key: 'staleDays' | 'alertDays' | 'lockMinutes') => <div className="field"><label htmlFor={key}>{label}</label><input id={key} type="number" key={s[key]} defaultValue={s[key]} onBlur={(e) => Number(e.target.value) !== s[key] && patch({ [key]: Number(e.target.value) })} /></div>
+  const num = (label: string, key: keyof typeof BOUNDS) => <NumberSetting key={key + s[key]} id={key} label={label} value={s[key]} save={(n) => patch({ [key]: n })} />
   return { patch, num }
 }
 
@@ -142,7 +165,7 @@ export function Categories() {
     <div className="catgrid">{top.flatMap((c) => [c, ...all.filter((x) => x.parentId === c.id)]).map((c) => <button key={c.id} className={'line' + (c.parentId ? ' child' : '')} onClick={() => show(<CategoryForm key={c.id} category={c} />)}><CategoryIcon doc={doc} id={c.id} /><span><b>{c.name}</b><small>{[c.parentId && 'dans ' + doc.categories.find((p) => p.id === c.parentId)?.name, k === 'depense' && c.nature, c.obligatory && 'obligatoire', c.archived && 'désactivée', uses.get(c.id) && `${uses.get(c.id)} opération${uses.get(c.id)! > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}</small></span></button>)}</div></Section> })}</>
 }
 
-const TRASH: [CollectionName, string][] = [['entries', 'Opération'], ['transfers', 'Virement'], ['adjustments', 'Ajustement'], ['recurring', 'Récurrence'], ['accounts', 'Compte'], ['categories', 'Catégorie'], ['goals', 'Objectif'], ['rates', 'Taux'], ['members', 'Personne']]
+const TRASH: [CollectionName, string][] = [['entries', 'Opération'], ['transfers', 'Virement'], ['adjustments', 'Ajustement'], ['recurring', 'Récurrence'], ['accounts', 'Compte'], ['categories', 'Catégorie'], ['goals', 'Objectif'], ['rates', 'Taux'], ['members', 'Personne'], ['budgets', 'Budget']]
 export function SettingsScreen() {
   const { doc, mutate, show, toast, session, go } = useApp()
   const s = doc.settings
@@ -151,7 +174,7 @@ export function SettingsScreen() {
   const { patch, num } = useSettings()
   const country = (c: string) => patch(c === 'CA' ? { country: 'CA', timezone: 'America/Toronto', displayCurrency: 'CAD' } : { country: 'CI', timezone: 'Africa/Abidjan', displayCurrency: 'XOF' },
     (d) => c === 'CA' ? { ...d, categories: [...d.categories, ...canadaCategories().filter((x) => !d.categories.some((y) => y.id === x.id))] } : d)
-  const trash = TRASH.flatMap(([n, l]) => (doc[n] as Base[]).filter((x) => x.deletedAt).map((x) => ({ n, l, x: x as Base & { title?: string; name?: string; reason?: string } })))
+  const trash = TRASH.flatMap(([n, l]) => (doc[n] as Base[]).filter((x) => x.deletedAt).map((x) => ({ n, l, x: x as Base & { title?: string; name?: string; reason?: string; month?: string; currency?: Currency } })))
   return <>
     <Section title="Pays"><p>Changer de pays modifie l’affichage et les propositions, jamais vos opérations.</p>
       <div className="two"><Pick label="Contexte" name="country" value={s.country} set={country} options={[['CI', 'Côte d’Ivoire'], ['CA', 'Canada']]} />
@@ -161,10 +184,13 @@ export function SettingsScreen() {
     {session.demo ? <Section title="Sauvegardes"><p>Indisponibles avec les données d’exemple. Quittez la découverte pour créer ou restaurer votre budget.</p></Section> : <Section title="Sauvegardes" action={<span className="actions"><button className="cta small" onClick={() => show(<ExportForm />)}>Exporter</button><button className="soft" onClick={() => show(<ImportForm />)}>Restaurer</button></span>}>
       <p>{session.shared ? 'Le budget partagé est gardé chiffré sur le serveur, avec des copies sur cet appareil. Exportez tout de même une sauvegarde chaque mois : c’est la seule que vous maîtrisez entièrement.' : 'Vos données ne vivent que dans ce navigateur. Exportez une sauvegarde chaque semaine et gardez-la ailleurs : effacer les données du navigateur efface tout, copies automatiques comprises.'}</p>
       {snaps.length > 0 && <details><summary>Copies automatiques ({snaps.length})</summary>{snaps.map((x) => <button className="line" key={x.id} onClick={() => show(<SnapshotForm key={x.id} snap={x} />)}><span><b>{new Date(x.savedAt).toLocaleString('fr-FR')}</b><small>{x.reason}</small></span></button>)}</details>}</Section>}
-    <Section title="Sécurité et alertes" action={!session.demo && !session.readonly && <button className="soft" onClick={() => show(<PassForm />)}>{session.shared ? 'Mot de passe' : 'Phrase secrète'}</button>}><div className="two">{num('Verrouiller après (minutes)', 'lockMinutes')}{num('Alerter avant l’échéance (jours)', 'alertDays')}</div></Section>
-    {trash.length > 0 && <Section title="Corbeille"><details><summary>{trash.length} fiche{trash.length > 1 ? 's' : ''}</summary>{trash.map(({ n, l, x }) => <div className="bill" key={x.id}><span className="line"><span><b>{x.title ?? x.name ?? x.reason ?? l}</b><small>{l} · supprimé le {new Date(x.deletedAt!).toLocaleDateString('fr-FR')}</small></span></span>
+    <Section title="Sécurité et alertes" action={!session.demo && !session.offline && <button className="soft" onClick={() => show(<PassForm />)}>{session.shared ? 'Mot de passe' : 'Phrase secrète'}</button>}><div className="two">{num('Verrouiller après (minutes)', 'lockMinutes')}{num('Alerter avant l’échéance (jours)', 'alertDays')}</div>
+      <Check label="Verrouiller dès que je quitte l’application" value={!!s.lockOnHide} set={(v) => void patch({ lockOnHide: v })} />
+      <p>Le mot de passe sera redemandé à chaque retour et une saisie non enregistrée sera perdue. Consulter un site de taux ou choisir un fichier depuis l’application ne verrouille pas.{(session.shared || session.offline) && ' Ce choix vaut pour tous les appareils du foyer.'}</p></Section>
+    {!session.demo && <HistorySize />}
+    {trash.length > 0 && <Section title="Corbeille"><details><summary>{trash.length} fiche{trash.length > 1 ? 's' : ''}</summary>{trash.map(({ n, l, x }) => <div className="bill" key={x.id}><span className="line"><span><b>{x.title ?? x.name ?? x.reason ?? (x.month ? `Budget de ${showMonth(x.month).toLowerCase()} en ${LABEL[x.currency!]}` : l)}</b><small>{l} · supprimé le {new Date(x.deletedAt!).toLocaleDateString('fr-FR')}</small></span></span>
       <button className="soft" onClick={async () => { const e = await mutate((d, c) => restore(d, n, x.id, c), 'Fiche restaurée.'); if (e) toast(Object.values(e)[0]!) }}>Restaurer</button></div>)}</details></Section>}
-    <Section title="À propos"><p>{APP}, {VERSION}. {session.shared || session.readonly ? 'Budget partagé : seul un texte chiffré est envoyé au serveur du foyer.' : 'Vos données restent sur cet appareil.'}</p>
+    <Section title="À propos"><p>{APP}, {VERSION}. {session.shared || session.offline ? 'Budget partagé : seul un texte chiffré est envoyé au serveur du foyer.' : 'Vos données restent sur cet appareil.'}</p>
       <span className="actions"><button className="soft" onClick={() => go('devises')}>Devises et taux</button><button className="soft" onClick={() => go('categories')}>Catégories</button></span></Section>
   </>
 }

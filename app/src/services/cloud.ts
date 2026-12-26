@@ -7,8 +7,9 @@
  */
 import { checkDoc } from '../domain/check'
 import { emptyDoc } from '../domain/defaults'
+import { merge } from '../domain/merge'
 import type { Doc } from '../domain/types'
-import { deriveKey, open, parseSealed, seal } from './crypto'
+import { deriveKey, open, parseSealed, seal, type Sealed } from './crypto'
 import { ConflictError, PassphraseError, type Snapshot, type Store } from './vault'
 
 const SERVER: string = import.meta.env.VITE_SYNC_URL ?? ''
@@ -98,68 +99,208 @@ export interface Status { first: boolean; salt: string }
 export const status = async (): Promise<Status> => { const r = await call({ action: 'status' }); return { first: !!r.first, salt: r.salt ?? '' } }
 export interface Login { user: string; password: string; code: string; label: string; recover: boolean }
 
+/* ---------- Saisies en attente ---------- */
+/**
+ * Sans réseau, le budget modifié et la dernière version confirmée par le serveur sont gardés chiffrés sur l'appareil.
+ * Au retour du réseau, `merge` compare les deux à la version du serveur : renvoyer deux fois la même saisie n'ajoute rien.
+ */
+interface Waiting { data: Doc; base: Doc; count: number }
+const PREFIX = 'attente:'
+const slotOf = (salt: string) => PREFIX + salt + ':' + crypto.randomUUID()
+const drawer = async (mode: IDBTransactionMode) => (await db()).transaction('derniere', mode)
+const settled = (t: IDBTransaction) => new Promise<void>((ok, ko) => { t.oncomplete = () => ok(); t.onabort = t.onerror = () => ko(t.error ?? new Error('Stockage indisponible.')) })
+async function park(slot: string, w: Waiting, key: CryptoKey, salt: string, replaces: string[] = []) {
+  const sealed = await seal(w, key, salt), t = await drawer('readwrite'), done = settled(t), s = t.objectStore('derniere')
+  s.put(sealed, slot); replaces.filter((k) => k !== slot).forEach((k) => s.delete(k))
+  await done
+}
+async function discard(slots: string[]) { if (!slots.length) return; const t = await drawer('readwrite'), done = settled(t); slots.forEach((k) => t.objectStore('derniere').delete(k)); await done }
+const waitingSlots = async () => ((await got((await drawer('readonly')).objectStore('derniere').getAllKeys())) as string[]).filter((k) => String(k).startsWith(PREFIX))
+async function readWaiting(slot: string, key: CryptoKey): Promise<Waiting> {
+  const w = (await open((await got((await drawer('readonly')).objectStore('derniere').get(slot))) as Sealed, key)) as Waiting
+  return { data: checkDoc(w.data), base: checkDoc(w.base), count: w.count }
+}
+/** Saisies chiffrées avec un ancien mot de passe : elles attendent celui-ci, rien n'est effacé. */
+const olderSlots = async (salt: string) => (await waitingSlots()).filter((k) => !k.startsWith(PREFIX + salt + ':'))
+
+const now = () => new Date().toISOString()
+/** Reprend toutes les saisies en attente lisibles avec cette clé. */
+async function gather(key: CryptoKey, salt: string, from: Doc): Promise<{ doc: Doc; count: number; slots: string[]; notes: string[] }> {
+  let doc = from, count = 0
+  const slots: string[] = [], notes: string[] = []
+  for (const slot of (await waitingSlots()).filter((k) => k.startsWith(PREFIX + salt + ':'))) {
+    const w = await readWaiting(slot, key), m = merge(w.base, w.data, doc, now())
+    doc = m.doc; count += w.count; slots.push(slot); notes.push(...m.notes)
+  }
+  return { doc, count, slots, notes }
+}
+
+export interface Pulled { doc: Doc | null; devices: Device[]; sent: number; notes: string[] }
 export class CloudSession implements Store {
   readonly demo = false
   readonly shared = true
-  private constructor(private user: string, private key: CryptoKey, private salt: string, private token: string, private device: string, private payload: Payload, private rev: number, readonly owner: boolean, readonly expiry: number) {}
+  /** Dernière version confirmée par le serveur. `local` y ajoute les saisies en attente. */
+  private base: Doc
+  private local: Doc
+  private slot: string
+  private slots: string[] = []
+  waiting = 0
+  /** À montrer une fois au foyer : fiches modifiées sur deux appareils, saisies reprises. */
+  notes: string[] = []
+  private constructor(private user: string, private key: CryptoKey, private salt: string, private token: string, private device: string, private payload: Payload, private rev: number, readonly owner: boolean, readonly expiry: number) {
+    this.base = this.local = payload.data
+    this.slot = slotOf(salt)
+  }
+  /** Un seul échange à la fois : une lecture ne peut pas se glisser au milieu d'un enregistrement. */
+  private queue: Promise<unknown> = Promise.resolve()
+  private alone<T>(fn: () => Promise<T>): Promise<T> { const p = this.queue.then(fn, fn); this.queue = p.catch(() => {}); return p }
 
   static async enter(l: Login, first: boolean): Promise<{ session: CloudSession; doc: Doc }> {
-    const user = l.user.trim().toLowerCase(), now = await status()
-    if (now.first !== first) throw new Error(MESSAGES.retry)
-    const salt = first ? random() : now.salt, device = deviceId(), label = l.label.trim() || 'Appareil', key = await deriveKey(l.password, salt)
-    const r = await call({ action: first ? 'setup' : 'login', proof: await proof(user, l.password, salt), salt, device, label,
+    const user = l.user.trim().toLowerCase(), state = await status()
+    if (state.first !== first) throw new Error(MESSAGES.retry)
+    const salt = first ? random() : state.salt, device = deviceId(), label = l.label.trim() || 'Appareil'
+    const [key, proved] = await Promise.all([deriveKey(l.password, salt), proof(user, l.password, salt)])
+    const r = await call({ action: first ? 'setup' : 'login', proof: proved, salt, device, label,
       ...(first ? { code: await codeOf(l.code.trim()), blob: await lock({ data: emptyDoc() }, key, salt) } : l.recover ? { recover: true, code: await codeOf(l.code.trim()) } : {}) })
     const payload = await unlock(r.blob!, key)
     localStorage.setItem('dk3-label', label)
     await quietly(keep(r.blob!, r.rev!, null))
-    return { session: new CloudSession(user, key, salt, r.token!, device, payload, r.rev!, !!r.owner, r.expiry!), doc: payload.data }
+    const session = new CloudSession(user, key, salt, r.token!, device, payload, r.rev!, !!r.owner, r.expiry!)
+    await session.alone(() => session.resume())
+    return { session, doc: session.local }
+  }
+  /** Saisies faites hors connexion et pas encore reçues par le serveur. Un échec les laisse en place. */
+  private async resume() {
+    try {
+      const g = await gather(this.key, this.salt, this.base)
+      if (g.slots.length) {
+        this.local = g.doc; this.waiting = g.count; this.slots = g.slots; this.notes.push(...g.notes)
+        const n = g.count
+        await this.push()
+        this.notes.unshift(n > 1 ? `${n} saisies faites hors connexion ont été envoyées.` : 'La saisie faite hors connexion a été envoyée.')
+      }
+    } catch (e) { if (!(e instanceof OfflineError)) this.notes.push('Des saisies faites hors connexion n’ont pas pu être reprises. Elles restent gardées sur cet appareil. ' + (e instanceof Error ? e.message : '')) }
+    if ((await olderSlots(this.salt).catch(() => [])).length) this.notes.push('Des saisies faites hors connexion attendent l’ancien mot de passe. Ouvrez « Appareils » pour les récupérer.')
   }
   private call = (action: string, more: Record<string, unknown> = {}) => call({ action, token: this.token, device: this.device, ...more })
   owns = (token: unknown) => token === this.token
 
-  /** Relit le serveur. `doc` n'est renseigné que si une version plus récente existe. */
-  async pull(): Promise<{ doc: Doc | null; devices: Device[] }> {
+  /** Lit le serveur et y raccorde les saisies en attente. */
+  private async read(): Promise<{ changed: boolean; devices: Device[] }> {
     const r = await this.call('read', { rev: this.rev })
-    let doc: Doc | null = null
-    if (r.blob && r.rev! > this.rev) {
-      const p = await unlock(r.blob, this.key)
-      if (r.rev! > this.rev) { this.payload = p; this.rev = r.rev!; doc = p.data; await quietly(keep(r.blob, r.rev!, null)) }
+    if (!r.blob || r.rev! <= this.rev) return { changed: false, devices: r.devices ?? [] }
+    const p = await unlock(r.blob, this.key), before = this.local
+    const m = this.local === this.base ? { doc: p.data, notes: [] } : merge(this.base, this.local, p.data, now())
+    this.payload = p; this.rev = r.rev!; this.base = p.data; this.local = m.doc; this.notes.push(...m.notes)
+    await quietly(keep(r.blob, r.rev!, null))
+    return { changed: this.local !== before, devices: r.devices ?? [] }
+  }
+  /** Envoie `local`. Si un autre appareil a écrit entre-temps, fusionne puis recommence. */
+  private async push(reason: string | null = null): Promise<void> {
+    for (let i = 0; ; i++) {
+      const doc = this.local, payload = { ...this.payload, data: doc }, blob = await lock(payload, this.key, this.salt)
+      try {
+        const r = await this.call('save', { rev: this.rev, blob })
+        this.payload = payload; this.rev = r.rev!; this.base = doc; this.waiting = 0
+        await quietly(keep(blob, r.rev!, reason))
+        await quietly(discard([this.slot, ...this.slots])); this.slots = []
+        return
+      } catch (e) { if (!(e instanceof ConflictError) || reason || i > 3) throw e }
+      await this.read()
     }
-    return { doc, devices: r.devices ?? [] }
   }
-  /** Ne rend la main qu'après confirmation du serveur, qui refuse une version dépassée. */
-  async save(doc: Doc, reason: string | null = null): Promise<void> {
-    const payload = { ...this.payload, data: doc }, blob = await lock(payload, this.key, this.salt)
-    const r = await this.call('save', { rev: this.rev, blob })
-    this.payload = payload; this.rev = r.rev!
-    await quietly(keep(blob, r.rev!, reason))
+  /** Relit le serveur et envoie ce qui attend. `doc` n'est renseigné que si le budget affiché doit changer. */
+  pull(): Promise<Pulled> {
+    return this.alone(async () => {
+      const shown = this.local, n = this.waiting, r = await this.read()
+      if (this.waiting) { if (this.local === this.base) { this.waiting = 0; await quietly(discard([this.slot, ...this.slots])); this.slots = [] } else await this.push() }
+      return { doc: this.local === shown ? null : this.local, devices: r.devices, sent: n - this.waiting, notes: this.notes.splice(0) }
+    })
   }
-  async reload(): Promise<Doc> { await this.pull(); return this.payload.data }
-  async changePassphrase(current: string, next: string): Promise<void> {
-    if (!this.owner) throw new Error(MESSAGES.main)
-    if (current === next) throw new Error('Choisissez un nouveau mot de passe.')
-    const salt = random(), key = await deriveKey(next, salt), blob = await lock(this.payload, key, salt)
-    const r = await this.call('change', { proof: await proof(this.user, current, this.salt), newSalt: salt, newProof: await proof(this.user, next, salt), blob, rev: this.rev })
-    this.key = key; this.salt = salt; this.rev = r.rev!
-    await quietly(keep(blob, r.rev!, null))
+  /**
+   * Enregistre `doc`, calculé à partir de `from`. Rend la version retenue : fusionnée si un autre appareil a écrit entre-temps.
+   * Sans réponse du serveur, la saisie est gardée chiffrée sur l'appareil et `waiting` augmente.
+   * Avec `reason`, tout le budget est remplacé : ni fusion ni attente.
+   */
+  save(doc: Doc, reason: string | null = null, from: Doc = this.local): Promise<Doc> {
+    return this.alone(async () => {
+      const before = this.local
+      if (reason && (from !== before || this.waiting)) throw new ConflictError(MESSAGES.conflict)
+      try { this.local = from === before ? doc : this.absorb(merge(from, doc, before, now())) } catch { throw new ConflictError(MESSAGES.conflict) }
+      try {
+        // Déjà hors ligne : inutile de faire attendre, la prochaine synchronisation enverra tout.
+        if (this.waiting) await this.hold(); else await this.push(reason)
+      } catch (e) {
+        if (reason || !(e instanceof OfflineError)) { this.local = this.waiting ? before : this.base; throw e instanceof OfflineError || e instanceof ConflictError || !(e instanceof Error) ? e : e.message.startsWith('Données incohérentes') ? new ConflictError(MESSAGES.conflict) : e }
+        try { await this.hold() } catch { this.local = this.waiting ? before : this.base; throw e }
+      }
+      return this.local
+    })
+  }
+  private absorb = (m: { doc: Doc; notes: string[] }) => { this.notes.push(...m.notes); return m.doc }
+  private async hold() {
+    await park(this.slot, { data: this.local, base: this.base, count: this.waiting + 1 }, this.key, this.salt, this.slots)
+    this.slots = []; this.waiting++
+  }
+  /** Après un refus : la version du serveur, plus les saisies encore en attente. */
+  reload(): Promise<Doc> { return this.alone(async () => { await this.read(); return this.local }) }
+  /** Oublie les saisies en attente qui ne peuvent pas être réunies au budget partagé. */
+  forget(): Promise<Doc> { return this.alone(async () => { await discard((await waitingSlots()).filter((k) => k.startsWith(PREFIX + this.salt + ':'))); this.slots = []; this.waiting = 0; this.local = this.base; await quietly(this.read()); return this.local }) }
+
+  /** Saisies chiffrées avec un ancien mot de passe. */
+  older = () => olderSlots(this.salt)
+  recover(password: string): Promise<Doc> {
+    return this.alone(async () => {
+      let found = 0
+      const slots = await olderSlots(this.salt)
+      for (const slot of slots) {
+        let w: Waiting
+        try { w = await readWaiting(slot, await deriveKey(password, slot.slice(PREFIX.length, slot.lastIndexOf(':')))) } catch { continue }
+        this.local = this.absorb(merge(w.base, w.data, this.local, now())); found += w.count
+        await park(this.slot, { data: this.local, base: this.base, count: this.waiting + w.count }, this.key, this.salt, [slot]); this.waiting += w.count
+      }
+      if (!found) throw new PassphraseError('Ce mot de passe n’ouvre pas les saisies en attente.')
+      try { await this.push() } catch (e) { if (!(e instanceof OfflineError)) throw e }
+      return this.local
+    })
+  }
+  changePassphrase(current: string, next: string): Promise<void> {
+    return this.alone(async () => {
+      if (!this.owner) throw new Error(MESSAGES.main)
+      if (current === next) throw new Error('Choisissez un nouveau mot de passe.')
+      if (this.waiting) await this.push()
+      const salt = random(), [key, before, after] = await Promise.all([deriveKey(next, salt), proof(this.user, current, this.salt), proof(this.user, next, salt)])
+      const blob = await lock(this.payload, key, salt), r = await this.call('change', { proof: before, newSalt: salt, newProof: after, blob, rev: this.rev })
+      this.key = key; this.salt = salt; this.rev = r.rev!; this.slot = slotOf(salt)
+      await quietly(keep(blob, r.rev!, null))
+    })
   }
   removeDevice = (id: string) => this.call('remove', { id })
   copies = sharedCopies
-  end() { void quietly(this.call('logout')) }
+  end() { void this.alone(() => quietly(this.call('logout'))) }
 }
 
-/** Sans Internet : la dernière version connue s'ouvre en lecture seule. Rien n'est mis en attente, pour ne jamais écraser l'autre appareil. */
+/**
+ * Application ouverte sans Internet : la dernière version reçue, plus les saisies en attente.
+ * Rien ne part d'ici : l'envoi demande l'identifiant et se fait à la connexion suivante.
+ */
 export class OfflineSession implements Store {
   readonly demo = false
-  readonly readonly = true
-  private constructor(private doc: Doc) {}
-  static async enter(password: string): Promise<{ session: OfflineSession; doc: Doc; date: string }> {
+  readonly offline = true
+  private slot: string
+  private constructor(private key: CryptoKey, private salt: string, private base: Doc, private doc: Doc, public waiting: number, private slots: string[], readonly notes: string[]) { this.slot = slotOf(salt) }
+  static async enter(password: string): Promise<{ session: OfflineSession; doc: Doc }> {
     const c = await lastCopy()
     if (!c) throw new Error('Aucune copie sur cet appareil.')
-    const { data } = await unlock(JSON.stringify(c), await deriveKey(password, c.salt))
-    return { session: new OfflineSession(data), doc: data, date: c.savedAt }
+    const key = await deriveKey(password, c.salt), { data } = await unlock(JSON.stringify(c), key), g = await gather(key, c.salt, data)
+    return { session: new OfflineSession(key, c.salt, data, g.doc, g.count, g.slots, g.notes), doc: g.doc }
   }
-  async save(): Promise<void> { throw new Error('Consultation hors connexion : reconnectez-vous pour enregistrer.') }
+  async save(doc: Doc, reason: string | null = null): Promise<Doc> {
+    if (reason) throw new Error('Remplacer tout le budget demande une connexion.')
+    await park(this.slot, { data: doc, base: this.base, count: this.waiting + 1 }, this.key, this.salt, this.slots)
+    this.slots = []; this.waiting++; this.doc = doc
+    return doc
+  }
   async reload() { return this.doc }
   async changePassphrase(): Promise<void> { throw new Error('Reconnectez-vous pour changer le mot de passe.') }
 }

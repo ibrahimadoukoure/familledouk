@@ -7,6 +7,7 @@ import { demoDoc } from '../domain/demo'
 import type { Doc } from '../domain/types'
 import { CloudSession, deviceLabel, hasOfflineCopy, OfflineError, OfflineSession, shareable, status, type Status } from '../services/cloud'
 import { DemoSession, exists, Session, type Store } from '../services/vault'
+import { ask } from './ask'
 import { Text } from './kit'
 import { PASS_MIN, VERSION } from './settings'
 import { APP, errorsOf } from './state'
@@ -76,13 +77,13 @@ function Shared({ enter }: { enter: Enter }) {
     else if (first && f.password === f.code.trim()) bad.password = 'Le mot de passe doit être différent du code d’activation.'
     else if (first && f.password !== f.confirm) bad.confirm = 'Les deux saisies diffèrent.'
     setErrors(bad)
-    if (Object.keys(bad).length || (recover && !confirm('Définir cet appareil comme principal et retirer les autres ?'))) return
+    if (Object.keys(bad).length || (recover && !await ask('Définir cet appareil comme principal et retirer les autres ?', 'Définir', true))) return
     setBusy(true)
     try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first)) } catch (x) { setErrors(errorsOf(x)); setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
     <h1>{offline ? 'Hors connexion' : first ? 'Activer le foyer' : recover ? 'Rétablir mon accès' : 'Mon budget familial'}</h1>
-    {offline ? <p role="alert">Le budget partagé est injoignable.{copy ? ' Vous pouvez consulter la dernière version reçue, en lecture seule.' : ' Vérifiez votre connexion à Internet.'}</p>
+    {offline ? <p role="alert">Le budget partagé est injoignable.{copy ? ' Vous pouvez ouvrir la dernière version reçue et y faire vos saisies : elles seront envoyées à votre prochaine connexion.' : ' Vérifiez votre connexion à Internet.'}</p>
       : !now ? <p>Connexion…</p> : <p>{first ? 'Sur votre appareil principal, choisissez le mot de passe commun. Personne ne pourra le retrouver : notez-le en lieu sûr.' : recover ? 'Le code d’activation désigne cet appareil comme principal. Le mot de passe du foyer reste nécessaire : le code ne le remplace pas.' : 'Budget partagé et chiffré, quatre appareils au maximum.'}</p>}
     {now && <Text label="Identifiant" name="user" auto="username" value={f.user} set={set('user')} errors={errors} />}
     {now && code && <Text label="Code privé d’activation" name="code" type="password" value={f.code} set={set('code')} errors={errors} />}
@@ -90,7 +91,7 @@ function Shared({ enter }: { enter: Enter }) {
     {first && <Text label="Confirmer" name="confirm" type="password" auto="new-password" value={f.confirm} set={set('confirm')} errors={errors} max={200} />}
     {now && <Text label="Nom de cet appareil" name="label" value={f.label} set={set('label')} errors={errors} max={36} />}
     {errors._ && <p role="alert" className="error">{errors._}</p>}
-    {(now || copy) && <button className="cta wide" disabled={busy}>{busy ? 'Vérification…' : offline ? 'Consulter la dernière version' : first ? 'Activer le foyer' : recover ? 'Rétablir mon accès' : 'Se connecter'}</button>}
+    {(now || copy) && <button className="cta wide" disabled={busy}>{busy ? 'Vérification…' : offline ? 'Ouvrir hors connexion' : first ? 'Activer le foyer' : recover ? 'Rétablir mon accès' : 'Se connecter'}</button>}
     {offline && <button type="button" className="soft wide" onClick={look}>Réessayer la connexion</button>}
     {now && !first && <button type="button" className="soft quiet" onClick={() => { setRecover(!recover); setErrors({}) }}>{recover ? 'Annuler' : 'Appareil principal perdu ?'}</button>}
   </form>
