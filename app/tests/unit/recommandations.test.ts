@@ -3,7 +3,7 @@ import { remove, restore, save, trimHistory } from '../../src/domain/commands'
 import { balance, flows, monthView, yearRows } from '../../src/domain/engine'
 import { budgetView, findBudget, reviseBudget } from '../../src/domain/budget'
 import { checkDoc } from '../../src/domain/check'
-import { answer, detailIn } from '../../src/domain/assistant'
+import { detailIn, reply } from '../../src/domain/assistant'
 import { groupTyped, parseAmount } from '../../src/domain/money'
 import { quickPay, quickView } from '../../src/domain/quick'
 import { journal } from '../../src/domain/journal'
@@ -68,9 +68,9 @@ describe('Budget créé par erreur', () => {
 describe('Saisie rapide', () => {
   it.each([['Pharmacie doliprane 5000', 'Pharmacie doliprane'], ['Courses 15 000', 'Courses'], ['payé taxi aéroport 7 500 FCFA', 'Taxi aéroport'], ['5000', ''], ['resto 12 mille', 'Resto'], ['lait 2 boîtes 3000', 'Lait 2 boîtes']])('« %s » garde « %s »', (t, x) => expect(detailIn(t)).toBe(x))
   it('la précision devient l’intitulé de la dépense', () => {
-    const d = home(), v = quickView(d, '2026-12', D.today), a = answer(d, v, 'Pharmacie doliprane 5000').add!
-    const line = { id: a.categoryId, kind: 'depense' as const, name: a.name, categoryId: a.categoryId, fixed: false, planned: 0, paid: 0, left: 0 }
-    const e = quickPay(d, line, { month: '2026-12', amount: a.amount, accountId: 'courant', date: D.today, detail: a.detail }, D).entries[0]!
+    const d = home(), a = reply(d, 'Pharmacie doliprane 5000', '2026-12', D.today).drafts![0]!
+    const line = { id: a.categoryId, kind: 'depense' as const, name: 'Pharmacie', categoryId: a.categoryId, fixed: false, planned: 0, paid: 0, left: 0 }
+    const e = quickPay(d, line, { month: '2026-12', amount: parseAmount(a.amount, 'XOF')!, accountId: 'courant', date: a.date, detail: a.label }, D).entries[0]!
     expect([e.title, e.categoryId, e.amount]).toEqual(['Pharmacie doliprane', 'cat-pharmacie', 5000])
   })
   it('signale les montants tenus dans l’autre devise', () => {

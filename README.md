@@ -5,7 +5,7 @@ Application de gestion financière familiale en FCFA (XOF) et en dollars canadie
 | Emplacement | Contenu |
 |---|---|
 | `index.html` | Version 1, en service, inchangée |
-| `v2/` | Version 3.2 construite : `index.html` est autonome, les autres fichiers servent à l'installation et au mode hors connexion |
+| `v2/` | Version 4.0 construite : `index.html` est l'application ; `lecture-*.bin` est le module de lecture des reçus ; les autres fichiers servent à l'installation et au mode hors connexion |
 | `app/` | Code source et tests de la version 2 |
 | `docs/` | Architecture et journal de développement |
 
@@ -20,9 +20,13 @@ npm ci
 npm run dev      # développement
 npm test         # tests unitaires
 npm run build    # vérifie les types et produit ../v2/index.html
-npm run e2e      # PART=1, PART=2 et PART=3 permettent de lancer les trois parties en parallèle
+npm run e2e      # PART=1 à PART=5 permettent de lancer les cinq parties en parallèle
                  # parcours navigateur sur le fichier construit (Playwright et Chromium requis)
 ```
+
+### Fichier unique
+
+`LECTURE=integree npx vite build --outDir /tmp/seul` place le module de lecture des reçus dans la page (environ 3 Mo), qui fonctionne alors ouverte comme un simple fichier.
 
 ### Budget partagé
 

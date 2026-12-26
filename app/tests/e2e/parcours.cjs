@@ -6,7 +6,7 @@
  */
 const { chromium } = require('playwright')
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert')
-const root = path.join(__dirname, '../../../v2'), shots = process.env.SHOTS
+const root = process.env.ROOT ?? path.join(__dirname, '../../../v2'), shots = process.env.SHOTS
 const PASS = 'quatre mots fictifs ici', FILE = 'phrase du fichier fictive'
 const results = []
 let part = 1
@@ -15,7 +15,7 @@ async function test(name, fn) {
   try { await fn(); results.push(['RÉUSSI', name]) } catch (e) { results.push(['ÉCHOUÉ', name, String(e.message).split('\n').slice(0, 4).join(' ')]); if (process.env.FAST) { for (const r of results) console.log(r.join(' | ')); process.exit(1) } }
 }
 ;(async () => {
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' }
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.bin': 'application/octet-stream' }
   const server = http.createServer((q, r) => { if (q.url === '/api/sync') { r.setHeader('content-type', 'application/json'); return r.end('{"first":true}') } const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(f)) }).listen(0)
   const url = `http://localhost:${server.address().port}/`
   const browser = await chromium.launch(), problems = []
@@ -171,7 +171,7 @@ async function test(name, fn) {
   })
   await test('J. Téléphone étroit (320 px) : aucun débordement, cibles tactiles suffisantes', async () => {
     await p.setViewportSize({ width: 320, height: 640 })
-    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Devises', 'Catégories', 'Réglages']) { await tab(t); const r = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, small: [...document.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).map((b) => b.innerText) })); assert(r.w <= 320, `${t} déborde : ${r.w}px`); assert.deepEqual(r.small, [], t) }
+    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Coût de la vie', 'Devises', 'Catégories', 'Réglages']) { await tab(t); const r = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, small: [...document.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).map((b) => b.innerText) })); assert(r.w <= 320, `${t} déborde : ${r.w}px`); assert.deepEqual(r.small, [], t) }
     await add('Dépense payée'); assert(await dlg().evaluate((e) => e.scrollWidth <= e.clientWidth)); await p.keyboard.press('Escape'); await dlg().waitFor({ state: 'detached' })
   })
   await test('Rapprochement : écart tracé, solde aligné, dépenses inchangées', async () => {
@@ -264,15 +264,19 @@ async function test(name, fn) {
     const [c5, p5] = await open(); p = p5; await p.getByRole('button', { name: /données d’exemple/ }).click(); await p.locator('.top').waitFor(); await add('Dépense payée'); await fill('Montant', '1000'); await fill('Catégorie', 'cat-divers'); await send('Enregistrer'); await tab('Réglages'); await has('Indisponibles avec les données d’exemple')
     const stored = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('family-finance-os'); r.onsuccess = () => { const q = r.result.transaction('vault').objectStore('vault').count(); q.onsuccess = () => ok(q.result) } })); assert.equal(stored, 0); await p.getByRole('button', { name: 'Quitter', exact: true }).click(); await onDevice(p); await p.getByText('Créer le budget du foyer').waitFor(); await c5.close()
   })
-  await test('Ordinateur (1 360 px) : menu latéral, douze écrans, saisie et fichier ouvert sans site', async () => {
+  await test('Ordinateur (1 360 px) : menu latéral, treize écrans, saisie et fichier ouvert sans site', async () => {
     const c6 = await browser.newContext({ viewport: { width: 1360, height: 860 } }); p = await c6.newPage(); watch(p); await p.goto('file://' + path.join(root, 'index.html')); await create()
     await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Caisse'); await fill('Solde d’ouverture', '10000'); await send('Enregistrer'); await add('Dépense payée'); await fill('Montant', '2500'); await fill('Catégorie', 'cat-divers'); await send('Enregistrer')
-    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Devises', 'Catégories', 'Réglages']) { await tab(t); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t) }
+    for (const t of ['Mon mois', 'Accueil', 'Journal', 'Salaires', 'Charges', 'Budget', 'Comptes', 'projets', 'Bilan', 'Coût de la vie', 'Devises', 'Catégories', 'Réglages']) { await tab(t); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t) }
     await p.reload(); await unlock(); assert.equal(await solde('Caisse'), '7 500 FCFA'); await c6.close()
   })
   /* « Mon mois » et graphique à explorer */
   part = 3
   let c7; [c7, p] = await open()
+  const review = () => p.locator('.dkreview'), keep = () => review().getByRole('button', { name: /^Enregistrer/ }).click(), D25 = '2026-12-25'
+  const say = async (q) => { await p.getByLabel('Dépense ou question').fill(q); await p.locator('.dkai').getByRole('button', { name: 'Valider' }).click() }
+  /** Intitulé, montant, date et poste proposés. */
+  const seen = async () => { await review().waitFor(); return [await review().getByLabel('Intitulé').inputValue(), flat(await review().getByLabel('Montant en').inputValue()), await review().getByLabel('Date').inputValue(), await review().getByLabel('Poste').inputValue()] }
   const line = (n) => p.locator('.dkline', { hasText: n }).first(), toast = async (t) => { await p.locator('.toast', { hasText: t }).waitFor() }
   const hero = async () => flat(await p.locator('.dkhero').innerText())
   await test('Mon mois : préparation d’un foyer fictif', async () => {
@@ -299,9 +303,9 @@ async function test(name, fn) {
     await p.getByLabel('Dépense non prévue').check(); const f = p.locator('.dkextra form'); await f.getByLabel('Montant').fill('9 000'); await f.getByRole('button').click(); await f.getByText('Précisez le motif').waitFor(); await f.getByLabel('Motif').fill('Frigo'); await f.getByRole('button').dblclick(); await toast('Frigo : 9 000 FCFA'); await has('Non prévu ce mois : 9 000 FCFA'); assert((await hero()).includes('Dépenses 24 000 FCFA'))
   })
   await test('Saisie rapide : lit, ajoute, demande le poste s’il ne le reconnaît pas', async () => {
-    const say = async (q) => { await p.locator('.dkai input').fill(q); await p.locator('.dkai').getByRole('button', { name: 'Valider' }).click(); return flat(await p.locator('.dktip').innerText()) }
-    assert((await say('combien il me reste en poche')).includes('Solde des mouvements du mois : 576 000 FCFA')); assert((await say('2 poulets 8.000')).includes('Ajouter 8 000 FCFA · Alimentation')); await p.locator('.dktip .cta').click(); await toast('Alimentation : 8 000 FCFA')
-    assert((await say('truc 5000')).includes('Où ranger 5 000 FCFA')); assert((await say('blabla')).includes('Je sais lire'))
+    await say('combien il me reste en poche'); assert(flat(await p.locator('.dktip').first().innerText()).includes('576 000 FCFA'), flat(await p.locator('.dktip').first().innerText()))
+    await say('2 poulets 8.000'); assert.deepEqual(await seen(), ['2 poulets', '8 000', D25, 'cat-alimentation']); await keep(); await toast('Alimentation : 8 000 FCFA')
+    await say('truc 5000'); assert.equal((await seen())[3], ''); await keep(); await review().getByText('Choisissez le poste').waitFor(); await review().getByRole('button', { name: 'Annuler' }).click(); await say('blabla'); assert(flat(await p.locator('.dktip').first().innerText()).includes('Essayez'))
   })
   await test('Notes du mois : enregistrées, propres à chaque mois, conservées après réouverture', async () => {
     await p.getByText('Notes du mois').click(); await p.locator('.dknote textarea').fill('Reçu à demander'); await p.locator('.dknote').getByRole('button', { name: 'Enregistrer' }).click(); await toast('Notes enregistrées'); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByText('Ajouter une note').waitFor()
@@ -344,10 +348,10 @@ async function test(name, fn) {
   await test('Mon mois : changer de mois avec une ligne ouverte ne garde pas l’ancienne date', async () => {
     await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Ajouter un poste', 'cat-alimentation'); await fill('Alimentation', '100000'); await send('Accepter ce budget'); await tab('Mon mois')
     await line('Alimentation').locator('.dkname').click(); await p.locator('.dkedit').waitFor(); await p.getByRole('button', { name: 'Mois précédent' }).click(); assert.equal(await p.locator('.dkedit').count(), 0)
-    await p.locator('.dkai input').fill('courses 2000'); await p.locator('.dkai').getByRole('button', { name: 'Valider' }).click(); await p.locator('.dktip .cta').click(); await toast('Alimentation : 2 000 FCFA'); await tab('Journal'); await has('30 novembre'); await p.locator('.date .now').click(); await tab('Mon mois')
+    await say('courses 2000'); await keep(); await toast('Alimentation : 2 000 FCFA'); await tab('Journal'); await has('30 novembre'); await p.locator('.date .now').click(); await tab('Mon mois')
   })
   await test('Saisie rapide : « Pharmacie doliprane 5000 » garde doliprane, puis s’annule depuis le message', async () => {
-    await p.locator('.dkai input').fill('Pharmacie doliprane 5000'); await p.locator('.dkai').getByRole('button', { name: 'Valider' }).click(); await p.locator('.dktip .cta').click(); await toast('Pharmacie : 5 000 FCFA'); await tab('Journal'); await has('Pharmacie doliprane')
+    await say('Pharmacie doliprane 5000'); await keep(); await toast('Pharmacie : 5 000 FCFA'); await tab('Journal'); await has('Pharmacie doliprane')
     await p.locator('.toast').getByRole('button', { name: 'Annuler' }).click(); await toast('saisie annulée'); assert(!(await main()).includes('doliprane'))
   })
   await test('Remboursement : la dépense baisse, aucun revenu, plafond respecté, puis retrait', async () => {
@@ -376,6 +380,36 @@ async function test(name, fn) {
   })
   await test('Page déposée sans sw.js : aucune erreur, même si l’hébergeur répond par une page HTML', async () => {
     const lone = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(path.join(root, 'index.html'))) }).listen(0), c9 = await browser.newContext(), q = await c9.newPage(); watch(q); await q.goto(`http://localhost:${lone.address().port}/`); await q.waitForTimeout(600); assert.equal(await q.evaluate(() => navigator.serviceWorker.getRegistrations().then((l) => l.length)), 0); await c9.close(); lone.close()
+  })
+  /* Version 4.0 */
+  part = 5
+  const VOICE = () => { window.SpeechRecognition = class { start() { window.dictee = (window.dictee ?? 0) + 1; setTimeout(() => { this.onresult({ results: [{ isFinal: true, 0: { transcript: 'taxi deux mille cinq cents' } }] }); this.onend() }, 150) } stop() {} abort() { this.onend?.() } } }
+  let c10; [c10, p] = await open(); await c10.addInitScript(VOICE); await p.reload(); await onDevice(p)
+  await test('Deux dépenses en une phrase : chacune relue, doublon signalé, annulation', async () => {
+    await create(); await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '900000'); await fill('Date', '2026-10-01'); await send('Enregistrer'); await tab('Mon mois')
+    await say('Taxi 2 500 et courses 15 000 hier'); await p.getByText('À vérifier : 2 dépenses').waitFor(); assert.equal((await seen())[0], 'Taxi'); await keep(); await toast('Transport : 2 500 FCFA'); await p.getByText('À vérifier avant').waitFor(); assert.deepEqual(await seen(), ['Courses', '15 000', '2026-12-24', 'cat-alimentation']); await shot('15-verifier'); await keep(); await toast('Alimentation : 15 000 FCFA'); assert((await hero()).includes('17 500 FCFA'))
+    await say('courses 15 000 hier'); await keep(); await answer('Annuler', 'dépense identique'); await review().getByRole('button', { name: 'Annuler' }).click(); assert((await hero()).includes('17 500 FCFA'))
+  })
+  await test('Dictée : accord demandé une seule fois, texte relu avant d’être enregistré', async () => {
+    const mic = p.getByRole('button', { name: 'Dicter' }); await mic.click(); await answer('Annuler', 'son propre service'); assert.equal(await p.evaluate(() => window.dictee ?? 0), 0)
+    await mic.click(); await answer('Autoriser'); assert.deepEqual(await seen(), ['Taxi', '2 500', D25, 'cat-transport']); await review().getByRole('button', { name: 'Annuler' }).click(); await mic.click(); await review().waitFor(); assert.equal(await p.locator('dialog.ask').count(), 0); await review().getByRole('button', { name: 'Annuler' }).click()
+  })
+  await test('Reçu photographié : lu sur l’appareil, rien ne sort, montant et date proposés', async () => {
+    const out = []; p.on('request', (q) => !q.url().startsWith(url) && !/^(blob|data):/.test(q.url()) && out.push(q.url()))
+    const photo = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 760; c.height = 620; const x = c.getContext('2d'); x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 760, 620); x.fillStyle = '#222'; x.font = '28px monospace'; x.rotate(0.012); ['PHARMACIE DU JARDIN', 'Abidjan', 'Ticket 004512', '20/12/2026 18:42', '', 'SIROP TOUX           3 400', 'PARACETAMOL          1 250', 'TOTAL A PAYER  4 650 FCFA', 'ESPECES             10 000', 'MONNAIE RENDUE       5 350'].forEach((t, i) => x.fillText(t, 50, 70 + i * 52)); return c.toDataURL('image/png').split(',')[1] })
+    await p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'recu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') }); await review().waitFor({ timeout: 30000 })
+    assert.deepEqual(await seen(), ['Pharmacie du jardin', '4 650', '2026-12-20', 'cat-pharmacie']); await shot('16-recu'); await keep(); await toast('Pharmacie : 4 650 FCFA'); assert.equal(await p.locator('.dkphoto').count(), 0); assert.deepEqual(out, [])
+    await p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'texte.png', mimeType: 'image/png', buffer: Buffer.from('ceci n’est pas une image') }); await p.getByText('n’est pas une image lisible').waitFor()
+  })
+  await test('Question complexe : dossier relu avant copie, sans intitulé ni compte', async () => {
+    await say('Vaut-il mieux acheter une maison ou louer à Montréal avec un prêt ?'); await p.getByRole('button', { name: 'Préparer un dossier pour une IA' }).click(); const t = await dlg().getByLabel('Texte exact').inputValue(); assert(t.includes('Vaut-il mieux') && !/Banque|jardin/i.test(t), t); await dlg().getByRole('button', { name: 'Fermer' }).click()
+  })
+  await test('Coach : conseil traité, conservé après réouverture ; prévision affichée', async () => {
+    const list = p.locator('.dkcoach ol > li'), n = await list.count(); assert(n > 0); const title = await list.first().locator('b').innerText(); await list.first().getByRole('button', { name: /Marquer comme traité/ }).click(); await toast('Conseil traité'); assert(!(await p.locator('.dkcoach ol, .dkcoach .empty').first().innerText()).includes(title))
+    await p.reload(); await unlock(); assert(!(await p.locator('.dkcoach').innerText()).includes(title)); await p.locator('.dkforecast').waitFor()
+  })
+  await test('Coût de la vie : Canada et Côte d’Ivoire, sources liées, aucun taux inventé', async () => {
+    await tab('Coût de la vie'); await has('Aucun taux'); await p.getByRole('button', { name: 'Canada', exact: true }).click(); await has('Logement abordable'); assert(await p.locator('.cite a[href^="https://www150.statcan.gc.ca"]').count() >= 2); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot('17-vie'); await c10.close()
   })
   part = 0
   await test('Aucune erreur JavaScript ni violation de la politique de sécurité', async () => assert.deepEqual(problems, []))

@@ -101,6 +101,8 @@ export interface Settings {
   staleDays: number; alertDays: number; lockMinutes: number
   /** Verrouiller dès que l'application passe en arrière-plan. Absent : non. */
   lockOnHide?: boolean
+  /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
+  coach?: { week: ISODate; done: string[] }
 }
 
 export interface Doc {

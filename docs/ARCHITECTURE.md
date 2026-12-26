@@ -101,3 +101,22 @@ La version 1 n'est pas modifiée et garde son propre stockage (`localStorage`). 
 - `ui/amount.tsx` sépare les milliers à la frappe ; `parseAmount` reste seul juge de la valeur.
 - Les flux, mouvements et taux triés sont calculés une fois par document (`once` dans `engine.ts`) : un document ne doit jamais être modifié sur place.
 - `connect-src` autorise le site lui-même, pour vérifier que `sw.js` existe avant de l'enregistrer.
+
+## Version 4.0
+
+### Calculs (tous locaux, règles fixes)
+- `domain/forecast.ts`, fin de mois : payé + charges connues non réglées (factures, récurrences, enveloppes fixes sans facture) + dépenses courantes à venir. Ces dernières viennent des mêmes jours des mois passés (deux mois au moins), corrigées par le rythme du mois en cours, borné entre la moitié et le double. Sans historique, le rythme du mois est prolongé dès cinq jours et trois achats ; sinon aucune prévision n'est affichée. Les achats exceptionnels ne sont pas prolongés.
+- `domain/coach.ts` : conseils de la semaine (du lundi au dimanche), chacun avec le calcul qui le justifie. Les conseils traités sont gardés dans `settings.coach` (facultatif).
+- `domain/assistant.ts`, `spoken.ts`, `classify.ts` : phrase vers dépenses à vérifier ou réponse chiffrée. Le poste est proposé d'après les mots connus et les saisies passées ; en cas de doute il reste vide. Rien n'est enregistré sans validation.
+- `domain/living.ts` : repères publiés, avec source, période et date de relevé. À relire une fois par an ; l'écran signale les repères de plus d'un an. La parité de pouvoir d'achat n'est jamais utilisée comme taux de change.
+
+### Appareil
+- `services/ocr.ts` : lecture des reçus par Tesseract (WebAssembly, français), dans un Web Worker. La photo n'est ni envoyée ni conservée. Le module (2 Mo) est chargé à la première photo, puis gardé hors connexion. La politique de sécurité autorise pour cela `wasm-unsafe-eval` et les workers `blob:`.
+- `services/voice.ts` : dictée du navigateur. Selon l'appareil, la voix peut être transcrite par le service du navigateur ; l'accord est demandé avant la première dictée. Le bouton n'apparaît pas si le navigateur ne propose pas la dictée.
+- `domain/dossier.ts` : résumé anonyme pour une question ouverte. L'application ne l'envoie pas ; l'utilisateur le copie.
+
+### IA intégrée : non construite
+Une conversation intégrée suppose un service payant, un relais serveur qui garde la clé hors de la page, et l'accord du foyer pour transmettre des données financières.
+
+### Licences ajoutées
+tesseract.js et tesseract.js-core (Apache-2.0), données `@tesseract.js-data/fra` (voir `package-lock.json`).

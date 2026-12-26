@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeftRight, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
 import { LABEL, CURRENCIES } from './domain/money'
@@ -18,6 +18,7 @@ import { Gate } from './ui/gate'
 import { Home } from './ui/home'
 import { Incomes } from './ui/income'
 import { Sheet } from './ui/kit'
+import { LivingCost } from './ui/living'
 import { Projects } from './ui/projects'
 import { Categories, Currencies, SettingsScreen, VERSION } from './ui/settings'
 import { Simple } from './ui/simple'
@@ -26,12 +27,12 @@ import { Accounts, BudgetScreen, Charges, Journal, Reports } from './ui/views'
 
 const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
   { group: 'Au quotidien', items: [['simple', 'Mon mois', ListChecks], ['accueil', 'Vue détaillée', House], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
-  { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['projets', 'Épargne et projets', Target], ['bilan', 'Bilan', ChartColumn]] },
+  { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['projets', 'Épargne et projets', Target], ['bilan', 'Bilan', ChartColumn], ['vie', 'Coût de la vie', Globe]] },
   { group: 'Configuration', items: [['devises', 'Devises et taux', Coins], ['categories', 'Catégories', Tags], ['reglages', 'Réglages', Settings2]] },
 ]
 const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['simple', 'journal', 'budget']
 const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View, string>
-const SCREENS: Record<View, () => React.ReactNode> = { simple: Simple, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, devises: Currencies, categories: Categories, reglages: SettingsScreen }
+const SCREENS: Record<View, () => React.ReactNode> = { simple: Simple, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
 const MONTHLY: View[] = ['simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
 installable()
 

@@ -1,5 +1,22 @@
 # Journal de développement
 
+## 26 décembre 2026 : version 4.0, coach, prévision, reçus, dictée, coût de la vie
+
+| Point | Statut |
+|---|---|
+| Coach de la semaine, conseils chiffrés, suivi des conseils traités | TERMINÉE ET TESTÉE |
+| Prévision de fin de mois au rythme réel, avec fourchette et explication | TERMINÉE ET TESTÉE |
+| Lecture des reçus sur l'appareil | TERMINÉE ET TESTÉE dans Chromium sur des reçus fictifs ; vrais reçus et vrais téléphones NON TESTÉS |
+| Saisie vocale | TERMINÉE, testée avec une dictée simulée ; vrai micro NON TESTÉ |
+| Coût de la vie, Côte d'Ivoire et Canada, sources datées | TERMINÉE ET TESTÉE ; pour la Côte d'Ivoire, seul le repère de l'alimentation a pu être sourcé |
+| Assistant : plusieurs dépenses par phrase, questions suivies | TERMINÉE ET TESTÉE |
+| Question complexe : dossier anonyme à copier | TERMINÉE ET TESTÉE |
+| IA conversationnelle intégrée | NON COMMENCÉE : service payant et envoi de données à un tiers, accord requis |
+
+Tests : 114 unitaires sur 114 ; 75 parcours sur 75 ; 13 parcours à deux appareils sur 13 (serveur fictif) ; 4 essais croisés avec la page 3.1 publiée sur 4 ; 9 images de reçus fictifs, droites, inclinées ou ombrées, lues sans erreur de montant ni de date. Non exécuté : Safari, Firefox, téléphones réels, vrai micro, papier thermique, serveur réel.
+
+Défauts trouvés et corrigés pendant les essais : la colonne des prix d'un reçu pouvait être ignorée ; le suivi des conseils était refusé au contrôle des données dès le deuxième conseil traité ; « courses 85,25 » en FCFA était pris pour une question.
+
 ## 26 décembre 2026 : version 3.2, recommandations de l'utilisateur après inspection
 
 | Point | Statut |

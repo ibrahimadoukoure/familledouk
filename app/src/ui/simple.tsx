@@ -1,15 +1,16 @@
 /** « Mon mois » : l'essentiel à cocher, à noter et à demander, sans quitter l'écran. */
 import { useMemo, useState, type FormEvent } from 'react'
-import { Check, ChevronRight, ListPlus, Plus } from 'lucide-react'
+import { Check, ChevronRight, Plus } from 'lucide-react'
 import { format, LABEL, parseAmount, toInput } from '../domain/money'
 import { lastDay, monthOf, showMonth } from '../domain/dates'
 import { live } from '../domain/engine'
-import { answer, detailIn } from '../domain/assistant'
 import { lastQuick, payDay, quickExtra, quickPay, quickUndo, quickView, type QuickLine } from '../domain/quick'
 import { setSettings, type Clock } from '../domain/commands'
 import type { Doc, Errors } from '../domain/types'
 import { AmountInput } from './amount'
 import { ask as confirmed } from './ask'
+import { Assistant } from './assistant'
+import { CoachPanel } from './coach'
 import { Devices } from './devices'
 import { Explorer } from './explorer'
 import { Steps } from './home'
@@ -18,8 +19,7 @@ import { categoryOptions } from './kit'
 import { useApp, type View } from './state'
 
 const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
-const QUESTIONS = ['Reste à payer', 'Mon solde', 'Analyse', 'Épargne prévue']
-const LINKS: [View, string][] = [['journal', 'Voir les opérations'], ['projets', 'Épargne et projets'], ['comptes', 'Comptes et placements'], ['accueil', 'Vue détaillée'], ['reglages', 'Sauvegardes et réglages']]
+const LINKS: [View, string][] = [['journal', 'Voir les opérations'], ['projets', 'Épargne et projets'], ['comptes', 'Comptes et placements'], ['vie', 'Coût de la vie'], ['accueil', 'Vue détaillée'], ['reglages', 'Sauvegardes et réglages']]
 const stateOf = (l: QuickLine) => l.planned <= 0 ? 'Sans montant prévu' : l.left < 0 ? null : l.left === 0 ? (l.kind === 'revenu' ? 'Reçu' : l.fixed ? 'Réglé' : 'Enveloppe utilisée') : l.kind === 'revenu' ? 'À recevoir' : l.fixed ? 'À régler' : 'Disponible'
 
 export function Simple() {
@@ -27,7 +27,6 @@ export function Simple() {
   const v = useMemo(() => quickView(doc, month, today), [doc, month, today]), f = (n: number) => format(n, v.currency), unit = LABEL[v.currency]
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Tout'), [account, setAccount] = useState(''), [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(''), [amount, setAmount] = useState(''), [date, setDate] = useState(payDay(month, today)), [error, setError] = useState('')
-  const [ask, setAsk] = useState(''), [question, setQuestion] = useState('')
   // Changer de mois referme la ligne ouverte : sa date et son montant appartenaient au mois quitté.
   const [seen, setSeen] = useState(month)
   if (seen !== month) { setSeen(month); setOpen(''); setAmount(''); setDate(payDay(month, today)); setError('') }
@@ -45,9 +44,9 @@ export function Simple() {
     if (why) { setError(why); toast(why) } else { setError(''); setOpen(''); setAmount('') }
     return why
   }
-  const pay = async (l: QuickLine, n: number, on = payDay(month, today), detail = '') => {
+  const pay = async (l: QuickLine, n: number, on = payDay(month, today)) => {
     if (l.kind === 'depense' && l.planned > 0 && n > l.left && !await confirmed(`${l.name} : ${f(n)} dépasse ce qui reste (${f(Math.max(0, l.left))}).`, 'Enregistrer quand même')) return null
-    return run((d, c) => quickPay(d, l, { month, amount: n, accountId: from!.id, date: on, detail }, c), `${l.name} : ${f(n)} ${l.kind === 'revenu' ? 'reçus' : 'enregistrés'} sur ${from!.name}.`,
+    return run((d, c) => quickPay(d, l, { month, amount: n, accountId: from!.id, date: on }, c), `${l.name} : ${f(n)} ${l.kind === 'revenu' ? 'reçus' : 'enregistrés'} sur ${from!.name}.`,
       () => void mutate((d, c) => quickUndo(d, l, month, c), `${l.name} : saisie annulée.`))
   }
   const undo = async (l: QuickLine) => {
@@ -86,11 +85,6 @@ export function Simple() {
   const groups: [string, QuickLine[]][] = [['Salaires', v.salaries], ['Charges fixes', v.lines.filter((l) => l.fixed)], ['Dépenses variables', v.lines.filter((l) => !l.fixed)]]
   const keep = (l: QuickLine) => filter === 'Tout' || (filter === 'Terminés' ? l.planned > 0 && l.left <= 0 : l.left > 0)
   const shown = groups.map(([t, l]) => [t, l.filter(keep)] as const).filter(([, l]) => l.length)
-  const reply = answer(doc, v, question)
-  const book = async (categoryId: string, name: string, n: number, detail: string) => {
-    const line = v.lines.find((l) => l.id === categoryId) ?? { id: categoryId, kind: 'depense' as const, name, categoryId, fixed: false, planned: 0, paid: 0, left: 0 }
-    if (from && !(await pay(line, n, payDay(month, today), detail))) { setAsk(''); setQuestion('') }
-  }
 
   return <div className="dk"><Steps />
     <section className="dkhero">
@@ -98,9 +92,10 @@ export function Simple() {
       <div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : f(v.forecast)}</b><span>{v.forecast === null ? 'Aucun budget pour ce mois.' : `Budget ${f(v.planned)} · ${covered}/${counted} postes couverts`}</span>
         {counted > 0 && <i className="dkgauge" role="img" aria-label={`${covered} postes couverts sur ${counted}`}><i style={{ width: `${(covered * 100) / counted}%` }} /></i>}</div>
     </section>
-    <div className="dkpills dkjump">{([['saisie', 'Saisie rapide'], ['graphique', 'Graphiques']] as const).map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })}>{t}</button>)}</div>
+    <div className="dkpills dkjump">{([['saisie', 'Assistant'], ['cocher', 'À cocher'], ['graphique', 'Graphiques']] as const).map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })}>{t}</button>)}</div>
     {v.others.map((o) => <div className="note other" role="note" key={o.currency}><span>Ce mois compte aussi des montants en {LABEL[o.currency]}, absents des chiffres de cet écran : {[o.spent !== 0 && `${format(o.spent, o.currency)} de dépenses`, o.received !== 0 && `${format(o.received, o.currency)} de revenus`, o.planned > 0 && `${format(o.planned, o.currency)} de budget`].filter(Boolean).join(', ')}.</span>
       <span className="actions"><button className="soft" onClick={() => void mutate((d) => setSettings(d, { displayCurrency: o.currency }), `Totaux affichés en ${LABEL[o.currency]}. Vos opérations ne changent pas.`)}>Voir en {LABEL[o.currency]}</button><button className="soft" onClick={() => go('accueil')}>Tout réunir en Vue détaillée</button></span></div>)}
+    <CoachPanel />
     <div className="dkcols"><div>
       <section className="dkpanel" id="cocher">
         <div className="sub"><h2>À cocher</h2><button className="soft" onClick={() => go('budget')}>Modifier le budget</button></div>
@@ -115,12 +110,7 @@ export function Simple() {
         <Notes key={'n' + month} />
       </section></div>
       <div>
-        <section className="dkpanel dkai" id="saisie"><h2><ListPlus />Saisie rapide et questions</h2><p>Écrivez une dépense et son montant, ou choisissez une question sur {showMonth(month).toLowerCase()}. Des règles simples répondent sur cet appareil, sans intelligence artificielle.</p>
-          <div className="dkpills">{QUESTIONS.map((q) => <button key={q} aria-pressed={question === q} onClick={() => setQuestion(q)}>{q}</button>)}</div>
-          <form onSubmit={(e) => { e.preventDefault(); setQuestion(ask.trim()) }}><input aria-label="Dépense ou question" placeholder="Ex. Pharmacie doliprane 5 000" value={ask} maxLength={160} onChange={(e) => setAsk(e.target.value)} /><button className="cta">Valider</button></form>
-          <div className="dktip" aria-live="polite">{reply.text}
-            {reply.add && <button className="cta wide" disabled={blocked} onClick={() => void book(reply.add!.categoryId, reply.add!.name, reply.add!.amount, reply.add!.detail)}>Ajouter {f(reply.add.amount)} · {reply.add.name}{reply.add.detail && ` (${reply.add.detail})`}</button>}
-            {reply.choose && <div className="dkpills">{v.lines.filter((l) => !l.fixed).slice(0, 6).map((l) => <button key={l.id} disabled={blocked} onClick={() => void book(l.id, l.name, reply.choose!, detailIn(question))}>{l.name}</button>)}</div>}</div></section>
+        <Assistant account={from?.id ?? ''} />
         <section className="dkpanel"><h2>Mes raccourcis</h2>{LINKS.map(([to, t]) => <button className="dkshortcut" key={to} onClick={() => go(to)}>{t}<ChevronRight /></button>)}
           {session.shared && <button className="dkshortcut" onClick={() => show(<Devices />)}>Mes appareils<ChevronRight /></button>}</section>
       </div></div>
