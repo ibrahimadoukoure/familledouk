@@ -1,5 +1,11 @@
 # Journal de développement
 
+## 26 décembre 2026 : page de la version 1 remplacée (F14)
+
+Accord explicite de l'utilisateur. La page racine renvoie vers l'application. Si l'appareil garde encore un budget de la version 1, elle propose d'en créer un fichier `.dk` chiffré, avec l'ancien mot de passe, que l'application sait restaurer. Elle n'efface et ne modifie rien dans le navigateur. L'historique du dépôt n'est pas réécrit : c'est une décision séparée.
+
+Test : `node app/tests/e2e/ancienne.cjs`. TERMINÉE ET TESTÉE.
+
 ## 26 décembre 2026 : version 4.3, calendrier, salaires fixes et noms
 
 | Demande | Résultat | Statut |
@@ -30,7 +36,7 @@ Demande : rapport d'audit, registre de contrôle et cahier J+15 fournis par l'ut
 | F11 | Remboursement antérieur au paiement | Reproduit, corrigé : refusé | TERMINÉE ET TESTÉE |
 | F12 | Nouveau tarif appliqué au passé | Reproduit, corrigé : date d'effet demandée | TERMINÉE ET TESTÉE |
 | F13 | Reste dû d'un mois clos | Reproduit, corrigé : montant à la clôture et montant à ce jour | TERMINÉE ET TESTÉE |
-| F14 | Page de la version 1 à la racine | Hors du périmètre autorisé : décision séparée de l'utilisateur | NON COMMENCÉE |
+| F14 | Page de la version 1 à la racine | Hors du périmètre autorisé : décision séparée de l'utilisateur, prise ensuite (voir plus haut) | TERMINÉE ET TESTÉE |
 | F15 | Sauvegarde peu visible | Date de la dernière sauvegarde dans « Mon mois » et Réglages, reprise expliquée à la création | TERMINÉE ET TESTÉE |
 | F16 | Message technique quand la place manque | Reproduit, corrigé : message clair, saisie conservée | TERMINÉE ET TESTÉE par panne simulée |
 | F17, F25 | Contrôles du serveur, code d'activation | Code du serveur non fourni | BLOQUÉE |
