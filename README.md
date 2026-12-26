@@ -4,7 +4,7 @@ Application de gestion financière familiale en FCFA (XOF) et en dollars canadie
 
 | Emplacement | Contenu |
 |---|---|
-| `index.html` | Version 1, en service, inchangée |
+| `index.html` | Page de renvoi qui remplace la version 1 ; elle rend aussi, dans un fichier chiffré, les données de la version 1 restées sur un appareil |
 | `v2/` | Version 4.3 construite : `index.html` est l'application ; `lecture-*.bin` est le module de lecture des reçus ; les autres fichiers servent à l'installation et au mode hors connexion |
 | `app/` | Code source et tests de la version 2 |
 | `docs/` | Architecture et journal de développement |
