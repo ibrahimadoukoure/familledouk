@@ -19,6 +19,7 @@ import { Explorer } from './explorer'
 import { Steps } from './home'
 import { CategoryIcon } from './icons'
 import { categoryOptions } from './kit'
+import { SalaryForm } from './setup'
 import { useApp, type View } from './state'
 
 const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
@@ -106,6 +107,7 @@ export function Simple() {
         {v.budget === 'repris' && <p className="note">Enveloppes reprises du dernier budget.{month >= monthOf(today) && ' La première saisie les enregistre pour ce mois.'}</p>}
         <div className="dkpills" role="group" aria-label="Filtrer les postes">{FILTERS.map((x) => <button key={x} aria-pressed={filter === x} onClick={() => setFilter(x)}>{x}</button>)}</div>
         {shown.map(([t, l]) => <div key={t}><h3>{t}</h3>{l.map(row)}</div>)}
+        {!v.salaries.length && !future && filter === 'Tout' && !live(doc.recurring).some((r) => r.kind === 'revenu') && <button className="dkshortcut" onClick={() => show(<SalaryForm />)}><span>Ajouter nos salaires fixes<small>Une seule fois : ils reviendront chaque mois.</small></span><ChevronRight /></button>}
         {!v.budget && <button className="cta wide" onClick={() => go('budget')}>Préparer mes enveloppes</button>}
         {!shown.length && !!v.budget && <p className="empty">{filter === 'À régler' ? 'Tout est couvert pour ce mois.' : 'Rien à afficher ici.'}</p>}
         <div className="dkhelp"><p>Cochez pour enregistrer tout le reste. Touchez le nom pour saisir une partie ou une autre date.</p><button className="soft" onClick={() => go('budget')}>Modifier le budget</button></div>

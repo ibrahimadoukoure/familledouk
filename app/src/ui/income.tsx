@@ -36,7 +36,7 @@ export function Incomes() {
       {done.length > 0 && <h3>Encaissés ({done.length})</h3>}{done.map((e) => <BillLine key={e.id} e={e} />)}
       {!open.length && !planned.length && !done.length && <Empty>Aucun revenu sur ce mois.</Empty>}</Section>
     <Section title="Revenus réguliers" action={<span className="actions"><button className="soft" onClick={() => show(<SalaryForm />)}>Régler les salaires</button><button className="soft" onClick={() => show(<RecurringForm kind="revenu" />)}>+ Autre</button></span>}>
-      {rec.map((r) => { const n = nextDue(doc, r, today); return <button key={r.id} className="line" onClick={() => show(<RecurringForm key={r.id} item={r} />)}><span><b>{r.title}</b><small>{doc.members.find((m) => m.id === r.memberId)?.name} · {r.frequency === 'perso' ? `tous les ${r.every} ${r.unit}` : FREQUENCIES[r.frequency].toLowerCase()}{r.archived ? ' · archivé' : n ? ` · prochain le ${showDate(n)}` : ' · terminé'}</small></span><strong className="green">{format(r.amount, r.currency)}</strong></button> })}
-      {!rec.length && <Empty>Réglez les salaires une fois : ils seront proposés chaque mois, et vous confirmerez le montant réellement reçu.</Empty>}</Section>
+      {rec.map((r) => { const n = nextDue(doc, r, today); return <button key={r.id} className="line" onClick={() => show(<RecurringForm key={r.id} item={r} />)}><span><b>{r.title}</b><small>{doc.members.find((m) => m.id === r.memberId)?.name} · {r.frequency === 'perso' ? `tous les ${r.every} ${r.unit}` : FREQUENCIES[r.frequency].toLowerCase()}{r.auto && !r.archived && ' · reçu automatiquement'}{r.archived ? ' · archivé' : n ? ` · prochain le ${showDate(n)}` : ' · terminé'}</small></span><strong className="green">{format(r.amount, r.currency)}</strong></button> })}
+      {!rec.length && <Empty>Réglez les salaires une fois : ils reviendront chaque mois, sans nouvelle saisie.</Empty>}</Section>
   </>
 }

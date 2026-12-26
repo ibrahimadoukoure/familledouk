@@ -22,7 +22,7 @@ export interface QuickLine {
 export interface QuickView {
   currency: Currency
   received: number; spent: number; transfers: number; balance: number
-  /** Revenus retenus pour la prévision : le plus élevé entre prévus et encaissés. */
+  /** Revenus retenus pour la prévision : le plus élevé entre ceux du budget et la somme des encaissés et des revenus réguliers encore attendus. */
   income: number
   /** Revenus − dépenses payées − enveloppes encore ouvertes − charges dues qu'elles ne couvrent pas + virements nets. Null sans budget : aucune prévision n'est inventée. */
   forecast: number | null
@@ -80,7 +80,11 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
     const x = { currency: c, received: of('revenu'), spent: of('depense'), planned: sum(findBudget(doc, month, c)?.lines.map((k) => k.revised) ?? []) }
     return l.length || x.planned ? [x] : []
   })
-  const income = Math.max(budget?.income.revised ?? 0, received)
+  // Salaires et revenus réguliers encore attendus : ils reviennent chaque mois, même si le budget ne les a pas repris.
+  const awaited = month < monthOf(today) ? 0 : sum([
+    ...pending(doc, month + '-01', lastDay(month)).filter((o) => o.recurring.kind === 'revenu' && o.recurring.currency === currency).map((o) => o.amount),
+    ...live(doc.entries).filter((e) => e.kind === 'revenu' && e.currency === currency && monthOf(dueOf(e)) === month).map(remaining)])
+  const income = Math.max(budget?.income.revised ?? 0, received + awaited)
   return {
     currency, received, spent, transfers, balance: received - spent + transfers, income,
     forecast: budget ? income - spent - sum(lines.map((l) => Math.max(0, l.left))) - owed.extra + transfers : null,

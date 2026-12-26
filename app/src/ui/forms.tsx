@@ -272,7 +272,7 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
   const [f, setF] = useState({ title: item?.title ?? '', amount: item ? toInput(item.amount, item.currency) : '', currency: item?.currency ?? doc.accounts[0]?.currency ?? 'XOF' as Currency,
     categoryId: item?.categoryId ?? (k === 'revenu' ? 'rev-1' : ''), memberId: item?.memberId ?? (k === 'revenu' ? 'mem-1' : 'mem-commun'), accountId: item?.accountId ?? accounts[0]?.[0] ?? '', method: item?.method ?? 'Virement',
     frequency: item?.frequency ?? 'mensuel' as Frequency, every: String(item?.every ?? 1), unit: item?.unit ?? 'mois' as 'jours' | 'mois', start: item?.start ?? today, end: item?.end ?? '',
-    nature: item?.nature ?? 'fixe' as 'fixe' | 'variable', obligatory: item?.obligatory ?? k === 'depense', archived: item?.archived ?? false, note: item?.note ?? '', from: monthOf(today) + '-01' })
+    nature: item?.nature ?? 'fixe' as 'fixe' | 'variable', obligatory: item?.obligatory ?? k === 'depense', archived: item?.archived ?? false, auto: !!item?.auto, note: item?.note ?? '', from: monthOf(today) + '-01' })
   // Un nouveau tarif ne réécrit pas les échéances déjà passées : il s'applique à partir d'une date.
   const priced = !!item && f.currency === item.currency && f.start <= today && ![null, item.amount].includes(parseAmount(f.amount, f.currency))
   const set = (key: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [key]: v }))
@@ -280,12 +280,12 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
     const e: Errors = {}, amount = read(f.amount, f.currency, 'amount', e)
     if (priced && !isDate(f.from)) e.from = 'Indiquez une date.'
     guard(e)
-    const { end, from, ...rest } = f, old = item && f.currency === item.currency ? changeAmount({ ...item, start: f.start }, amount, priced ? from : f.start) : { amount, ...(item?.former ? { former: [] } : {}) }
-    return save(d, 'recurring', { ...rest, ...(item ? { id: item.id } : {}), kind: k, ...(item && amount === item.amount && f.currency === item.currency ? { amount, ...(item.former ? { former: item.former } : {}) } : old), every: Number(f.every), title: f.title.trim() || d.categories.find((x) => x.id === f.categoryId)?.name || '', skipped: item?.skipped ?? [], ...(end ? { end } : {}) }, c)
+    const { end, from, auto, ...rest } = f, old = item && f.currency === item.currency ? changeAmount({ ...item, start: f.start }, amount, priced ? from : f.start) : { amount, ...(item?.former ? { former: [] } : {}) }
+    return save(d, 'recurring', { ...rest, ...(item ? { id: item.id } : {}), kind: k, ...(item && amount === item.amount && f.currency === item.currency ? { amount, ...(item.former ? { former: item.former } : {}) } : old), every: Number(f.every), title: f.title.trim() || d.categories.find((x) => x.id === f.categoryId)?.name || '', skipped: item?.skipped ?? [], ...(auto && k === 'revenu' ? { auto: item?.auto ?? today } : {}), ...(end ? { end } : {}) }, c)
   }, 'Récurrence enregistrée.')
   return (
     <Sheet title={item ? 'Modifier la récurrence' : k === 'revenu' ? 'Revenu récurrent' : 'Charge récurrente'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={item && <DeleteButton name="recurring" id={item.id} />}>
-      <p>Chaque échéance sera proposée. Rien n’est débité tant que vous ne confirmez pas.</p>
+      <p>{k === 'revenu' ? 'Ce revenu reviendra à chaque échéance, jusqu’à ce que vous le changiez.' : 'Chaque échéance sera proposée. Rien n’est débité tant que vous ne confirmez pas.'}</p>
       <Pick label="Catégorie" name="categoryId" value={f.categoryId} set={(id) => { const c = doc.categories.find((x) => x.id === id); setF((x) => ({ ...x, categoryId: id, nature: c?.nature ?? x.nature, obligatory: c?.obligatory ?? x.obligatory })) }} errors={errors} empty="Choisir" options={categoryOptions(doc, k, item?.categoryId)} />
       <Text label="Intitulé (facultatif)" name="title" value={f.title} set={set('title')} errors={errors} />
       <div className="two"><Amount label="Montant prévu" name="amount" currency={f.currency} value={f.amount} set={set('amount')} errors={errors} />
@@ -297,6 +297,7 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
       <div className="two"><Pick label={k === 'revenu' ? 'Bénéficiaire' : 'Responsable'} name="memberId" value={f.memberId} set={set('memberId')} errors={errors} options={memberOptions(doc)} />
         <Pick label="Compte habituel" name="accountId" value={f.accountId} set={set('accountId')} errors={errors} empty="À préciser" options={accounts} /></div>
       {k === 'depense' && <><Choice legend="Type" name="nature" value={f.nature} set={set('nature')} options={[['fixe', 'Fixe'], ['variable', 'Variable']]} /><Check label="Dépense obligatoire" value={f.obligatory} set={set('obligatory')} /></>}
+      {k === 'revenu' && <Check label="Compter comme reçu automatiquement à la date prévue" value={f.auto} set={set('auto')} />}
       {item && <Check label="Archivée (plus d’échéance proposée)" value={f.archived} set={set('archived')} />}
       {item && <History items={item.history} currency={item.currency} />}
     </Sheet>

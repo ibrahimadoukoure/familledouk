@@ -128,6 +128,15 @@ tesseract.js et tesseract.js-core (Apache-2.0), données `@tesseract.js-data/fra
 - `services/remember.ts` : choix d'affichage propres à l'appareil, sans aucun montant.
 - `fromDemo` ne reprend de la découverte que des choix de l'utilisateur, jamais un compte, un revenu ou une opération fictifs.
 
+## Version 4.3
+
+- **Mois courant** (`main.tsx`) : la date est relue toutes les 30 s et au retour sur l'application. Au changement de mois, l'écran suit, sauf pendant une saisie (il attend) ou si un autre mois a été ouvert exprès.
+- **`domain/upkeep.ts`** réunit les mises à jour faites sans saisie : Santé, noms de départ, revenus à recevoir. Elles sont idempotentes, annoncées à l'écran si elles touchent un montant, et n'ont lieu ni hors connexion ni dans la découverte.
+- **Revenu reçu automatiquement** : `Recurring.auto` est la date d'activation, posée seulement par l'utilisateur. À chaque échéance atteinte depuis cette date, un encaissement daté du jour de paie est créé. Sans cette case, l'échéance reste « attendue » jusqu'à confirmation. Une échéance annulée, ignorée ou déjà enregistrée n'est pas recréée ; si un revenu du même poste et de la même personne a été saisi à la main dans le mois, elle reste à confirmer.
+- **Règle de calcul modifiée** : les revenus retenus dans « Reste prévu » sont le plus élevé entre ceux du budget et la somme des revenus encaissés et réguliers encore attendus du mois. Auparavant, un salaire régulier absent du budget n'était compté qu'une fois encaissé. Un mois passé ne compte que l'encaissé.
+- **Noms** : `settings.namesStart` garantit que « Monsieur » et « Madame » ne sont remplacés qu'une fois. Un nom personnalisé est laissé tel quel, comme les intitulés des opérations passées.
+- **Adresse courte** `/famillydouk` : page de renvoi dans le dépôt du site principal vers `/familledouk/v2/`. L'application reste à un seul endroit, donc budgets, appareils et icônes installées ne changent pas.
+
 ## Version 4.2
 
 ### Règles de calcul modifiées

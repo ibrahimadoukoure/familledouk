@@ -59,12 +59,14 @@ export const DEFAULT_SETTINGS: Settings = {
   valuation: 'rapport', staleDays: 30, alertDays: 7, lockMinutes: 10,
 }
 
+/** Noms des deux adultes, et leur ancienne forme dans les budgets créés avant la 4.3. */
+export const FIRST_NAMES = [{ id: 'mem-1', was: 'Monsieur', name: 'Monsieur DOUKOURE' }, { id: 'mem-2', was: 'Madame', name: 'Madame DOUKOURE' }] as const
+
 export function emptyDoc(): Doc {
   return {
     schema: 1,
     members: [
-      { ...base('mem-1'), name: 'Monsieur', common: false },
-      { ...base('mem-2'), name: 'Madame', common: false },
+      ...FIRST_NAMES.map((n) => ({ ...base(n.id), name: n.name, common: false })),
       { ...base('mem-commun'), name: 'Commun (foyer)', common: true },
     ],
     accounts: [],
@@ -75,7 +77,7 @@ export function emptyDoc(): Doc {
       })),
     ],
     entries: [], recurring: [], transfers: [], adjustments: [], budgets: [], goals: [], rates: [],
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, namesStart: true },
   }
 }
 
