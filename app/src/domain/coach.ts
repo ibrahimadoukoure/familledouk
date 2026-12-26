@@ -5,11 +5,12 @@
 import { format, sum } from './money'
 import { addDays, addMonths, daysBetween, lastDay, monthOf, showDate, type ISODate } from './dates'
 import { LIQUID } from './defaults'
-import { balance, dueOf, flows, goalView, isStale, live, rateAt, remaining, savingFlows } from './engine'
+import { balance, flows, goalView, isStale, live, rateAt, savingFlows } from './engine'
+import { disputes } from './disputes'
 import { findBudget } from './budget'
 import { monthEnd } from './forecast'
 import { quickView } from './quick'
-import { pending } from './recurring'
+import { dues } from './commitments'
 import type { Doc } from './types'
 
 export type AdviceView = 'journal' | 'budget' | 'charges' | 'projets' | 'comptes' | 'devises' | 'simple'
@@ -29,10 +30,7 @@ export function coach(doc: Doc, today: ISODate): Coach {
   const day = Number(today.slice(8)), size = Number(end.slice(8)), left = size - day + 1, passed = day / size
 
   // 1. Échéances des sept prochains jours face à l'argent disponible.
-  const soon = addDays(today, 7), bills = [
-    ...live(doc.entries).filter((e) => e.kind === 'depense' && e.currency === c && remaining(e) > 0 && dueOf(e) <= soon).map((e) => ({ n: e.title, d: dueOf(e), a: remaining(e) })),
-    ...pending(doc, addDays(today, -31), soon).filter((p) => p.recurring.kind === 'depense' && p.recurring.currency === c).map((p) => ({ n: p.recurring.title, d: p.date, a: p.recurring.amount })),
-  ].sort((a, b) => a.d.localeCompare(b.d))
+  const soon = addDays(today, 7), bills = dues(doc, month, today, c, soon).map((d) => ({ n: d.title, d: d.date, a: d.amount }))
   if (bills.length) {
     const due = sum(bills.map((b) => b.a)), cash = sum(live(doc.accounts).filter((a) => a.currency === c && LIQUID.includes(a.type) && !a.archived).map((a) => balance(doc, a, today))), late = bills.filter((b) => b.d < today)
     add({ id: 'echeances', tone: cash < due || late.length ? 'alerte' : 'action', view: 'charges', title: cash < due ? `Il manque ${f(due - cash)} pour les échéances des sept prochains jours` : `Réservez ${f(due)} pour les échéances des sept prochains jours`,
@@ -79,6 +77,9 @@ export function coach(doc: Doc, today: ISODate): Coach {
   if (!v.budget) add({ id: 'budget:' + month, tone: 'action', view: 'budget', title: 'Préparez les enveloppes du mois', why: 'Aucun budget n’existe pour ce mois : ni reste à dépenser ni marge ne peuvent être calculés.' })
   else if (left <= 7 && !findBudget(doc, addMonths(month, 1), c)) add({ id: 'budget:' + addMonths(month, 1), tone: 'action', view: 'budget', title: 'Préparez le budget du mois prochain', why: `Le mois se termine le ${showDate(end)}. Les enveloppes actuelles seront proposées comme point de départ.` })
   if (lastDate && daysBetween(lastDate, today) >= 7) advice.unshift({ id: 'saisie', tone: 'alerte', view: 'simple', title: 'Complétez vos dépenses de la semaine', why: `La dernière dépense notée date du ${showDate(lastDate)}. Sans saisie récente, la prévision et les conseils sont faussés.` })
+  // En tête : deux versions d'une même fiche : tant que le foyer n'a pas tranché, les montants restent à confirmer.
+  const open = disputes(doc)
+  if (open.length) advice.unshift({ id: 'desaccord', tone: 'alerte', view: 'simple', title: open.length > 1 ? `${open.length} saisies à départager` : `Choisissez la bonne version de « ${open[0]!.name} »`, why: 'Deux appareils ont enregistré des montants différents. Les soldes et la prévision restent à confirmer jusqu’à votre choix.' })
   const rate = rateAt(doc.rates, today), both = new Set(live(doc.accounts).map((a) => a.currency)).size > 1
   if (both && (!rate || isStale(rate, today, doc.settings.staleDays))) add({ id: 'taux', tone: 'action', view: 'devises', title: 'Actualisez le taux FCFA / dollar canadien', why: rate ? `Le dernier taux date du ${showDate(rate.date)}.` : 'Aucun taux n’est enregistré : vos comptes dans l’autre devise ne sont pas additionnés.' })
   if (usual !== null && !advice.some((a) => a.tone === 'alerte')) { const done = total(between(addDays(week, -7), addDays(week, -1))); if (done > 0 && done < usual) add({ id: 'semaine', tone: 'bravo', view: 'journal', title: `Semaine dernière plus légère de ${f(usual - done)}`, why: `${f(done)} dépensés, contre ${f(usual)} par semaine en moyenne sur les ${before.length} dernières.` }) }

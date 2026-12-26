@@ -11,24 +11,24 @@ import { useApp } from './state'
 const ICON = { alerte: CircleAlert, action: Lightbulb, bravo: ThumbsUp }, OPEN: Record<Advice['view'], string> = { journal: 'Voir les opérations', budget: 'Ouvrir le budget', charges: 'Voir les échéances', projets: 'Ouvrir l’épargne', comptes: 'Voir les comptes', devises: 'Ouvrir les taux', simple: 'Noter une dépense' }
 
 export function CoachPanel() {
-  const { doc, month, today, mutate, go } = useApp(), [all, setAll] = useState(false)
+  const { doc, month, today, mutate, go } = useApp(), [all, setAll] = useState(false), [wide, setWide] = useState(() => matchMedia('(min-width:881px)').matches)
   const c = useMemo(() => coach(doc, today), [doc, today]), p = useMemo(() => monthEnd(doc, today), [doc, today])
   if (month !== monthOf(today)) return null
   const done = handled(doc, c.week), open = c.advice.filter((a) => !done.includes(a.id)), shown = all ? open : open.slice(0, 3), unit = doc.settings.displayCurrency, f = (n: number) => format(n, unit)
   const mark = (id: string, on: boolean) => void mutate((d) => { const l = handled(d, c.week); return setSettings(d, { coach: { week: c.week, done: on ? [...new Set([...l, id])] : l.filter((x) => x !== id) } }) }, on ? 'Conseil traité pour cette semaine.' : 'Conseil rétabli.', undefined, on ? () => mark(id, false) : undefined)
   const act = (a: Advice) => (a.view === 'simple' ? document.getElementById('saisie')?.scrollIntoView({ block: 'start' }) : go(a.view, a.view === 'journal' && a.categoryId ? { categoryId: a.categoryId, paidIn: month } : {}))
-  return <section className="dkpanel dkcoach" id="coach"><div className="dkcoachgrid">
-    <div><h2><Compass />Coach de la semaine</h2><p>Du {showDate(c.week).slice(0, 5)} au {showDate(c.end).slice(0, 5)} · {f(c.spent)} dépensés cette semaine{c.usual !== null && `, ${f(c.usual)} par semaine en moyenne`}</p>
+  return <section className="dkpanel dkcoach" id="coach"><details open={wide} onToggle={(e) => setWide(e.currentTarget.open)}><summary><h2><Compass />Coach de la semaine</h2>{!wide && <span className={open[0]?.tone}>{open[0]?.title ?? 'Rien à signaler cette semaine.'}</span>}</summary><div className="dkcoachgrid">
+    <div><p>Du {showDate(c.week).slice(0, 5)} au {showDate(c.end).slice(0, 5)} · {f(c.spent)} dépensés cette semaine{c.usual !== null && `, ${f(c.usual)} par semaine en moyenne`}</p>
       {shown.length ? <ol>{shown.map((a) => { const Icon = ICON[a.tone]; return <li key={a.id} className={a.tone}><i aria-hidden><Icon /></i><div><b>{a.title}</b><p>{a.why}</p>
-        <span className="actions"><button className="soft" onClick={() => act(a)}>{OPEN[a.view]}<ChevronRight /></button><button className="soft quiet" aria-label={`Marquer comme traité : ${a.title}`} onClick={() => mark(a.id, true)}><Check />C’est fait</button></span></div></li> })}</ol>
+        <span className="actions"><button className="soft" onClick={() => act(a)}>{OPEN[a.view]}<ChevronRight /></button><button className="soft quiet" onClick={() => mark(a.id, true)}><Check />C’est fait<span className="sr"> : {a.title}</span></button></span></div></li> })}</ol>
         : <p className="empty">{c.advice.length ? 'Tous les conseils de la semaine sont traités. La liste se renouvelle lundi.' : 'Rien à signaler cette semaine. Les conseils apparaissent dès que vos chiffres le justifient.'}</p>}
       {open.length > 3 && <button className="soft quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir ${open.length - 3} autre${open.length > 4 ? 's' : ''} conseil${open.length > 4 ? 's' : ''}`}</button>}</div>
-    <div className="dkforecast"><h3>Fin de mois au rythme réel</h3>{!p.ok ? <p>{p.why}</p> : <>
+    <div className="dkforecast"><h3>Fin de mois au rythme réel</h3>{!p.ok ? <><p>{p.why}</p><p>Déjà payé : <b>{f(p.spent)}</b>. Charges connues restant à payer : <b>{f(p.committed)}</b>{p.late > 0 && `, dont ${f(p.late)} en retard`}.</p></> : <>
       <strong>{f(p.f.total)}</strong><small>de dépenses estimées{p.f.low !== null && p.f.high !== null && p.f.high > p.f.low ? `, entre ${f(p.f.low)} et ${f(p.f.high)}` : ''}</small>
       <Bar f={p.f} />
       {p.f.income > 0 ? <p className={p.f.left < 0 ? 'error' : ''}>{p.f.left < 0 ? 'Il manquerait' : 'Il resterait'} <b>{f(Math.abs(p.f.left))}</b> sur {f(p.f.income)} de revenus{p.f.transfers !== 0 && ` et ${f(p.f.transfers)} de virements nets`}.</p> : <p>Aucun revenu prévu ni reçu ce mois-ci : le reste ne peut pas être calculé.</p>}
       {p.f.budget !== null && <p>{p.f.total > p.f.budget ? `${f(p.f.total - p.f.budget)} au-dessus du budget de ${f(p.f.budget)}.` : `Dans le budget de ${f(p.f.budget)}.`}</p>}
-      <details><summary>Comment est-ce calculé ?</summary><p>{howForecast(p.f)}</p></details></>}</div></div></section>
+      <details><summary>Comment est-ce calculé ?</summary><p>{howForecast(p.f)}</p></details></>}</div></div></details></section>
 }
 /** Trois parts qui composent l'estimation, avec le repère du budget. */
 function Bar({ f }: { f: { spent: number; committed: number; coming: number; total: number; budget: number | null; currency: 'XOF' | 'CAD' } }) {

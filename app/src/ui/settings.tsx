@@ -11,13 +11,14 @@ import { AmountInput } from './amount'
 import { ask } from './ask'
 import { CategoryForm, DeleteButton, RateForm, RateSites } from './forms'
 import { Check, Pick, Sheet, Text, useSubmit } from './kit'
-import { download, markBackup } from './files'
+import { download, lastBackup, markBackup } from './files'
+import { forget, isHeld } from '../services/remember'
 import { APP, errorsOf, useApp } from './state'
 import { Section } from './parts'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 4.1'
+export const VERSION = 'version 4.2'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
@@ -171,7 +172,8 @@ export function SettingsScreen() {
   const s = doc.settings
   const [snaps, setSnaps] = useState<Snapshot[]>([])
   useEffect(() => { void session.copies?.().then(setSnaps, () => {}) }, [doc, session])
-  const { patch, num } = useSettings()
+  const { patch, num } = useSettings(), [held, setHeld] = useState<boolean | null>(null)
+  useEffect(() => { void isHeld().then(setHeld) }, [])
   const country = (c: string) => patch(c === 'CA' ? { country: 'CA', timezone: 'America/Toronto', displayCurrency: 'CAD' } : { country: 'CI', timezone: 'Africa/Abidjan', displayCurrency: 'XOF' },
     (d) => c === 'CA' ? { ...d, categories: [...d.categories, ...canadaCategories().filter((x) => !d.categories.some((y) => y.id === x.id))] } : d)
   const trash = TRASH.flatMap(([n, l]) => (doc[n] as Base[]).filter((x) => x.deletedAt).map((x) => ({ n, l, x: x as Base & { title?: string; name?: string; reason?: string; month?: string; currency?: Currency } })))
@@ -183,6 +185,8 @@ export function SettingsScreen() {
     <Section title="Foyer" action={<button className="soft" onClick={() => show(<MemberForm />)}>+ Personne</button>}>{live(doc.members).map((m) => <button className="line" key={m.id} onClick={() => show(<MemberForm key={m.id} member={m} />)}><span><b>{m.name}</b><small>{m.common ? 'Opérations communes' : 'Membre'}</small></span></button>)}</Section>
     {session.demo ? <Section title="Sauvegardes"><p>Indisponibles avec les données d’exemple. Quittez la découverte pour créer ou restaurer votre budget.</p></Section> : <Section title="Sauvegardes" action={<span className="actions"><button className="cta small" onClick={() => show(<ExportForm />)}>Exporter</button><button className="soft" onClick={() => show(<ImportForm />)}>Restaurer</button></span>}>
       <p>{session.shared ? 'Le budget partagé est gardé chiffré sur le serveur, avec des copies sur cet appareil. Exportez tout de même une sauvegarde chaque mois : c’est la seule que vous maîtrisez entièrement.' : 'Vos données ne vivent que dans ce navigateur. Exportez une sauvegarde chaque semaine et gardez-la ailleurs : effacer les données du navigateur efface tout, copies automatiques comprises.'}</p>
+      <p><b>{lastBackup() ? `Dernière sauvegarde exportée depuis cet appareil : ${showDate(lastBackup()!)}.` : 'Aucune sauvegarde exportée depuis cet appareil.'}</b> Pour la reprendre ailleurs, ouvrez l’application sur l’autre appareil, créez ou ouvrez un budget, puis « Restaurer ».</p>
+      {held !== null && <p>{held ? 'Ce navigateur s’est engagé à ne pas effacer vos données pour libérer de la place.' : 'Ce navigateur peut effacer les données de l’application s’il manque de place : gardez une sauvegarde récente.'}</p>}
       {snaps.length > 0 && <details><summary>Copies automatiques ({snaps.length})</summary>{snaps.map((x) => <button className="line" key={x.id} onClick={() => show(<SnapshotForm key={x.id} snap={x} />)}><span><b>{new Date(x.savedAt).toLocaleString('fr-FR')}</b><small>{x.reason}</small></span></button>)}</details>}</Section>}
     <Section title="Sécurité et alertes" action={!session.demo && !session.offline && <button className="soft" onClick={() => show(<PassForm />)}>{session.shared ? 'Mot de passe' : 'Phrase secrète'}</button>}><div className="two">{num('Verrouiller après (minutes)', 'lockMinutes')}{num('Alerter avant l’échéance (jours)', 'alertDays')}</div>
       <Check label="Verrouiller dès que je quitte l’application" value={!!s.lockOnHide} set={(v) => void patch({ lockOnHide: v })} />
@@ -191,6 +195,6 @@ export function SettingsScreen() {
     {trash.length > 0 && <Section title="Corbeille"><details><summary>{trash.length} fiche{trash.length > 1 ? 's' : ''}</summary>{trash.map(({ n, l, x }) => <div className="bill" key={x.id}><span className="line"><span><b>{x.title ?? x.name ?? x.reason ?? (x.month ? `Budget de ${showMonth(x.month).toLowerCase()} en ${LABEL[x.currency!]}` : l)}</b><small>{l} · supprimé le {new Date(x.deletedAt!).toLocaleDateString('fr-FR')}</small></span></span>
       <button className="soft" onClick={async () => { const e = await mutate((d, c) => restore(d, n, x.id, c), 'Fiche restaurée.'); if (e) toast(Object.values(e)[0]!) }}>Restaurer</button></div>)}</details></Section>}
     <Section title="À propos"><p>{APP}, {VERSION}. {session.shared || session.offline ? 'Budget partagé : seul un texte chiffré est envoyé au serveur du foyer.' : 'Vos données restent sur cet appareil.'}</p>
-      <span className="actions"><button className="soft" onClick={() => go('devises')}>Devises et taux</button><button className="soft" onClick={() => go('categories')}>Catégories</button></span></Section>
+      <span className="actions"><button className="soft" onClick={() => go('devises')}>Devises et taux</button><button className="soft" onClick={() => go('categories')}>Catégories</button><button className="soft" onClick={() => { forget(); toast('Préférences d’affichage effacées. Votre budget n’est pas touché.') }}>Effacer les préférences d’affichage</button></span></Section>
   </>
 }

@@ -48,7 +48,7 @@ describe('Prévision de fin de mois', () => {
   it('se tait sans historique ni saisies suffisantes', () => expect(monthEnd(spend(home(), '2026-12-02', 5_000), D.today).ok).toBe(false))
   it('ajoute au payé les charges connues, sans les compter deux fois', () => {
     let d = income(home(), '2026-12-01', 600_000)
-    for (const m of ['10', '11']) { d = spend(d, `2026-${m}-05`, 100_000); d = spend(d, `2026-${m}-28`, 40_000) }
+    for (const m of ['10', '11']) { d = spend(d, `2026-${m}-05`, 60_000); d = spend(d, `2026-${m}-06`, 40_000); d = spend(d, `2026-${m}-28`, 40_000) }
     d = spend(d, '2026-12-05', 100_000); d = save(d, 'entries', entry({ title: 'Facture', amount: 25_000, categoryId: 'cat-electricite', date: '2026-12-29', payments: [] }), D)
     const p = monthEnd(d, D.today); if (!p.ok) throw new Error(p.why)
     // Rythme identique aux mois passés : 100 000 payés, 25 000 de facture, 40 000 encore attendus.
@@ -92,7 +92,7 @@ describe('Dossier pour une IA externe', () => {
   it('ne contient ni nom, ni compte, ni intitulé, ni note', () => {
     let d = income(home(), '2026-12-01', 612_345); d = spend(d, '2026-12-05', 31_234, 'cat-sante', 'Clinique Secrète', { note: 'Note privée' })
     d = save(d, 'accounts', { id: 'x', name: 'Banque Confidentielle', type: 'banque', currency: 'XOF', opening: 1, openingDate: '2026-10-01', ownerId: 'mem-commun', archived: false }, D)
-    const t = dossier(d, D.today, 'Ma question ?', true); expect(t).toContain('Ma question ?'); expect(t).not.toMatch(/Secrète|privée|Confidentielle|courant\b.*500|612\s?345|31\s?234/)
+    const t = dossier(d, D.today, 'Ma question ?', true, true); expect(dossier(d, D.today, 'Ma question ?', true)).not.toContain('Ma question'); expect(t).toContain('Ma question ?'); expect(t).not.toMatch(/Secrète|privée|Confidentielle|courant\b.*500|612\s?345|31\s?234/)
     for (const m of d.members) expect(t).not.toContain(m.name)
   })
 })

@@ -1,0 +1,265 @@
+Résultats nommés, version 4.2, 26 décembre 2026
+Node et Chromium de l'environnement de développement. Serveur de partage fictif. Aucun téléphone réel, ni Safari, ni Firefox, ni serveur réel.
+
+Comment retrouver ces nombres, depuis `app/` :
+  npm test                                   152 tests unitaires
+  npm run e2e                                81 parcours
+  OLD=<page construite d'une version 4.0> npm run e2e   82 parcours : « Budget créé avec la version précédente » n'existe que si OLD est fourni
+  ROOT=../v2 node tests/e2e/partage.cjs      16 parcours à deux appareils
+PART=1 à 7 lance une partie seule. Chaque partie rejoue le dernier contrôle « Aucune erreur JavaScript », compté une seule fois ci-dessus.
+
+TESTS UNITAIRES (152)
+RÉUSSI | tests/unit/series.test.ts > Courbe de trésorerie et simulations > passe par le solde réel aujourd’hui et finit sur la fin de mois estimée
+RÉUSSI | tests/unit/series.test.ts > Courbe de trésorerie et simulations > devise sans taux exclue et signalée
+RÉUSSI | tests/unit/series.test.ts > Courbe de trésorerie et simulations > scénarios : dates déduites du versement, aucune valeur sans versement
+RÉUSSI | tests/unit/series.test.ts > Courbe de trésorerie et simulations > données d’exemple valides et courbe exacte, quel que soit le jour
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > A. électricité prévue 30 000 puis payée 32 500 : un seul débit
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > B. deux factures SODECI différentes conservées
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > C. aide-ménagère proposée chaque mois sans paiement automatique
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > D. dépense de santé visible dans journal, budget, compte et bilan
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > E. catégorie personnalisée conservée après sauvegarde et relecture
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Calendrier > mois et bissextiles
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Calendrier > récurrences : le 31 reste ancré, toutes les fréquences, fin respectée
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Calendrier > échéance ignorée, rythme verrouillé après enregistrement
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Calendrier > projet : reste et versement mensuel nécessaire
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Calendrier > bilan annuel : le total égale la somme des mois
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Calendrier > CSV : formules neutralisées, décimales françaises
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > F. transfert courant → épargne sans création de richesse
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > G. correction d’une dépense payée : débit remplacé, historique gardé
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > H. nouveau budget mensuel sans effet rétroactif
+RÉUSSI | tests/unit/coffre.test.ts > Coffre : lit le format actuel et un contenu compressé, écrit toujours le format actuel
+RÉUSSI | tests/unit/audit.test.ts > F01 : une facture hors enveloppe est réservée > C52 : la marge devient −180 000 et la réponse n’est plus « Possible »
+RÉUSSI | tests/unit/audit.test.ts > F01 : une facture hors enveloppe est réservée > une facture couverte par son enveloppe n’est pas comptée deux fois, une facture plus lourde l’est en entier
+RÉUSSI | tests/unit/audit.test.ts > F01 : une facture hors enveloppe est réservée > une fois payée, la facture passe du réservé au dépensé sans changer la marge
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : paiements concurrents > C48 et C49 : deux versements distincts restent tous les deux (A en avance)
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : paiements concurrents > C48 et C49 : deux versements distincts restent tous les deux (B en avance)
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : paiements concurrents > C48 et C49 : deux versements distincts restent tous les deux (même heure)
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : paiements concurrents > dépassement du dû, montant différent ou suppression : les deux versions attendent une décision
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : le foyer tranche > les deux versions sont décrites et le choix règle le solde
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : le foyer tranche > la décision passe chez l’autre appareil, sans nouveau désaccord
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : le foyer tranche > version supprimée retenue : la fiche va à la corbeille
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : le foyer tranche > tant que rien n’est tranché, la simulation est suspendue et le coach le dit en premier
+RÉUSSI | tests/unit/audit.test.ts > F02 et F06 : le foyer tranche > même échéance réglée en deux fois sur deux appareils : les deux versements restent
+RÉUSSI | tests/unit/audit.test.ts > F05 et C51 : une version ancienne réécrit une fiche > le remboursement disparu est rétabli et signalé, la modification est gardée
+RÉUSSI | tests/unit/audit.test.ts > F05 et C51 : une version ancienne réécrit une fiche > un retrait volontaire et une sauvegarde restaurée sont respectés
+RÉUSSI | tests/unit/audit.test.ts > F12 et C30 : un nouveau tarif ne réécrit pas les échéances passées > novembre garde 60 000, décembre passe à 75 000
+RÉUSSI | tests/unit/audit.test.ts > F03 : une échéance en retard reste dans la projection > C47 : 152 400 au lieu de 92 400, puis un seul comptage après paiement
+RÉUSSI | tests/unit/audit.test.ts > F03 : une échéance en retard reste dans la projection > le coach annonce le même retard
+RÉUSSI | tests/unit/audit.test.ts > F07 et C50 : « combien ai-je épargné » donne les versements, pas le solde du mois
+RÉUSSI | tests/unit/audit.test.ts > F08 : deux achats isolés en deux mois ne font pas une prévision
+RÉUSSI | tests/unit/audit.test.ts > F09 et F10 : dossier à copier > sépare les devises sans taux et le débit réel des factures
+RÉUSSI | tests/unit/audit.test.ts > F09 et F10 : dossier à copier > ne recopie pas la question par défaut
+RÉUSSI | tests/unit/audit.test.ts > F11 : un remboursement daté avant le paiement est refusé, un remboursement le mois suivant est accepté
+RÉUSSI | tests/unit/audit.test.ts > F13 et C53 : le reste dû au 31 décembre se distingue du reste à ce jour
+RÉUSSI | tests/unit/audit.test.ts > F22 et F26 : demandes mal comprises > Q06 : un plafond par jour, avec le nombre de jours
+RÉUSSI | tests/unit/audit.test.ts > F22 et F26 : demandes mal comprises > Q13 : le mois affiché est comparé au mois cité
+RÉUSSI | tests/unit/audit.test.ts > F22 et F26 : demandes mal comprises > Q13 bis : deux mois cités, ou le mois dernier
+RÉUSSI | tests/unit/audit.test.ts > F22 et F26 : demandes mal comprises > « que reste-t-il à payer » cite la facture hors budget
+RÉUSSI | tests/unit/audit.test.ts > F22 et F26 : demandes mal comprises > une enveloppe qui sert peut-être deux fois appelle une vérification
+RÉUSSI | tests/unit/audit.test.ts > F22 et F26 : demandes mal comprises > Q15 : sans prix, l’achat d’une voiture appelle une précision
+RÉUSSI | tests/unit/acceptance.test.ts > Tests d’acceptation > I. sauvegarde restaurée à l’identique, altération et mauvais mot de passe refusés
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > paiements partiels : reste dû, statut, retard, dépassement refusé
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > revenu attendu jamais compté comme encaissé
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > reste à vivre, capacité et projection suivent leur définition
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > suppression réversible ; une fiche utilisée ne se supprime pas
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > saisies invalides refusées sans modifier les données
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > rapprochement : ajustement tracé, ni revenu ni dépense
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > proposition de budget : dernière enveloppe, récurrences et report
+RÉUSSI | tests/unit/acceptance.test.ts > Paiements partiels, suppression et cohérence > contrôle d’intégrité : référence cassée ou doublon refusés
+RÉUSSI | tests/unit/quick.test.ts > Montants écrits avec des points > « 15.000 » vaut quinze mille francs, jamais quinze
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > coche une enveloppe : paie le reste, un seul débit, puis s’annule
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > règle la facture ouverte avant de créer une dépense : pas de double compte
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > confirme l’échéance récurrente au lieu d’en laisser une seconde à payer
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > deux paies dans le mois : la ligne additionne et règle les deux échéances
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > sans budget : aucune prévision ; budget repris au premier paiement seulement
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > solde et prévision : virement vers l’épargne déduit, revenu supérieur au prévu pris en compte
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > dépense non prévue : motif obligatoire, comptée une fois
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > une dépense saisie autrement ne s’annule pas d’un geste
+RÉUSSI | tests/unit/quick.test.ts > Mon mois > notes du mois : acceptées, contrôlées, sans modifier les budgets à l’ouverture
+RÉUSSI | tests/unit/quick.test.ts > Assistant local > lit le bon montant
+RÉUSSI | tests/unit/quick.test.ts > Assistant local > reconnaît le poste ou le demande, sans deviner au hasard
+RÉUSSI | tests/unit/quick.test.ts > Séries des graphiques > flux et poste : sous-catégories comprises, enveloppe du mois
+RÉUSSI | tests/unit/quick.test.ts > Séries des graphiques > rythme : cumul jusqu’à aujourd’hui, rien d’inventé ensuite
+RÉUSSI | tests/unit/assistant.test.ts > Nombres dictés > « taxi deux mille cinq cents » donne « taxi 2500 »
+RÉUSSI | tests/unit/assistant.test.ts > Nombres dictés > « quatre-vingt-dix-sept mille » donne « 97000 »
+RÉUSSI | tests/unit/assistant.test.ts > Nombres dictés > « un million deux cent mille » donne « 1200000 »
+RÉUSSI | tests/unit/assistant.test.ts > Nombres dictés > « un poulet et une baguette » donne « un poulet et une baguette »
+RÉUSSI | tests/unit/assistant.test.ts > Dépenses écrites ou dictées > sépare plusieurs dépenses et garde chaque montant
+RÉUSSI | tests/unit/assistant.test.ts > Dépenses écrites ou dictées > ne coupe pas « pain et lait » et ignore les doses
+RÉUSSI | tests/unit/assistant.test.ts > Dépenses écrites ou dictées > laisse le poste vide au lieu de le deviner
+RÉUSSI | tests/unit/assistant.test.ts > Dépenses écrites ou dictées > refuse une dépense à venir, un revenu, des décimales en FCFA et deux devises
+RÉUSSI | tests/unit/assistant.test.ts > Dépenses écrites ou dictées > ne modifie jamais le budget en répondant
+RÉUSSI | tests/unit/assistant.test.ts > Dépenses écrites ou dictées > apprend un poste des saisies précédentes
+RÉUSSI | tests/unit/assistant.test.ts > Questions > chiffre un poste, puis suit la question suivante
+RÉUSSI | tests/unit/assistant.test.ts > Questions > renvoie vers le dossier ce que des calculs ne peuvent pas trancher
+RÉUSSI | tests/unit/assistant.test.ts > Prévision de fin de mois > se tait sans historique ni saisies suffisantes
+RÉUSSI | tests/unit/assistant.test.ts > Prévision de fin de mois > ajoute au payé les charges connues, sans les compter deux fois
+RÉUSSI | tests/unit/assistant.test.ts > Coach de la semaine > commence le lundi
+RÉUSSI | tests/unit/assistant.test.ts > Coach de la semaine > signale l’enveloppe dépassée avec son montant exact
+RÉUSSI | tests/unit/assistant.test.ts > Coach de la semaine > garde les conseils traités pour la semaine seulement, y compris après contrôle et fusion
+RÉUSSI | tests/unit/assistant.test.ts > Lecture d’un reçu > retient le total payé, pas les espèces données ni la monnaie
+RÉUSSI | tests/unit/assistant.test.ts > Lecture d’un reçu > lit un reçu canadien avec taxes
+RÉUSSI | tests/unit/assistant.test.ts > Lecture d’un reçu > n’invente ni montant ni date
+RÉUSSI | tests/unit/assistant.test.ts > Coût de la vie > calcule les parts et le seuil du logement
+RÉUSSI | tests/unit/assistant.test.ts > Coût de la vie > ne donne de repère ivoirien que pour l’alimentation, seul poste sourcé
+RÉUSSI | tests/unit/assistant.test.ts > Coût de la vie > distingue pouvoir d’achat et taux de change, sans taux inventé
+RÉUSSI | tests/unit/assistant.test.ts > Dossier pour une IA externe > ne contient ni nom, ni compte, ni intitulé, ni note
+RÉUSSI | tests/unit/start.test.ts > Santé à 65 000 FCFA > s’ajoute au budget existant, compte dans le total prévu et passe le contrôle
+RÉUSSI | tests/unit/start.test.ts > Santé à 65 000 FCFA > ne remplace jamais un montant saisi, ni une sous-catégorie, ni un poste mis à zéro
+RÉUSSI | tests/unit/start.test.ts > Santé à 65 000 FCFA > ne revient pas après avoir été changée ou retirée
+RÉUSSI | tests/unit/start.test.ts > Santé à 65 000 FCFA > fige les mois passés et donne au mois en cours son propre budget
+RÉUSSI | tests/unit/start.test.ts > Santé à 65 000 FCFA > laisse tranquilles un foyer sans budget et un budget canadien
+RÉUSSI | tests/unit/start.test.ts > Modifications gardées d’un mois à l’autre > une enveloppe baissée ou retirée n’est pas remise au montant de la charge récurrente
+RÉUSSI | tests/unit/start.test.ts > Modifications gardées d’un mois à l’autre > une charge augmentée depuis relève bien l’enveloppe
+RÉUSSI | tests/unit/start.test.ts > Modifications gardées d’un mois à l’autre > un changement se reporte sur les mois déjà préparés, sans toucher aux autres postes ni au passé
+RÉUSSI | tests/unit/start.test.ts > Budget commencé depuis la découverte > reprend ce que l’utilisateur a changé et aucun montant fictif
+RÉUSSI | tests/unit/recommandations.test.ts > Paiement depuis un compte d’une autre devise > les dépenses suivent le montant réellement débité, comme le solde
+RÉUSSI | tests/unit/recommandations.test.ts > Paiement depuis un compte d’une autre devise > sans taux connu, le total reste exact au lieu d’être « sans taux »
+RÉUSSI | tests/unit/recommandations.test.ts > Paiement depuis un compte d’une autre devise > le budget en dollars garde le montant de la facture
+RÉUSSI | tests/unit/recommandations.test.ts > Remboursements > réduit la dépense et recrédite le compte, sans créer de revenu
+RÉUSSI | tests/unit/recommandations.test.ts > Remboursements > refuse plus que le montant payé, et un remboursement sur un revenu
+RÉUSSI | tests/unit/recommandations.test.ts > Remboursements > compte au mois où l’argent revient
+RÉUSSI | tests/unit/recommandations.test.ts > Budget créé par erreur > se supprime, se restaure et se recrée sans doublon
+RÉUSSI | tests/unit/recommandations.test.ts > Budget créé par erreur > un mois passé reste figé
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > « Pharmacie doliprane 5000 » garde « Pharmacie doliprane »
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > « Courses 15 000 » garde « Courses »
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > « payé taxi aéroport 7 500 FCFA » garde « Taxi aéroport »
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > « 5000 » garde «  »
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > « resto 12 mille » garde « Resto »
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > « lait 2 boîtes 3000 » garde « Lait 2 boîtes »
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > la précision devient l’intitulé de la dépense
+RÉUSSI | tests/unit/recommandations.test.ts > Saisie rapide > signale les montants tenus dans l’autre devise
+RÉUSSI | tests/unit/recommandations.test.ts > Milliers séparés pendant la frappe, sans changer la valeur lue
+RÉUSSI | tests/unit/recommandations.test.ts > Historique allégé : création et dernières étapes gardées, montants intacts
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > réunit les saisies des deux côtés et reste stable si on recommence
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > garde la modification d’un seul côté, suppression comprise
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > même fiche des deux côtés : un libellé suit la version la plus récente, un montant attend le choix du foyer
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > même échéance payée deux fois : comptée une seule fois
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > budget préparé des deux côtés : un seul reste, l’autre est conservé dans l’historique
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > compte supprimé d’un côté mais utilisé de l’autre : conservé
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > devise d’un compte changée pendant qu’il servait : refus plutôt qu’un montant faux
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > réglages champ par champ, notes réunies
+RÉUSSI | tests/unit/recommandations.test.ts > Fusion de deux appareils > historique allégé d’un côté : aucune fausse alerte
+RÉUSSI | tests/unit/money.test.ts > Montants exacts > lit les saisies françaises et refuse l’ambigu
+RÉUSSI | tests/unit/money.test.ts > Montants exacts > aller-retour saisie/affichage sans perte
+RÉUSSI | tests/unit/money.test.ts > Montants exacts > convertit dans les deux sens, arrondi au plus proche
+RÉUSSI | tests/unit/money.test.ts > Montants exacts > taux : validation et taux effectif
+RÉUSSI | tests/unit/money.test.ts > Multidevise > changer la devise d’affichage n’altère aucune écriture
+RÉUSSI | tests/unit/money.test.ts > Multidevise > taux manquant : montant montré à part, jamais supposé
+RÉUSSI | tests/unit/money.test.ts > Multidevise > taux périmé signalé, dernier taux connu à la date
+RÉUSSI | tests/unit/money.test.ts > Multidevise > valorisation historique ou à la date du rapport
+RÉUSSI | tests/unit/money.test.ts > Multidevise > change réel avec frais : deux comptes, pas de revenu, frais comptés une fois
+RÉUSSI | tests/unit/money.test.ts > Multidevise > achat en CAD payé depuis un compte FCFA : chaque devise garde son montant
+RÉUSSI | tests/unit/money.test.ts > Multidevise > passage au Canada : réglage, catégories ajoutées, rien n’est perdu
+RÉUSSI | tests/unit/money.test.ts > Taux copié d’un convertisseur > accepte la valeur seule ou la ligne entière, arrondie à six décimales
+RÉUSSI | tests/unit/money.test.ts > Taux copié d’un convertisseur > signale un taux lu dans l’autre sens, sans le retourner
+RÉUSSI | tests/unit/money.test.ts > Taux copié d’un convertisseur > refuse le reste
+RÉUSSI | tests/unit/income.test.ts > Salaires > sépare reçu et attendu par personne, sans les mélanger
+RÉUSSI | tests/unit/income.test.ts > Des totaux aux opérations > regroupe les sous-catégories et retrouve les opérations payées dans le mois
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Volume > 20 000 opérations : sauvegarde relue et calculs en moins de deux secondes
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Reprise d’une vraie sauvegarde de la version 1 (données fictives) > reconnaît les personnes et conserve toutes les opérations
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Reprise d’une vraie sauvegarde de la version 1 (données fictives) > retrouve les totaux affichés par l’ancienne application
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Reprise d’une vraie sauvegarde de la version 1 (données fictives) > fige un budget par mois et par devise
+RÉUSSI | tests/unit/calendar-legacy.test.ts > Reprise d’une vraie sauvegarde de la version 1 (données fictives) > refuse un fichier incohérent
+
+PARCOURS (82)
+RÉUSSI | partie 1 | Création du coffre : phrase courte refusée, puis acceptée
+RÉUSSI | partie 1 | Comptes : trois comptes FCFA et un compte CAD avec soldes d’ouverture
+RÉUSSI | partie 1 | Erreur de saisie : message affiché et saisie conservée
+RÉUSSI | partie 1 | Revenus : salaire encaissé et revenu attendu séparés
+RÉUSSI | partie 1 | A. Électricité prévue 30 000, payée 32 500 : un seul débit
+RÉUSSI | partie 1 | B. Deux factures SODECI différentes, dont une à payer
+RÉUSSI | partie 1 | Paiement partiel puis solde de la facture
+RÉUSSI | partie 1 | C. Aide-ménagère proposée en janvier, aucun paiement automatique
+RÉUSSI | partie 1 | D. Santé : journal, budget, compte et bilan
+RÉUSSI | partie 1 | G. Correction d’une dépense : un seul débit, historique consultable
+RÉUSSI | partie 1 | F. Courant vers épargne : aucune richesse créée
+RÉUSSI | partie 1 | Double clic sur Enregistrer : une seule opération
+RÉUSSI | partie 1 | Suppression confirmée puis restauration depuis la corbeille
+RÉUSSI | partie 1 | Devises : sans taux, montants séparés ; avec taux, totaux convertis et datés
+RÉUSSI | partie 1 | Change réel avec frais : montants réels, pas de revenu
+RÉUSSI | partie 1 | E. Catégorie personnalisée conservée après fermeture et réouverture
+RÉUSSI | partie 1 | H. Budget de janvier sans effet sur décembre
+RÉUSSI | partie 1 | Stockage : aucune donnée lisible en clair
+RÉUSSI | partie 1 | Deux onglets : écriture concurrente détectée, rien n’est écrasé
+RÉUSSI | partie 1 | I. Sauvegarde exportée, chiffrée, restaurée à l’identique sur un appareil neuf
+RÉUSSI | partie 1 | Verrouillage automatique après inactivité
+RÉUSSI | partie 1 | Passage au Canada : heure de Montréal, catégories ajoutées, comptes intacts
+RÉUSSI | partie 1 | J. Téléphone étroit (320 px) : aucun débordement, cibles tactiles suffisantes
+RÉUSSI | partie 1 | Rapprochement : écart tracé, solde aligné, dépenses inchangées
+RÉUSSI | partie 1 | Journal : recherche, filtres et export CSV
+RÉUSSI | partie 1 | Copie automatique : retour à l’état d’avant restauration
+RÉUSSI | partie 1 | Phrase secrète changée : l’ancienne ne fonctionne plus
+RÉUSSI | partie 1 | Reprise d’une vraie sauvegarde .dk de l’ancienne application
+RÉUSSI | partie 2 | Mise en route : compte, salaires de Monsieur et Madame, charges habituelles, budget proposé
+RÉUSSI | partie 2 | Salaires : encaisser celui de Monsieur, attendre celui de Madame, corriger puis supprimer
+RÉUSSI | partie 2 | Saisie en série : raccourci de catégorie, « Enregistrer et continuer »
+RÉUSSI | partie 2 | Graphiques : lecture des valeurs, changement de mois, opérations derrière une barre
+RÉUSSI | partie 2 | Calendrier : échéance visible au bon jour, confirmée depuis le jour
+RÉUSSI | partie 2 | Charge récurrente : modification puis suppression
+RÉUSSI | partie 2 | Projet : création, versement, progression et simulation
+RÉUSSI | partie 2 | Taux : sites XE, OANDA et Wise ouverts à part, source et date remplies, sens inverse refusé
+RÉUSSI | partie 2 | Devise d’affichage : totaux convertis avec un taux daté, opérations inchangées
+RÉUSSI | partie 2 | Fermeture complète puis réouverture : tout est conservé
+RÉUSSI | partie 2 | Hors connexion : l’application s’ouvre et enregistre
+RÉUSSI | partie 2 | Découverte : données fictives, aucune écriture sur l’appareil
+RÉUSSI | partie 2 | Ordinateur (1 360 px) : menu latéral, treize écrans, saisie et fichier ouvert sans site
+RÉUSSI | partie 3 | Mon mois : préparation d’un foyer fictif
+RÉUSSI | partie 3 | Mon mois : cocher règle la facture ouverte, sans second débit, puis s’annule
+RÉUSSI | partie 3 | Mon mois : « 15.000 » vaut quinze mille, « 1500,75 » est refusé, la date se choisit
+RÉUSSI | partie 3 | Mon mois : salaire coché, solde et prévision exacts, filtres
+RÉUSSI | partie 3 | Dépense non prévue : motif exigé, comptée une seule fois
+RÉUSSI | partie 3 | Saisie rapide : lit, ajoute, demande le poste s’il ne le reconnaît pas
+RÉUSSI | partie 3 | Notes du mois : enregistrées, propres à chaque mois, conservées après réouverture
+RÉUSSI | partie 3 | Mois sans budget : aucune prévision inventée
+RÉUSSI | partie 3 | Graphique : bulle de lecture, clavier, choix d’un mois, période
+RÉUSSI | partie 3 | Graphique : d’un poste à son évolution, puis à ses opérations ; rythme du mois
+RÉUSSI | partie 4 | Milliers séparés à la frappe, curseur en place, effacement naturel
+RÉUSSI | partie 4 | Fermer une saisie commencée : question intégrée, saisie gardée si on renonce
+RÉUSSI | partie 4 | Facture en dollars payée depuis le compte FCFA : dépenses et trésorerie bougent du même montant
+RÉUSSI | partie 4 | Mon mois : liste avant les graphiques, montants de l’autre devise signalés
+RÉUSSI | partie 4 | Mon mois : changer de mois avec une ligne ouverte ne garde pas l’ancienne date
+RÉUSSI | partie 4 | Saisie rapide : « Pharmacie doliprane 5000 » garde doliprane, puis s’annule depuis le message
+RÉUSSI | partie 4 | Remboursement : la dépense baisse, aucun revenu, plafond respecté, puis retrait
+RÉUSSI | partie 4 | Budget créé par erreur : supprimé, annulé, supprimé, puis recréé
+RÉUSSI | partie 4 | Bilan : le poste suivi part de la catégorie la plus utilisée
+RÉUSSI | partie 4 | Graphique : mois choisi et mois survolé se distinguent
+RÉUSSI | partie 4 | Réglages : nombre enregistré par son bouton, état visible, hors limites refusé
+RÉUSSI | partie 4 | Verrouillage en arrière-plan : désactivé par défaut, immédiat une fois choisi, sauf vers un site de taux
+RÉUSSI | partie 4 | Page déposée sans sw.js : aucune erreur, même si l’hébergeur répond par une page HTML
+RÉUSSI | partie 5 | Deux dépenses en une phrase : chacune relue, doublon signalé, annulation
+RÉUSSI | partie 5 | Dictée : accord demandé une seule fois, texte relu avant d’être enregistré
+RÉUSSI | partie 5 | Reçu photographié : lu sur l’appareil, rien ne sort, montant et date proposés
+RÉUSSI | partie 5 | Question complexe : dossier relu avant copie, sans intitulé ni compte ; question ajoutée seulement sur demande
+RÉUSSI | partie 5 | Coach : conseil traité, conservé après réouverture ; prévision affichée
+RÉUSSI | partie 5 | Coût de la vie : Canada et Côte d’Ivoire, sources liées, aucun taux inventé
+RÉUSSI | partie 6 | Premier budget : la Santé est proposée à 65 000, modifiable et comptée
+RÉUSSI | partie 6 | Tout ce qui est modifié se retrouve après fermeture : budget, charge, catégorie, personne, compte, réglage, note, affichage
+RÉUSSI | partie 6 | Graphique « Rythme » : mois à venir, tableau puis graphique, sans écran vide
+RÉUSSI | partie 6 | Mois suivant déjà préparé : la modification s’y reporte ; Santé retirée, elle ne revient pas
+RÉUSSI | partie 6 | Budget créé avec la version précédente : Santé ajoutée une seule fois, avec un message
+RÉUSSI | partie 6 | Découverte : la perte est annoncée, un vrai budget reprend mes changements sans rien de fictif
+RÉUSSI | partie 7 | Place insuffisante : rien n’est enregistré, la saisie reste, un nouvel essai réussit
+RÉUSSI | partie 7 | Nouveau tarif : les échéances passées gardent l’ancien montant
+RÉUSSI | partie 7 | Mois clos : reste dû à la clôture et reste à ce jour
+RÉUSSI | partie 7 | Montant collé avec des espaces irréguliers : la valeur comprise est affichée
+RÉUSSI | partie 7 | Mon mois : premier poste visible sans défiler à 360 et 390 px ; sauvegarde et préférences
+RÉUSSI | toutes les parties | Aucune erreur JavaScript ni violation de la politique de sécurité
+
+DEUX APPAREILS (16)
+RÉUSSI | Activation : code erroné refusé, puis foyer créé
+RÉUSSI | Second appareil : mauvais mot de passe refusé, puis même budget
+RÉUSSI | Mise à jour reçue par le premier appareil sans recharger
+RÉUSSI | Saisies simultanées : réunies sans refaire la saisie, rien n’est perdu
+RÉUSSI | Même fiche, deux montants : aucune horloge ne tranche, le choix fait sur un appareil passe à l’autre
+RÉUSSI | Deux versements sur la même facture : les deux restent, le reste dû est juste partout
+RÉUSSI | Suppression contre paiement : la fiche reste ouverte, sa suppression demande une décision
+RÉUSSI | Coupure : saisies gardées en attente, chiffrées, puis envoyées seules au retour
+RÉUSSI | Réponse perdue après un enregistrement réussi : aucune opération en double
+RÉUSSI | Ouverte sans Internet : saisie possible, conservée après fermeture, réunie à la connexion
+RÉUSSI | Appareils : liste, retrait par le principal, appareil retiré verrouillé
+RÉUSSI | Appareil retiré : sa copie ne s’ouvre plus hors connexion ; une panne seule ne bloque pas les autres
+RÉUSSI | Mot de passe changé pendant une coupure ailleurs : saisies récupérées avec l’ancien
+RÉUSSI | Mot de passe changé : l’ancien est refusé, le budget est intact
+RÉUSSI | Le serveur ne reçoit ni donnée, ni mot de passe, ni code en clair
+RÉUSSI | Aucun contact extérieur, aucune erreur JavaScript

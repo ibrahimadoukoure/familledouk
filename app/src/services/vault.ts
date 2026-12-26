@@ -13,6 +13,9 @@ const KEEP = 12
 
 export class ConflictError extends Error {}
 export class PassphraseError extends Error {}
+/** Le navigateur a refusé d'écrire, faute de place : rien n'est confirmé et la saisie reste à l'écran. */
+export class FullError extends Error { constructor() { super('Espace insuffisant. Rien n’a été enregistré. Libérez de la place sur l’appareil, puis réessayez : votre saisie est encore à l’écran. Vous pouvez aussi exporter une sauvegarde depuis les réglages.') } }
+export const orFull = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? new FullError() : e)
 
 let dbPromise: Promise<IDBDatabase> | null = null
 const db = () => (dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -29,7 +32,8 @@ const get = <T>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => { r.onsuccess = 
 const read = async () => get((await db()).transaction('vault').objectStore('vault').get('main') as IDBRequest<Stored | undefined>)
 export const exists = async () => !!(await read())
 
-async function write(next: Stored, expected: number | null, reason: string | null) {
+const write = (next: Stored, expected: number | null, reason: string | null) => put(next, expected, reason).catch((e) => { throw orFull(e) })
+async function put(next: Stored, expected: number | null, reason: string | null) {
   const tx = (await db()).transaction(['vault', 'snapshots'], 'readwrite')
   const done = new Promise<void>((ok, ko) => { tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => ko(tx.error ?? new ConflictError('Le budget a été modifié dans un autre onglet.')) })
   done.catch(() => {})

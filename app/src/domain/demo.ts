@@ -39,7 +39,7 @@ export function demoDoc(today: ISODate): Doc {
       const date = `${m}-${r.start.slice(8)}`
       if (date > today) continue
       const amount = r.id === 'd-cie' ? 35_000 + v : r.amount
-      put('entries', { ...entryFrom({ recurring: r, date }), amount, payments: [{ id: crypto.randomUUID(), date, accountId: r.accountId, amount, accountAmount: amount, method: r.method }] })
+      put('entries', { ...entryFrom({ recurring: r, date, amount }), amount, payments: [{ id: crypto.randomUUID(), date, accountId: r.accountId, amount, accountAmount: amount, method: r.method }] })
     }
     const top = `${m}-04`
     if (top <= today) {

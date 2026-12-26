@@ -2,7 +2,7 @@
  * Graphique à explorer : trois lectures des mêmes opérations, dans la devise d'affichage.
  * Souris, doigt et clavier donnent les mêmes valeurs ; un tableau reprend chaque graphique.
  */
-import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { ChartNoAxesColumn, Table2 } from 'lucide-react'
 import { format, sum, type Currency } from '../domain/money'
 import { lastDay, monthOf, monthsBetween, showDate, showMonth, addMonths, daysBetween, type Month } from '../domain/dates'
@@ -10,6 +10,7 @@ import { breakdown, live } from '../domain/engine'
 import { categoryMonths, lastMonths, monthFlows, pace, type MonthFlow } from '../domain/series'
 import { compact, ticks, useWidth } from './charts'
 import { CategoryIcon } from './icons'
+import { Scroll } from './kit'
 import { recall, remember } from '../services/remember'
 import { useApp } from './state'
 
@@ -66,12 +67,12 @@ function Columns({ cols, c, selected, onPick, average }: { cols: Column[]; c: Cu
   return <div className="plot" ref={ref} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setOn(null)}>
     {w > 0 && <svg width={w} height={H} role="group" aria-label="Montants par mois. Flèches pour parcourir, Entrée pour afficher un mois.">
       {t.map((v) => <g key={v}><line x1={L} x2={w} y1={y(v)} y2={y(v)} className="gridline" /><text x={L - 7} y={y(v) + 4} textAnchor="end">{compact(v, c)}</text></g>)}
-      {cols.map((x, i) => { const left = L + band * i, mid = left + band / 2, full = n * bar + (n - 1) * 2; return <g key={x.month} role="button" tabIndex={x.month === selected || (i === cols.length - 1 && !cols.some((k) => k.month === selected)) ? 0 : -1} aria-pressed={x.month === selected} aria-label={x.label}
+      {cols.map((x, i) => { const left = L + band * i, mid = left + band / 2, full = n * bar + (n - 1) * 2; return <Fragment key={x.month}><g role="button" tabIndex={x.month === selected || (i === cols.length - 1 && !cols.some((k) => k.month === selected)) ? 0 : -1} aria-pressed={x.month === selected} aria-label={x.label}
         className={'hit' + (x.month === selected ? ' sel' : '') + (on === i ? ' over' : '')} onFocus={(e) => e.currentTarget.matches(':focus-visible') && setOn(i)} onBlur={() => setOn(null)} onClick={() => onPick(x.month)} onKeyDown={(e) => key(e, i)}>
         <rect x={left + 1} y={2} width={Math.max(0, band - 2)} height={H - 4} rx={10} className="zone" />
         <g className="grow" style={{ animationDelay: i * 25 + 'ms', transformOrigin: `0 ${y(0)}px` }}>{x.bars.map((b, k) => <path key={k} d={shape(mid - full / 2 + k * (bar + 2), b.value)} className={b.className} />)}</g>
         {x.mark != null && <line x1={mid - bar / 2 - 5} x2={mid + bar / 2 + 5} y1={y(x.mark)} y2={y(x.mark)} className="mark" />}
-        <text x={mid} y={H - 8} textAnchor="middle">{short(x.month, band < 36)}</text></g> })}
+        </g><text x={mid} y={H - 8} textAnchor="middle" className="tick" aria-hidden>{short(x.month, band < 36)}</text></Fragment> })}
       {!!average && <line x1={L} x2={w} y1={y(average)} y2={y(average)} className="mean" />}
     </svg>}
     {at && w > 0 && <Tip x={L + band * (on! + 0.5)} w={w} off={band / 2 + 4}><b>{showMonth(at.month)}</b>{at.tip}</Tip>}
@@ -82,7 +83,7 @@ const TIP = 256
 const Tip = ({ x, w, off, children }: { x: number; w: number; off: number; children: ReactNode }) => <div className="tip" aria-hidden
   style={w < 2 * (TIP + off) ? { width: TIP, bottom: '100%', left: Math.max(0, Math.min(w - TIP, x - TIP / 2)) } : { top: 0, ...(x < w / 2 ? { left: x + off } : { right: w - x + off }) }}>{children}</div>
 const TipLine = ({ k, l, v }: { k?: string; l: string; v: string }) => <span>{k && <i className={'key ' + k} />}{l}<strong>{v}</strong></span>
-const Grid = ({ head, rows }: { head: string[]; rows: (string | number)[][] }) => <div className="scroll"><table><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r[0]}>{r.map((x, i) => <td key={i}>{x}</td>)}</tr>)}</tbody></table></div>
+const Grid = ({ head, rows }: { head: string[]; rows: (string | number)[][] }) => <Scroll label={'Tableau : ' + head.join(', ')}><table><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r[0]}>{r.map((x, i) => <td key={i}>{x}</td>)}</tr>)}</tbody></table></Scroll>
 const Fact = ({ k, l, v, s }: { k?: string; l: string; v: string; s: string }) => <div><span>{k && <i className={'key ' + k} />}{l}</span><b>{v}</b><small>{s}</small></div>
 
 function Flux({ flow, c, month, setMonth, table }: { flow: MonthFlow[]; c: Currency; month: Month; setMonth: (m: Month) => void; table: boolean }) {
@@ -98,7 +99,7 @@ function Flux({ flow, c, month, setMonth, table }: { flow: MonthFlow[]; c: Curre
 /** Part de chaque poste dans les dépenses du mois. Toucher un poste ouvre son évolution. */
 function Split({ rows, c, onPick }: { rows: { id: string; name: string; value: number }[]; c: Currency; onPick: (id: string) => void }) {
   const [all, setAll] = useState(false), total = sum(rows.map((r) => r.value)), top = rows[0]!.value, shown = all ? rows : rows.slice(0, 4)
-  return <div className="split">{shown.map((r) => <button key={r.id} onClick={() => onPick(r.id)} aria-label={`${r.name} : ${format(r.value, c)}, voir son évolution`}><span>{r.name}</span><i aria-hidden><i style={{ width: `${(r.value * 100) / top}%` }} /></i><b>{format(r.value, c)}</b><small>{Math.round((r.value * 100) / total)} %</small></button>)}
+  return <div className="split">{shown.map((r) => <button key={r.id} onClick={() => onPick(r.id)}><span>{r.name}</span><i aria-hidden><i style={{ width: `${(r.value * 100) / top}%` }} /></i><b>{format(r.value, c)}</b><small>{Math.round((r.value * 100) / total)} %<span className="sr"> des dépenses, voir son évolution</span></small></button>)}
     {rows.length > 4 && <button className="splitmore" onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir ${rows.length - 4} autre${rows.length > 5 ? 's' : ''} poste${rows.length > 5 ? 's' : ''}`}</button>}</div>
 }
 

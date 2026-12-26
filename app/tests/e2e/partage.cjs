@@ -42,6 +42,7 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
   const times = (t, w) => t.split(w).length - 1
   const tick = async (p) => { await p.clock.runFor(21_000); await p.waitForTimeout(150) }
   const ok = async (p) => { await p.getByRole('button', { name: 'Enregistrer', exact: true }).click(); await p.locator('dialog').waitFor({ state: 'detached' }) }
+  const month = (p) => p.locator('.tabs button', { hasText: 'Mon mois' }).click()
   const ops = async (p) => { await p.locator('.tabs button', { hasText: 'Opérations' }).click(); return flat(await p.locator('main').innerText()) }
   let a = await open(), b
   await test('Activation : code erroné refusé, puis foyer créé', async () => {
@@ -56,9 +57,20 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     await spend(a, '300', 'Telephone'); await spend(b, '400', 'Tablette2'); await ok(b); await ok(a); const t = await ops(a); for (const x of ['Depuis tablette', 'Telephone', 'Tablette2']) assert.equal(times(t, x), 1, x)
     await ops(b); await tick(b); await b.getByText('Telephone').waitFor()
   })
-  await test('Même fiche modifiée des deux côtés : la plus récente gardée, le foyer averti', async () => {
+  await test('Même fiche, deux montants : aucune horloge ne tranche, le choix fait sur un appareil passe à l’autre', async () => {
     const edit = async (p, n) => { await ops(p); await p.locator('.line', { hasText: 'Telephone' }).click(); await p.locator('dialog [name=amount]').fill(n) }
-    await edit(a, '310'); await edit(b, '320'); await ok(b); await a.clock.runFor(1500); await ok(a); await a.getByText('modifié sur deux appareils').waitFor(); await a.getByRole('button', { name: 'Compris' }).click(); assert((await ops(a)).includes('310 FCFA')); await ops(b); await tick(b); await b.getByText('310 FCFA').waitFor()
+    await edit(a, '310'); await edit(b, '320'); await ok(b); await a.clock.runFor(1500); await ok(a); await a.getByText('a reçu deux versions différentes').waitFor(); await a.getByRole('button', { name: 'Compris' }).click()
+    await month(a); const box = a.locator('.dispute'); for (const n of ['Montant 310 FCFA', 'Montant 320 FCFA', 'Payé 310 FCFA', 'BanqueSecrete']) assert(flat(await box.innerText()).includes(n), n); await ops(b); await tick(b); await month(b); await b.locator('.dispute').waitFor()
+    const keep = box.locator('.versions > div', { hasText: 'Montant 310' }).getByRole('button'), label = (await keep.innerText()).split(':')[0].trim(); assert(label.startsWith('Garder')); await keep.click(); await answer(a, 'Confirmer'); await box.waitFor({ state: 'detached' }); assert((await ops(a)).includes('310 FCFA')); await ops(b); await tick(b); await b.getByText('310 FCFA').waitFor(); await month(b); assert.equal(await b.locator('.dispute').count(), 0)
+  })
+  const pay = async (p, n) => { await p.locator('.tabs button', { hasText: 'Menu' }).click(); await p.locator('dialog button', { hasText: 'Factures' }).click(); await p.locator('.bill', { hasText: 'École' }).getByRole('button', { name: 'Payer' }).click(); await p.locator('dialog').getByLabel('Montant').first().fill(n) }, save = async (p) => { await p.locator('dialog .foot .cta').click(); await p.locator('dialog').waitFor({ state: 'detached' }) }
+  await test('Deux versements sur la même facture : les deux restent, le reste dû est juste partout', async () => {
+    await a.locator('.tabs .plus').click(); await a.getByRole('button', { name: 'Facture à payer' }).click(); await a.locator('dialog [name=amount]').fill('10000'); await a.locator('dialog [name=categoryId]').selectOption('cat-divers'); await a.locator('dialog [name=title]').fill('École'); await ok(a); await ops(b); await tick(b); await b.getByText('École').waitFor()
+    await pay(a, '3000'); await pay(b, '4000'); await save(b); await save(a); await a.getByText('sont tous gardés').waitFor(); await a.getByRole('button', { name: 'Compris' }).click(); for (const p of [a, b]) { await ops(p); await tick(p); await p.locator('.tabs button', { hasText: 'Menu' }).click(); await p.locator('dialog button', { hasText: 'Factures' }).click(); assert(flat(await p.locator('.bill', { hasText: 'École' }).innerText()).includes('payé 7 000 FCFA sur 10 000 FCFA')) }
+  })
+  await test('Suppression contre paiement : la fiche reste ouverte, sa suppression demande une décision', async () => {
+    await pay(b, '1000'); await ops(a); await a.locator('.line', { hasText: 'École' }).click(); await a.locator('dialog').getByRole('button', { name: 'Supprimer' }).click(); const q = a.locator('dialog.ask'); await a.waitForTimeout(200); if (await q.isVisible()) await q.locator('button').last().click(); await a.locator('dialog').first().waitFor({ state: 'detached' }); await save(b)
+    await month(b); await b.locator('.dispute', { hasText: 'Fiche supprimée' }).waitFor(); await b.getByRole('button', { name: /Garder la première version/ }).click(); await answer(b, 'Confirmer'); await b.locator('.dispute').waitFor({ state: 'detached' }); await ops(a); await tick(a); assert((await ops(a)).includes('École')); const x = b.getByRole('button', { name: 'Compris' }); if (await x.isVisible()) await x.click()
   })
   await test('Coupure : saisies gardées en attente, chiffrées, puis envoyées seules au retour', async () => {
     state.down = true; await spend(a, '500', 'Coupure'); await ok(a); await a.locator('.toast', { hasText: 'Gardé sur cet appareil' }).waitFor(); await spend(a, '501', 'Coupure2'); await ok(a); await a.locator('.dknet', { hasText: '2 en attente' }).waitFor()
@@ -75,6 +87,11 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
   })
   await test('Appareils : liste, retrait par le principal, appareil retiré verrouillé', async () => {
     await a.locator('.dknet').click(); await a.getByText('Appareils : 2 sur 4').waitFor(); await a.getByRole('button', { name: 'Retirer' }).click(); await answer(a, 'Retirer'); await a.getByText('Appareils : 1 sur 4').waitFor(); await a.getByRole('button', { name: 'Fermer' }).click(); await b.clock.runFor(21_000); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
+  })
+  await test('Appareil retiré : sa copie ne s’ouvre plus hors connexion ; une panne seule ne bloque pas les autres', async () => {
+    state.down = true; await b.reload(); await b.getByText('Le foyer a fermé l’accès').waitFor(); assert.equal(await b.getByRole('button', { name: 'Ouvrir hors connexion' }).count(), 0); assert.equal(await b.getByLabel('Mot de passe', { exact: true }).count(), 0)
+    await a.reload(); await a.getByRole('button', { name: 'Ouvrir hors connexion' }).waitFor(); state.down = false; await a.reload(); await login(a, PASS); await a.locator('.dk').waitFor(); await b.reload(); await login(b, PASS); await b.locator('.dk').waitFor()
+    state.down = true; await b.reload(); await b.getByRole('button', { name: 'Ouvrir hors connexion' }).waitFor(); state.down = false; await b.reload(); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
   })
   await test('Mot de passe changé pendant une coupure ailleurs : saisies récupérées avec l’ancien', async () => {
     await login(b, PASS); await b.locator('.dk').waitFor(); await spend(b, '6', 'Ancienne'); state.down = true; await ok(b); await b.locator('.dknet', { hasText: '1 en attente' }).waitFor(); await b.goto('about:blank'); state.down = false

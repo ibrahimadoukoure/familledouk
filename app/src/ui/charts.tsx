@@ -1,5 +1,5 @@
 /** Graphiques SVG sans dépendance. Chaque valeur est aussi lisible au clavier et dans un tableau. */
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { format, type Currency } from '../domain/money'
 import { showDate, showMonth, type Month } from '../domain/dates'
 import type { Point } from '../domain/series'
@@ -41,11 +41,11 @@ export function FlowBars({ rows, currency, selected, onPick }: { rows: FlowMonth
     <figcaption><span className="readout" aria-live="polite"><b>{showMonth(focus.month)}</b><span><i className="key in" />Encaissé <strong>{format(focus.received, currency)}</strong></span><span><i className="key out" />Dépensé <strong>{format(focus.spent, currency)}</strong></span></span></figcaption>
     <div ref={ref}>{w > 0 && <svg width={w} height={H} role="group" aria-label="Encaissé et dépensé par mois">
       {t.map((v) => <g key={v}><line x1={L} x2={w} y1={y(v)} y2={y(v)} className="gridline" /><text x={L - 7} y={y(v) + 4} textAnchor="end">{compact(v, currency)}</text></g>)}
-      {rows.map((r, i) => { const x = L + band * i, mid = x + band / 2; return <g key={r.month} role="button" tabIndex={0} aria-label={`${showMonth(r.month)} : encaissé ${format(r.received, currency)}, dépensé ${format(r.spent, currency)}. Afficher ce mois`}
+      {rows.map((r, i) => { const x = L + band * i, mid = x + band / 2; return <Fragment key={r.month}><g role="button" tabIndex={0} aria-label={`${showMonth(r.month)} : encaissé ${format(r.received, currency)}, dépensé ${format(r.spent, currency)}. Afficher ce mois`}
         className={'hit' + (r.month === selected ? ' sel' : '')} onPointerEnter={() => setOn(r.month)} onPointerLeave={() => setOn(null)} onFocus={() => setOn(r.month)} onBlur={() => setOn(null)} onClick={() => onPick(r.month)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(r.month) } }}>
-        <rect x={x + 2} y={0} width={band - 4} height={H} rx={8} className="zone" /><path d={rect(mid - bar - 1, r.received)} className="bar-in" /><path d={rect(mid + 1, r.spent)} className="bar-out" />
-        <text x={mid} y={H - 8} textAnchor="middle">{new Date(r.month + '-01T00:00:00Z').toLocaleDateString('fr-FR', { month: band < 34 ? 'narrow' : 'short', timeZone: 'UTC' })}</text></g> })}
+        <rect x={x + 2} y={0} width={band - 4} height={H} rx={8} className="zone" /><path d={rect(mid - bar - 1, r.received)} className="bar-in" /><path d={rect(mid + 1, r.spent)} className="bar-out" /></g>
+        <text x={mid} y={H - 8} textAnchor="middle" className="tick" aria-hidden>{new Date(r.month + '-01T00:00:00Z').toLocaleDateString('fr-FR', { month: band < 34 ? 'narrow' : 'short', timeZone: 'UTC' })}</text></Fragment> })}
     </svg>}</div>
   </figure>
 }

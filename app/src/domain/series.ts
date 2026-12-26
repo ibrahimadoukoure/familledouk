@@ -31,7 +31,7 @@ export function treasurySeries(doc: Doc, month: Month, today: ISODate): { points
   if (month === monthOf(today) && today < end) {
     const next = addDays(today, 1), at = (d: ISODate) => (d < next ? next : d)
     for (const e of live(doc.entries)) if (remaining(e) > 0 && dueOf(e) <= end) add(at(dueOf(e)), e.currency, e.kind === 'revenu' ? remaining(e) : -remaining(e))
-    for (const p of pending(doc, '1950-01-01', end)) add(at(p.date), p.recurring.currency, p.recurring.kind === 'revenu' ? p.recurring.amount : -p.recurring.amount)
+    for (const p of pending(doc, '1950-01-01', end)) add(at(p.date), p.recurring.currency, p.recurring.kind === 'revenu' ? p.amount : -p.amount)
   }
   const used = (['XOF', 'CAD'] as Currency[]).filter((c) => accounts.some((a) => a.currency === c))
   const missing = used.filter((c) => c !== to && !rate)

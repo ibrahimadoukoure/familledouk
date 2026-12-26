@@ -12,6 +12,7 @@ export function checkDoc(input: unknown): Doc {
   const ok = (cond: unknown, why: string) => { if (!cond) fail(why) }
   const d = input as Doc
   ok(d && typeof d === 'object' && d.schema === 1, 'version inconnue')
+  const text = (...v: unknown[]) => v.every((x) => typeof x === 'string')
   const ids = {} as Record<CollectionName, Set<string>>
   for (const n of NAMES) {
     ok(Array.isArray(d[n]), n)
@@ -19,13 +20,13 @@ export function checkDoc(input: unknown): Doc {
     for (const x of d[n] as Base[]) {
       ok(x && typeof x.id === 'string' && x.id && !ids[n].has(x.id), n + ' : identifiant absent ou en double')
       ok(typeof x.createdAt === 'string' && typeof x.updatedAt === 'string' && Array.isArray(x.history), n + ' : historique absent')
+      ok(x.dispute === undefined || (text(x.dispute?.at) && !!x.dispute.other && typeof x.dispute.other === 'object'), n + ' : désaccord illisible')
       ids[n].add(x.id)
     }
   }
   const int = (n: unknown) => Number.isSafeInteger(n)
   const pos = (n: unknown) => int(n) && (n as number) > 0
   const nat = (n: unknown) => int(n) && (n as number) >= 0
-  const text = (...v: unknown[]) => v.every((x) => typeof x === 'string')
   const cur = (c: unknown) => c === 'XOF' || c === 'CAD'
   const kind = (k: unknown) => k === 'depense' || k === 'revenu'
   const currencies = new Map((d.accounts ?? []).map((a) => [a.id, a.currency])), currencyOf = (id: string) => currencies.get(id)
@@ -63,7 +64,8 @@ export function checkDoc(input: unknown): Doc {
     ok(text(r.title, r.note) && kind(r.kind) && pos(r.amount) && cur(r.currency) && isDate(r.start) && (r.end === undefined || isDate(r.end))
       && ['hebdo', 'mensuel', 'trimestriel', 'annuel', 'perso'].includes(r.frequency) && Number.isInteger(r.every) && r.every >= 1
       && ids.categories.has(r.categoryId) && ids.members.has(r.memberId) && (!r.accountId || ids.accounts.has(r.accountId))
-      && Array.isArray(r.skipped) && r.skipped.every(isDate), 'charge récurrente ' + r.title)
+      && Array.isArray(r.skipped) && r.skipped.every(isDate)
+      && (r.former === undefined || (Array.isArray(r.former) && r.former.every((x, i, l) => isDate(x.until) && pos(x.amount) && (!i || l[i - 1]!.until < x.until)))), 'charge récurrente ' + r.title)
   for (const t of d.transfers)
     ok(ids.accounts.has(t.fromId) && ids.accounts.has(t.toId) && t.fromId !== t.toId && isDate(t.date) && pos(t.sent) && nat(t.fees) && pos(t.received)
       && (currencyOf(t.fromId) !== currencyOf(t.toId) || t.sent === t.received), 'virement du ' + t.date)

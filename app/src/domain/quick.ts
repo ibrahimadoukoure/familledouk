@@ -8,23 +8,31 @@ import { lastDay, monthOf, type ISODate, type Month } from './dates'
 import { LIQUID } from './defaults'
 import { budgetView, findBudget, reviseBudget } from './budget'
 import { InvalidError, remove, save, type Clock } from './commands'
+import { dues, reserve, type Due } from './commitments'
 import { dueOf, flows, live, remaining, SALARY } from './engine'
-import { entryFrom, occurrences, pending } from './recurring'
+import { entryFrom, pending, plannedSum } from './recurring'
 import type { Account, Budget, Doc, Entry, Payment } from './types'
 
 export interface QuickLine {
   id: string; kind: 'depense' | 'revenu'; name: string; categoryId: string; memberId?: string
   fixed: boolean; planned: number; paid: number; left: number
+  /** Factures et échéances de ce poste encore à régler. */
+  due?: number
 }
 export interface QuickView {
   currency: Currency
   received: number; spent: number; transfers: number; balance: number
   /** Revenus retenus pour la prévision : le plus élevé entre prévus et encaissés. */
   income: number
-  /** Null sans budget : aucune prévision n'est inventée. */
+  /** Revenus − dépenses payées − enveloppes encore ouvertes − charges dues qu'elles ne couvrent pas + virements nets. Null sans budget : aucune prévision n'est inventée. */
   forecast: number | null
   /** « repris » : enveloppes du dernier budget, tant que le mois n'a pas le sien. */
   budget: 'propre' | 'repris' | null
+  /** Charges dues que les enveloppes ne couvrent pas : déjà retirées de la prévision. */
+  reserved: number
+  /** Montant de plus à retirer si une enveloppe prévoyait autre chose que ses factures ouvertes. */
+  doubt: number
+  uncovered: Due[]
   planned: number
   salaries: QuickLine[]; lines: QuickLine[]
   outside: { categoryId: string; actual: number }[]
@@ -53,14 +61,15 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   const liquid = new Set(doc.accounts.filter((a) => a.currency === currency && LIQUID.includes(a.type)).map((a) => a.id))
   const transfers = sum(live(doc.transfers).filter((t) => monthOf(t.date) === month)
     .map((t) => (liquid.has(t.toId) ? t.received : 0) - (liquid.has(t.fromId) ? t.sent : 0)))
+  const owed = reserve(doc, dues(doc, month, today, currency), view.rows, month)
   const lines = view.rows.filter((r) => r.revised > 0 || r.actual > 0).map((r): QuickLine => {
     const c = cat.get(r.categoryId)!
-    return { id: c.id, kind: 'depense', name: c.name, categoryId: c.id, fixed: c.nature === 'fixe', planned: r.revised, paid: r.actual, left: r.revised - r.actual }
+    return { id: c.id, kind: 'depense', name: c.name, categoryId: c.id, fixed: c.nature === 'fixe', planned: r.revised, paid: r.actual, left: r.revised - r.actual, due: owed.byLine.get(c.id) ?? 0 }
   })
   // Une ligne par personne : plusieurs paies dans le mois s'additionnent.
   const salaries = live(doc.members).flatMap((m): QuickLine[] => {
     const planned = sum(live(doc.recurring).filter((r) => r.kind === 'revenu' && r.categoryId === SALARY && r.currency === currency && r.memberId === m.id && !r.archived)
-      .map((r) => r.amount * occurrences(r, month + '-01', lastDay(month)).filter((d) => !r.skipped.includes(d)).length))
+      .map((r) => plannedSum(r, month + '-01', lastDay(month))))
     const paid = sum(all.filter((f) => f.kind === 'revenu' && f.categoryId === SALARY && f.memberId === m.id).map((f) => f.amount))
     return planned || paid ? [{ id: 'salaire-' + m.id, kind: 'revenu', name: m.name, categoryId: SALARY, memberId: m.id, fixed: true, planned, paid, left: planned - paid }] : []
   })
@@ -74,7 +83,8 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   const income = Math.max(budget?.income.revised ?? 0, received)
   return {
     currency, received, spent, transfers, balance: received - spent + transfers, income,
-    forecast: budget ? income - spent - sum(lines.map((l) => Math.max(0, l.left))) + transfers : null,
+    forecast: budget ? income - spent - sum(lines.map((l) => Math.max(0, l.left))) - owed.extra + transfers : null,
+    reserved: owed.extra, doubt: owed.doubt, uncovered: owed.outside,
     budget: budget ? (own ? 'propre' : 'repris') : null, planned: view.revised, salaries, lines, outside: view.outside,
     unplanned: [...extra].map(([id, amount]) => ({ id, amount, title: entries.get(id)!.title, categoryId: entries.get(id)!.categoryId })),
     accounts: live(doc.accounts).filter((a) => !a.archived && liquid.has(a.id) && a.openingDate <= payDay(month, today)),
@@ -124,7 +134,7 @@ export function quickPay(doc: Doc, line: QuickLine, p: QuickPay, clock: Clock): 
   for (const o of pending(next, start, end)) {
     if (!rest) break
     if (!mine(o.recurring)) continue
-    const part = Math.min(rest, o.recurring.amount)
+    const part = Math.min(rest, o.amount)
     next = save(next, 'entries', { ...entryFrom(o), note: noted(''), quick: batch, payments: [pay(part)] }, clock); rest -= part
   }
   if (rest) {
