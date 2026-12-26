@@ -1,7 +1,7 @@
 /**
  * Parcours de bout en bout sur le fichier livré (../v2/index.html), au format téléphone, avec des données fictives.
  * Prérequis : Playwright et Chromium disponibles. SHOTS=dossier enregistre des captures.
- * PART=1 à 7 n'exécute qu'une partie : elles sont indépendantes et peuvent tourner en parallèle.
+ * PART=1 à 8 n'exécute qu'une partie : elles sont indépendantes et peuvent tourner en parallèle.
  * FAST=1 s'arrête au premier échec.
  */
 const { chromium } = require('playwright')
@@ -69,7 +69,7 @@ async function test(name, fn) {
   })
   await test('Revenus : salaire encaissé et revenu attendu séparés', async () => {
     await add('Revenu'); await fill('Montant', '600 000'); await send('Enregistrer')
-    await add('Revenu'); await fill('Montant', '400000'); await mode('Madame'); await fill('Source', 'rev-4'); await mode('Attendu'); await send('Enregistrer')
+    await add('Revenu'); await fill('Montant', '400000'); await mode('Madame DOUKOURE'); await fill('Source', 'rev-4'); await mode('Attendu'); await send('Enregistrer')
     await tab('Accueil'); await has('Revenus encaissés 600 000 FCFA'); await more(); await has('Revenus attendus 400 000 FCFA')
     assert.equal(await solde('Banque foyer'), '1 100 000 FCFA')
   })
@@ -445,7 +445,7 @@ async function test(name, fn) {
     const c = await browser.newContext(); await c.clock.install({ time: new Date('2026-12-25T10:00:00Z') }); let old = true
     await c.route(url, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(old ? process.env.OLD : path.join(root, 'index.html')) })); p = await c.newPage(); watch(p); await p.goto(url); await onDevice(p); await create()
     await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '900000'); await fill('Date', '2026-10-01'); await send('Enregistrer'); await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Ajouter un poste', 'cat-alimentation'); await fill('Alimentation', '100000'); await send('Accepter ce budget')
-    old = false; await p.reload(); await onDevice(p); await unlock(); await p.locator('.demo.notes', { hasText: '65 000 FCFA par mois' }).waitFor(); assert((await hero()).includes('Budget 165 000 FCFA')); await p.reload(); await onDevice(p); await unlock(); await p.waitForTimeout(400); assert.equal(await p.locator('.demo.notes').count(), 0); assert((await hero()).includes('Budget 165 000 FCFA')); await c.close()
+    old = false; await p.reload(); await onDevice(p); await unlock(); await p.locator('.demo.notes', { hasText: '65 000 FCFA par mois' }).waitFor(); assert((await hero()).includes('Budget 165 000 FCFA')); await tab('Salaires'); await has('Monsieur DOUKOURE'); await has('Madame DOUKOURE'); await tab('Mon mois'); await p.reload(); await onDevice(p); await unlock(); await p.waitForTimeout(400); assert.equal(await p.locator('.demo.notes').count(), 0); assert((await hero()).includes('Budget 165 000 FCFA')); await c.close()
   })
   await test('Découverte : la perte est annoncée, un vrai budget reprend mes changements sans rien de fictif', async () => {
     let c; [c, p] = await open(); await p.getByRole('button', { name: /Découvrir avec/ }).click(); await p.locator('.demo', { hasText: 'seront perdues' }).waitFor(); assert(flat(await line('Santé').innerText()).includes('payés')); await tab('Budget'); await p.getByRole('button', { name: 'Réviser' }).click(); await fill('Santé', '75000'); await send('Réviser')
@@ -477,6 +477,29 @@ async function test(name, fn) {
     for (const [w, h] of [[360, 740], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => scrollTo(0, 0)); const [row, bar, wide] = await p.evaluate(() => [document.querySelector('#cocher').getBoundingClientRect().top, document.querySelector('.tabs').getBoundingClientRect().top, document.documentElement.scrollWidth]); assert(row < bar - 100 && wide <= w, `${row} ${bar} ${wide}`) }
     await tab('Réglages'); await has('Aucune sauvegarde exportée depuis cet appareil'); await p.getByRole('button', { name: 'Exporter' }).click(); await dlg().getByLabel('Phrase secrète du fichier').fill(FILE); await dlg().getByLabel('Confirmer').fill(FILE); const file = p.waitForEvent('download'); await dlg().getByRole('button', { name: 'Créer le fichier' }).click(); await file; await dlg().waitFor({ state: 'detached' }); await has('Dernière sauvegarde exportée depuis cet appareil : 25/12/2026')
     await p.getByRole('button', { name: 'Effacer les préférences' }).click(); await toast('Préférences d’affichage effacées'); assert.equal(await solde('Banque'), '845 000 FCFA'); await c12.close()
+  })
+  part = 8
+  const at = async (time) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await c.clock.install({ time: new Date(time) }); const q = await c.newPage(); watch(q); await q.goto(url); p = q; await onDevice(p); await create(); return c }
+  const bank = async (opening = '900000') => { await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', opening); await fill('Date', '2026-10-01'); await send('Enregistrer') }
+  const month = async () => flat(await p.locator('.date .now').innerText())
+  await test('Passage en janvier, application ouverte : le mois change seul, après la saisie en cours', async () => {
+    const c = await at('2026-12-31T23:55:00Z'); await bank(); assert.equal(await month(), 'Décembre 2026')
+    await add('Dépense payée'); await fill('Montant', '5000'); await fill('Catégorie', 'cat-marche'); await fill('Intitulé', 'Réveillon'); await c.clock.runFor(6 * 60_000); assert.equal(await month(), 'Décembre 2026'); assert.equal(await dlg().locator('[name=date]').inputValue(), '2026-12-31'); await send('Enregistrer')
+    await c.clock.runFor(2500); await p.getByText('Nouveau mois : janvier 2027.').waitFor(); assert.equal(await month(), 'Janvier 2027'); await tab('Opérations'); await has('0 opération'); await p.getByRole('button', { name: 'Mois précédent' }).click(); await has('Réveillon'); await c.close()
+  })
+  await test('Autre mois ouvert exprès : il n’est pas quitté ; retour sur l’application le lendemain : la date suit', async () => {
+    const c = await at('2026-12-31T23:55:00Z'); await bank(); await p.getByRole('button', { name: 'Mois précédent' }).click(); await c.clock.runFor(6 * 60_000); assert.equal(await month(), 'Novembre 2026'); await p.locator('.date .now').click(); assert.equal(await month(), 'Janvier 2027'); await c.close()
+    const c2 = await at('2027-01-31T23:58:00Z'); await bank(); await c2.clock.setFixedTime(new Date('2027-02-01T00:03:00Z')); await p.evaluate(() => window.dispatchEvent(new Event('focus'))); await p.getByText('Nouveau mois : février 2027.').waitFor(); assert.equal(await month(), 'Février 2027'); await c2.close()
+  })
+  await test('Salaires fixes : repris chaque mois ; reçus seuls au jour de paie si la case est cochée ; annulation respectée', async () => {
+    const c = await at('2026-12-30T10:00:00Z'); await bank(); await p.getByRole('button', { name: 'Ajouter nos salaires fixes' }).click()
+    for (const [m, n] of [['mem-1', '600000'], ['mem-2', '400000']]) { await dlg().locator(`[name=amount-${m}]`).fill(n); await dlg().locator(`[name=date-${m}]`).fill('2026-12-31') }
+    await dlg().getByLabel('Compter comme reçu automatiquement').first().check(); await shot('8-salaires'); await send('Enregistrer'); assert((await hero()).includes('Entrées 0 FCFA'))
+    await c.clock.setFixedTime(new Date('2027-02-28T10:00:00Z')); await p.reload(); await onDevice(p); await unlock(); await p.locator('.demo.notes', { hasText: '600 000 FCFA comptés comme reçus' }).first().waitFor(); assert.equal(await month(), 'Février 2027'); assert((await hero()).includes('Entrées 600 000 FCFA')); await shot('8-recu')
+    assert(flat(await line('Madame DOUKOURE').innerText()).includes('400 000 FCFA À recevoir')); assert.equal(await solde('Banque'), '2 700 000 FCFA')
+    await tab('Mon mois'); await line('Monsieur DOUKOURE').getByRole('checkbox').click(); await answer('Annuler la saisie'); await toast('saisie annulée'); await p.reload(); await onDevice(p); await unlock(); await p.waitForTimeout(400); assert((await hero()).includes('Entrées 0 FCFA')); assert.equal(await solde('Banque'), '2 100 000 FCFA')
+    await tab('Mon mois'); await line('Madame DOUKOURE').getByRole('checkbox').click(); await toast('400 000 FCFA reçus'); await tab('Salaires'); await p.getByRole('button', { name: 'Régler les salaires' }).click(); assert(await dlg().getByLabel('Compter comme reçu automatiquement').first().isChecked()); await dlg().getByLabel('Compter comme reçu automatiquement').first().uncheck(); await send('Enregistrer')
+    await c.clock.setFixedTime(new Date('2027-03-31T10:00:00Z')); await p.reload(); await onDevice(p); await unlock(); await p.waitForTimeout(400); assert((await hero()).includes('Entrées 0 FCFA')); assert(flat(await line('Monsieur DOUKOURE').innerText()).includes('600 000 FCFA À recevoir')); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await c.close()
   })
   part = 0
   await test('Aucune erreur JavaScript ni violation de la politique de sécurité', async () => assert.deepEqual(problems, []))

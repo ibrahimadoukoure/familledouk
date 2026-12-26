@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { convert, format, LABEL, parseAmount, readRate, type Currency } from '../domain/money'
 import { showDate, showMonth } from '../domain/dates'
-import { canadaCategories, TIMEZONES } from '../domain/defaults'
+import { canadaCategories, FIRST_NAMES, TIMEZONES } from '../domain/defaults'
 import { balance, isStale, live, rateAt } from '../domain/engine'
 import { restore, save, setSettings, trimHistory } from '../domain/commands'
 import { convertLegacy, legacyPeople, type LegacyReport, type OldData } from '../domain/legacy'
@@ -18,7 +18,7 @@ import { Section } from './parts'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 4.2'
+export const VERSION = 'version 4.3'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
@@ -87,7 +87,7 @@ function ImportForm() {
       <div className="field"><label htmlFor="bk">Fichier</label><input id="bk" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
       <Text label="Phrase secrète du fichier" name="pass" type="password" value={pass} set={setPass} /></>}
     {old && !ready && <><p>Sauvegarde de l’ancienne application. À quel profil correspond chaque personne ?</p>
-      {Object.keys(people).map((n) => <Pick key={n} label={n} name={n} value={people[n]!} set={(v) => setPeople({ ...people, [n]: v })} empty="Nouvelle personne" options={[['mem-1', 'Monsieur'], ['mem-2', 'Madame'], ['mem-commun', 'Commun (foyer)']]} />)}
+      {Object.keys(people).map((n) => <Pick key={n} label={n} name={n} value={people[n]!} set={(v) => setPeople({ ...people, [n]: v })} empty="Nouvelle personne" options={[...FIRST_NAMES.map((n): [string, string] => [n.id, n.name]), ['mem-commun', 'Commun (foyer)']]} />)}
       {!Object.keys(people).length && <p>Aucune opération : seules les prévisions seront reprises.</p>}</>}
     {ready && <>{ready.date && <p>Sauvegarde du {new Date(ready.date).toLocaleString('fr-FR')}.</p>}<Preview doc={ready.doc} today={today} />
       {ready.report && <p>{ready.report.compared} totaux comparés à l’ancien calcul, sans écart. L’ancienne version n’ayant pas de comptes, tout est placé sur un « Compte repris » : rapprochez-le ensuite avec votre solde réel.</p>}</>}

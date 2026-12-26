@@ -21,7 +21,7 @@ export function Steps() {
   const month = monthOf(today), currency = doc.settings.country === 'CA' ? 'CAD' : 'XOF', accounts = live(doc.accounts).length > 0, rec = live(doc.recurring)
   const steps: [string, string, boolean, () => void][] = [
     ['Créer un premier compte', 'Banque, espèces ou Mobile Money, avec le solde du jour', accounts, () => show(<AccountForm />)],
-    ['Régler les salaires', 'Monsieur et Madame, une seule fois', rec.some((r) => r.kind === 'revenu') || live(doc.entries).some((e) => e.kind === 'revenu'), () => show(<SalaryForm />)],
+    ['Régler les salaires', 'Une seule fois : ils reviennent chaque mois', rec.some((r) => r.kind === 'revenu') || live(doc.entries).some((e) => e.kind === 'revenu'), () => show(<SalaryForm />)],
     ['Régler les charges habituelles', 'Loyer, électricité, SODECI, aide-ménagère, loisirs…', rec.some((r) => r.kind === 'depense'), () => show(<ChargesForm />)],
     ['Établir le budget du mois', 'Une proposition est préparée, vous ajustez', CURRENCIES.some((c) => findBudget(doc, month, c)), () => show(<BudgetForm month={month} currency={currency} />)],
   ]

@@ -64,7 +64,7 @@ export function checkDoc(input: unknown): Doc {
     ok(text(r.title, r.note) && kind(r.kind) && pos(r.amount) && cur(r.currency) && isDate(r.start) && (r.end === undefined || isDate(r.end))
       && ['hebdo', 'mensuel', 'trimestriel', 'annuel', 'perso'].includes(r.frequency) && Number.isInteger(r.every) && r.every >= 1
       && ids.categories.has(r.categoryId) && ids.members.has(r.memberId) && (!r.accountId || ids.accounts.has(r.accountId))
-      && Array.isArray(r.skipped) && r.skipped.every(isDate)
+      && (r.auto === undefined || isDate(r.auto)) && Array.isArray(r.skipped) && r.skipped.every(isDate)
       && (r.former === undefined || (Array.isArray(r.former) && r.former.every((x, i, l) => isDate(x.until) && pos(x.amount) && (!i || l[i - 1]!.until < x.until)))), 'charge récurrente ' + r.title)
   for (const t of d.transfers)
     ok(ids.accounts.has(t.fromId) && ids.accounts.has(t.toId) && t.fromId !== t.toId && isDate(t.date) && pos(t.sent) && nat(t.fees) && pos(t.received)
@@ -82,6 +82,7 @@ export function checkDoc(input: unknown): Doc {
   ok(s && cur(s.displayCurrency) && text(s.timezone) && ['historique', 'rapport'].includes(s.valuation)
     && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
   ok(s.healthStart === undefined || s.healthStart === true, 'départ de la santé')
+  ok(s.namesStart === undefined || s.namesStart === true, 'noms de départ')
   ok(s.coach === undefined || (isDate(s.coach.week) && Array.isArray(s.coach.done) && s.coach.done.every((x: unknown) => text(x))), 'suivi du coach')
   try { new Date().toLocaleString('fr', { timeZone: s.timezone }) } catch { fail('fuseau horaire') }
   const notes = d.monthNotes ?? {}

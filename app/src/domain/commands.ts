@@ -103,6 +103,7 @@ const validators: { [K in CollectionName]: Validator<K> } = {
     if (!live(doc.categories).some((c) => c.id === r.categoryId && c.kind === r.kind)) e.categoryId = 'Choisissez une catégorie.'
     if (!alive(doc.members, r.memberId)) e.memberId = 'Choisissez une personne.'
     if (r.accountId && !alive(doc.accounts, r.accountId)) e.accountId = 'Choisissez un compte.'
+    if (r.auto && !r.accountId && !e.accountId) e.accountId = 'Choisissez le compte qui reçoit ce revenu.'
     if (old && live(doc.entries).some((x) => x.recurringId === old.id) &&
       (old.start !== r.start || old.frequency !== r.frequency || old.every !== r.every || old.unit !== r.unit || old.currency !== r.currency))
       e.start = 'Des échéances sont déjà enregistrées. Pour changer le rythme, archivez cette charge et créez-en une nouvelle.'

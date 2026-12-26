@@ -6,7 +6,7 @@ import { live, SALARY } from '../domain/engine'
 import { InvalidError, save } from '../domain/commands'
 import { changeAmount } from '../domain/recurring'
 import type { Errors } from '../domain/types'
-import { accountOptions, Amount, Pick, Sheet, Text, useSubmit } from './kit'
+import { accountOptions, Amount, Check, Pick, Sheet, Text, useSubmit } from './kit'
 import { CategoryIcon } from './icons'
 import { useApp } from './state'
 
@@ -19,7 +19,7 @@ export function SalaryForm() {
   const first = addMonths(monthOf(today), 1) + '-01', accounts = accountOptions(doc)
   const [rows, setRows] = useState(() => live(doc.members).filter((m) => !m.common).map((m) => {
     const old = live(doc.recurring).find((r) => r.categoryId === SALARY && r.memberId === m.id && !r.archived)
-    return { m, old, amount: old ? toInput(old.amount, old.currency) : '', date: old?.start ?? first, accountId: old?.accountId || accounts[0]?.[0] || '' }
+    return { m, old, amount: old ? toInput(old.amount, old.currency) : '', date: old?.start ?? first, accountId: old?.accountId || accounts[0]?.[0] || '', auto: !!old?.auto }
   }))
   const patch = (i: number, p: Partial<(typeof rows)[number]>) => setRows((l) => l.map((r, k) => (k === i ? { ...r, ...p } : r)))
   const cur = (r: (typeof rows)[number]): Currency => r.old?.currency ?? doc.accounts.find((a) => a.id === r.accountId)?.currency ?? doc.settings.displayCurrency
@@ -28,14 +28,16 @@ export function SalaryForm() {
     if (!filled.length) e._ = 'Indiquez au moins un salaire.'
     const amounts = filled.map((r) => read(r.amount, cur(r), 'amount-' + r.m.id, e))
     guard(e)
-    return filled.reduce((acc, r, i) => save(acc, 'recurring', r.old ? { ...r.old, ...changeAmount(r.old, amounts[i]!, monthOf(today) + '-01'), accountId: r.accountId }
-      : { kind: 'revenu', title: `Salaire ${r.m.name}`, amount: amounts[i]!, currency: cur(r), categoryId: SALARY, memberId: r.m.id, accountId: r.accountId, method: 'Virement', frequency: 'mensuel', every: 1, unit: 'mois', start: r.date, nature: 'fixe', obligatory: false, skipped: [], archived: false, note: '' }, c), d)
-  }, 'Salaires enregistrés.')}>
-    <p>Montant net habituel. Chaque mois, vous confirmerez la somme réellement reçue : rien n’est ajouté aux comptes avant.{rows.some((r) => r.old) && ' Un nouveau montant vaut à partir de ce mois : les échéances plus anciennes gardent le leur.'}</p>
+    return filled.reduce((acc, r, i) => save(acc, 'recurring', r.old ? { ...r.old, ...changeAmount(r.old, amounts[i]!, monthOf(today) + '-01'), accountId: r.accountId, auto: r.auto ? r.old.auto ?? today : undefined }
+      : { kind: 'revenu', title: `Salaire ${r.m.name}`, amount: amounts[i]!, currency: cur(r), categoryId: SALARY, memberId: r.m.id, accountId: r.accountId, method: 'Virement', frequency: 'mensuel', every: 1, unit: 'mois', start: r.date, nature: 'fixe', obligatory: false, skipped: [], archived: false, note: '', ...(r.auto ? { auto: today } : {}) }, c), d)
+  }, 'Salaires enregistrés. Ils reviennent chaque mois.')}>
+    <p>Montant net habituel, repris chaque mois jusqu’à ce que vous le changiez. Le jour de la paie, vous confirmez d’un geste, ou l’application le compte seule si vous cochez la case.{rows.some((r) => r.old) && ' Un nouveau montant vaut à partir de ce mois : les échéances plus anciennes gardent le leur.'}</p>
     {rows.map((r, i) => <fieldset className="block" key={r.m.id}><legend>{r.m.name}</legend>
       <div className="two"><Amount label="Salaire net" name={'amount-' + r.m.id} currency={cur(r)} value={r.amount} set={(v) => patch(i, { amount: v })} errors={errors} />
         {r.old ? <div className="field"><label>Versement</label><p className="fixed">Le {Number(r.date.slice(8))} du mois</p></div> : <Text label="Prochain versement" name={'date-' + r.m.id} type="date" value={r.date} set={(v) => patch(i, { date: v })} errors={errors} />}</div>
-      <Pick label="Versé sur" name={'account-' + r.m.id} value={r.accountId} set={(v) => patch(i, { accountId: v })} empty={accounts.length ? undefined : 'Aucun compte'} options={r.old ? accounts.filter(([id]) => doc.accounts.find((a) => a.id === id)!.currency === r.old!.currency) : accounts} /></fieldset>)}
+      <Pick label="Versé sur" name={'account-' + r.m.id} value={r.accountId} set={(v) => patch(i, { accountId: v })} empty={accounts.length ? undefined : 'Aucun compte'} options={r.old ? accounts.filter(([id]) => doc.accounts.find((a) => a.id === id)!.currency === r.old!.currency) : accounts} />
+      <Check label="Compter comme reçu automatiquement le jour de la paie" value={r.auto} set={(v) => patch(i, { auto: v })} />
+      {r.auto && <small>Valable à partir d’aujourd’hui. Le solde augmentera même si le virement a du retard : décochez alors le salaire dans « Mon mois ».</small>}</fieldset>)}
   </Sheet>
 }
 

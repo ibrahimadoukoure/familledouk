@@ -1,5 +1,16 @@
 # Journal de développement
 
+## 26 décembre 2026 : version 4.3, calendrier, salaires fixes et noms
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Passage automatique au nouveau mois | L'écran suit le calendrier, application ouverte ou retrouvée après une absence | TERMINÉE ET TESTÉE |
+| Salaires fixes chaque mois | Repris sans ressaisie, comptés dans le reste prévu ; réception automatique au choix de l'utilisateur, désactivée au départ | TERMINÉE ET TESTÉE |
+| Noms des deux adultes | Nouveaux budgets et budgets existants, une seule fois | TERMINÉE ET TESTÉE |
+| Adresse courte `/famillydouk` | Page de renvoi prête ; elle se place dans le dépôt du site principal | EN ATTENTE D'ACCÈS |
+
+Tests : 168 unitaires, 85 parcours, 16 parcours à deux appareils avec serveur fictif, essais croisés avec les pages 3.1, 4.0 et 4.1. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 26 décembre 2026 : version 4.2, corrections après l'audit de la 4.1
 
 Demande : rapport d'audit, registre de contrôle et cahier J+15 fournis par l'utilisateur, sans message écrit. Lecture retenue : corriger la partie application du lot J+15, puis les points courts du lot J+30. Aucune mise en ligne n'est autorisée par le cahier.

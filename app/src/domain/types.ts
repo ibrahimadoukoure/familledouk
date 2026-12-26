@@ -67,6 +67,8 @@ export interface Recurring extends Base {
   frequency: Frequency; every: number; unit: 'jours' | 'mois'
   start: ISODate; end?: ISODate; nature: Nature; obligatory: boolean
   skipped: ISODate[]; archived: boolean; note: string
+  /** Revenu compté comme reçu sans confirmation, pour les échéances à partir de cette date. Absent : à confirmer. */
+  auto?: ISODate
   /** Anciens montants : chacun vaut pour les échéances antérieures à `until`. Trié par date. */
   former?: { until: ISODate; amount: number }[]
 }
@@ -110,6 +112,8 @@ export interface Settings {
   lockOnHide?: boolean
   /** La Santé a déjà été proposée au budget : elle ne sera plus ajoutée d'office. */
   healthStart?: true
+  /** Les noms de départ des deux adultes sont en place : ils ne seront plus changés d'office. */
+  namesStart?: true
   /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
   coach?: { week: ISODate; done: string[] }
 }

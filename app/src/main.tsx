@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
-import { format, LABEL, CURRENCIES } from './domain/money'
+import { LABEL, CURRENCIES } from './domain/money'
 import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
-import { addHealth, awaitsHealth, fromDemo, HEALTH_START } from './domain/start'
+import { fromDemo } from './domain/start'
+import { awaitsUpkeep, upkeep } from './domain/upkeep'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
 import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession } from './services/cloud'
@@ -48,13 +49,31 @@ function Main({ session, first, lock, begin }: { session: Store; first: Doc; loc
   const [notes, setNotes] = useState<string[]>(() => (session instanceof CloudSession || session instanceof OfflineSession ? session.notes.splice(0) : [])), [waiting, setWaiting] = useState(session.waiting ?? 0)
   const toast: App['toast'] = useCallback((t, undo) => setText(undo ? { text: t, undo } : { text: t }), [])
   const current = useRef(first), writing = useRef(false)
-  const zone = doc.settings.timezone
+  const zone = doc.settings.timezone, typing = form !== null
   const [today, setToday] = useState(() => todayIn(zone)), [month, setMonth] = useState(() => monthOf(todayIn(zone)))
   useEffect(() => {
     const tick = () => setToday(todayIn(zone))
     tick(); const t = setInterval(tick, 30_000)
-    return () => clearInterval(t)
+    // Un téléphone suspend les minuteries en arrière-plan : la date est relue dès le retour sur l'application.
+    const back = ['visibilitychange', 'focus', 'pageshow']
+    back.forEach((e) => window.addEventListener(e, tick, true))
+    return () => { clearInterval(t); back.forEach((e) => window.removeEventListener(e, tick, true)) }
   }, [zone])
+  // Le mois affiché suit le calendrier. Une saisie en cours est d'abord terminée, et un autre mois ouvert exprès n'est pas quitté.
+  const known = useRef(monthOf(today))
+  useEffect(() => {
+    const now = monthOf(today)
+    if (now === known.current) return
+    const move = () => {
+      if (typing || now === known.current || document.activeElement?.matches('main input:not([type=checkbox]),main select,main textarea')) return
+      const was = known.current
+      known.current = now
+      setMonth((m) => (m === was ? now : m))
+      toast(`Nouveau mois : ${showMonth(now).toLowerCase()}.`)
+    }
+    move(); const t = setInterval(move, 2000)
+    return () => clearInterval(t)
+  }, [today, typing, toast])
   useEffect(() => { if (!text) return; const t = setTimeout(() => setText(null), text.undo ? 9000 : 4000); return () => clearTimeout(t) }, [text])
 
   // Verrouillage après inactivité, page masquée comprise.
@@ -92,13 +111,13 @@ function Main({ session, first, lock, begin }: { session: Store; first: Doc; loc
       return errorsOf(e)
     } finally { writing.current = false }
   }
-  // Santé : ajoutée une fois au budget existant, puis laissée au choix de l'utilisateur.
-  const awaited = !session.demo && !session.offline && awaitsHealth(doc)
+  // Santé, noms de départ et revenus réguliers à recevoir : faits hors saisie, jamais sur un essai ni hors connexion.
+  const tries = useRef(0)
   useEffect(() => {
-    if (!awaited) return
-    let added = 0
-    void mutate((d, c) => { const r = addHealth(d, c); added = r.added; return r.doc }).then((e) => { if (!e && added) tell([`Santé : ${format(HEALTH_START, 'XOF')} par mois ajoutés aux dépenses prévues. Modifiez ou retirez ce montant dans Budget, votre choix sera gardé.`]) })
-  }, [awaited])
+    if (session.demo || session.offline || typing || tries.current > 3 || !awaitsUpkeep(doc, today)) return
+    let done: string[] = []
+    void mutate((d, c) => { const r = upkeep(d, c); done = r.notes; return r.doc }).then((e) => { if (e) tries.current++; else { tries.current = 0; tell(done) } })
+  }, [doc, today, typing])
   const adopt = async () => {
     if (!(session instanceof DemoSession)) return
     if (await ask('Créer votre vrai budget ? Il sera chiffré et conservé.\n\nVos noms, catégories, réglages et montants prévus modifiés sont repris. Les comptes, revenus et opérations de l’exemple ne le sont pas, car ils sont fictifs.', 'Créer mon budget'))
@@ -114,7 +133,6 @@ function Main({ session, first, lock, begin }: { session: Store; first: Doc; loc
     return r.devices
   }, [cloud, tell, toast])
   const [online, setLink] = useState('')
-  const typing = form !== null
   // Budget partagé : relu à l'ouverture, au retour sur la page et toutes les 20 s, jamais pendant une saisie. Le serveur refuse de toute façon une version dépassée.
   useEffect(() => {
     if (!cloud) return
