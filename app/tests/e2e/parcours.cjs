@@ -16,11 +16,13 @@ async function test(name, fn) {
 }
 ;(async () => {
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' }
-  const server = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(f)) }).listen(0)
+  const server = http.createServer((q, r) => { if (q.url === '/api/sync') { r.setHeader('content-type', 'application/json'); return r.end('{"first":true}') } const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(f)) }).listen(0)
   const url = `http://localhost:${server.address().port}/`
   const browser = await chromium.launch(), problems = []
   const watch = (p) => { p.setDefaultTimeout(3500); p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text() + m.location().url) && problems.push(m.text())); p.on('dialog', (d) => d.accept()) }
-  const open = async (opts = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true, ...opts }); await c.clock.install({ time: new Date('2026-12-25T10:00:00Z') }); const p = await c.newPage(); watch(p); await p.goto(url); return [c, p] }
+  /** Construite avec le partage, la page l'ouvre en premier sur un appareil neuf : ces parcours portent sur le budget gardé sur l'appareil. */
+  const onDevice = async (p) => { const b = p.getByRole('button', { name: 'Ouvrir le budget gardé sur cet appareil' }), f = p.getByLabel('Phrase secrète'); await b.or(f).first().waitFor(); if (await b.isVisible()) await b.click() }
+  const open = async (opts = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true, ...opts }); await c.clock.install({ time: new Date('2026-12-25T10:00:00Z') }); const p = await c.newPage(); watch(p); await p.goto(url); await onDevice(p); return [c, p] }
   let [ctx, p] = await open()
   const flat = (s) => s.replace(/[\s\u00a0\u202f]+/g, ' ')
   const dlg = () => p.locator('dialog[open]')
@@ -246,7 +248,7 @@ async function test(name, fn) {
   })
   await test('Découverte : données fictives, aucune écriture sur l’appareil', async () => {
     const [c5, p5] = await open(); p = p5; await p.getByRole('button', { name: /données d’exemple/ }).click(); await p.locator('.top').waitFor(); await add('Dépense payée'); await fill('Montant', '1000'); await fill('Catégorie', 'cat-divers'); await send('Enregistrer'); await tab('Réglages'); await has('Indisponibles avec les données d’exemple')
-    const stored = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('family-finance-os'); r.onsuccess = () => { const q = r.result.transaction('vault').objectStore('vault').count(); q.onsuccess = () => ok(q.result) } })); assert.equal(stored, 0); await p.getByRole('button', { name: 'Quitter', exact: true }).click(); await p.getByText('Créer le budget du foyer').waitFor(); await c5.close()
+    const stored = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('family-finance-os'); r.onsuccess = () => { const q = r.result.transaction('vault').objectStore('vault').count(); q.onsuccess = () => ok(q.result) } })); assert.equal(stored, 0); await p.getByRole('button', { name: 'Quitter', exact: true }).click(); await onDevice(p); await p.getByText('Créer le budget du foyer').waitFor(); await c5.close()
   })
   await test('Ordinateur (1 360 px) : menu latéral, douze écrans, saisie et fichier ouvert sans site', async () => {
     const c6 = await browser.newContext({ viewport: { width: 1360, height: 860 } }); p = await c6.newPage(); watch(p); await p.goto('file://' + path.join(root, 'index.html')); await create()

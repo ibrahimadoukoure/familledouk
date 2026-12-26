@@ -14,12 +14,16 @@ import type { Errors } from '../domain/types'
 
 type Enter = (x: { session: Store; doc: Doc }) => void
 export function Gate({ enter }: { enter: Enter }) {
-  const [shared, setShared] = useState(shareable && location.protocol !== 'file:')
+  const [shared, setShared] = useState<boolean | null>(shareable && location.protocol !== 'file:' ? null : false)
+  /** Un budget déjà tenu sur cet appareil reste proposé en premier, tant que le partage n'y a jamais servi. */
+  useEffect(() => {
+    if (shared === null) void Promise.all([exists().catch(() => false), hasOfflineCopy()]).then(([local, copy]) => setShared((s) => s ?? (copy || !local)))
+  }, [shared])
   return <main className="dkgate">
-    <section><div className="dkcover"><img src={logo} alt="" />{APP}</div>{shared ? <Shared enter={enter} /> : <Local enter={enter} />}
+    <section><div className="dkcover"><img src={logo} alt="" />{APP}</div>{shared === null ? <p>Ouverture…</p> : shared ? <Shared enter={enter} /> : <Local enter={enter} />}
       <div className="try"><button className="soft wide" onClick={() => { const doc = demoDoc(todayIn('Africa/Abidjan')); enter({ session: new DemoSession(doc), doc }) }}>Découvrir avec des données d’exemple</button>
         <p>Foyer fictif : rien n’est enregistré et votre budget n’est pas touché.</p></div></section>
-    {shareable && <button className="soft quiet" onClick={() => setShared(!shared)}>{shared ? 'Ouvrir le budget gardé sur cet appareil' : 'Ouvrir le budget partagé du foyer'}</button>}
+    {shareable && shared !== null && <button className="soft quiet" onClick={() => setShared(!shared)}>{shared ? 'Ouvrir le budget gardé sur cet appareil' : 'Ouvrir le budget partagé du foyer'}</button>}
     <p className="version">{APP}, {VERSION}</p></main>
 }
 

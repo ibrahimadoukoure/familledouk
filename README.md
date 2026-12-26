@@ -24,8 +24,8 @@ npm run e2e      # PART=1, PART=2 et PART=3 permettent de lancer les trois parti
                  # parcours navigateur sur le fichier construit (Playwright et Chromium requis)
 ```
 
-### Budget partagé (facultatif)
+### Budget partagé
 
-Sans réglage, l'application est entièrement locale et la page interdit toute connexion. Pour proposer le budget partagé, construire avec l'adresse du serveur de synchronisation du foyer : `VITE_SYNC_URL=https://… npm run build`. Cette adresse devient lisible dans la page produite. Le serveur ne fait pas partie de ce dépôt. `tests/e2e/partage.cjs` vérifie ce mode avec un serveur fictif ; `ROOT` désigne le dossier construit avec une adresse.
+L'adresse du serveur de synchronisation est lue dans `app/.env.production` à la construction et devient lisible dans la page. Sans adresse (`VITE_SYNC_URL= npm run build`), l'application est entièrement locale et la page interdit toute connexion. Le serveur ne fait pas partie de ce dépôt. `tests/e2e/partage.cjs` vérifie ce mode avec un serveur fictif ; `ROOT` désigne le dossier construit.
 
 `v2/` est généré : modifier `app/src`, puis relancer `npm run build` avant de committer.

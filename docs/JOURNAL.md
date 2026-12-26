@@ -15,7 +15,7 @@ Corrections : « 15.000 » saisi en FCFA vaut 15 000 ; un montant FCFA à décim
 
 Tests : 59 unitaires sur 59 ; 53 parcours sur 53 (Chromium, téléphone et ordinateur émulés) ; 10 parcours du mode partagé sur 10 avec serveur fictif. Non exécuté : Safari, Firefox, téléphones réels, lecteur d'écran, serveur réel.
 
-La page publiée dans `v2/` est construite sans budget partagé. L'activer demande l'accord de l'utilisateur et un essai avec son serveur.
+Décision de l'utilisateur, 26 décembre 2026 : publier avec le budget partagé. La page de `v2/` contient donc l'adresse du serveur. Un budget déjà tenu sur un appareil y reste proposé en premier. L'essai entre deux appareils avec le serveur réel reste à faire.
 
 ## 25 décembre 2026 : version 2.1, « Gestion Douk family »
 
