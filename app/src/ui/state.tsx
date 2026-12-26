@@ -5,9 +5,12 @@ import { format } from '../domain/money'
 import type { Filters } from '../domain/journal'
 import type { Month } from '../domain/dates'
 import type { Doc, Errors } from '../domain/types'
+import type { Device } from '../services/cloud'
 import type { Store } from '../services/vault'
 
-export type View = 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'bilan' | 'devises' | 'categories' | 'reglages'
+export const APP = 'Douk Family'
+
+export type View = 'simple' | 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'bilan' | 'devises' | 'categories' | 'reglages'
 export interface App {
   doc: Doc; today: string; month: Month; view: View
   setMonth(m: Month): void
@@ -21,6 +24,8 @@ export interface App {
   toast(text: string): void
   lock(): void
   session: Store
+  /** Relit le budget partagé, applique une version plus récente et renvoie les appareils autorisés. */
+  sync(): Promise<Device[]>
 }
 export const Ctx = createContext<App | null>(null)
 export const useApp = () => useContext(Ctx)!

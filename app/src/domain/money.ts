@@ -18,9 +18,13 @@ export function sum(values: number[]): number {
   return total
 }
 
-/** Lit « 12 500 », « 85,25 » ou « 85.25 ». Renvoie null si la saisie est ambiguë ou trop précise pour la devise. */
+/**
+ * Lit « 12 500 », « 85,25 » ou « 85.25 ». Le franc n'a pas de décimales : « 15.000 » y vaut quinze mille.
+ * Renvoie null si la saisie est ambiguë ou trop précise pour la devise.
+ */
 export function parseAmount(text: string, currency: Currency): number | null {
-  const clean = text.trim().replace(/[\s\u00a0\u202f]/g, '')
+  let clean = text.trim().replace(/[\s\u00a0\u202f]/g, '')
+  if (!DECIMALS[currency] && /^-?\d{1,3}([.,])\d{3}(\1\d{3})*$/.test(clean)) clean = clean.replace(/[.,]/g, '')
   const m = /^(-?)(\d{1,13})(?:[.,](\d+))?$/.exec(clean)
   if (!m) return null
   const digits = DECIMALS[currency]

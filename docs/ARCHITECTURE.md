@@ -1,6 +1,6 @@
 # Architecture de la version 2
 
-Application locale : tout s'exécute dans le navigateur, rien n'est transmis. React et TypeScript, construits par Vite en un seul fichier HTML.
+Application locale par défaut : tout s'exécute dans le navigateur, rien n'est transmis. Un mode partagé facultatif échange un budget chiffré avec un serveur. React et TypeScript, construits par Vite en un seul fichier HTML.
 
 ```
 app/src/domain/    calculs et règles, sans interface ni stockage
@@ -13,8 +13,11 @@ app/src/domain/    calculs et règles, sans interface ni stockage
   commands.ts      toute écriture : validation, identifiant, historique, corbeille
   check.ts         contrôle d'intégrité à l'ouverture et à la restauration
   legacy.ts        reprise des sauvegardes de la version 1
+  quick.ts         « Mon mois » : cocher un poste, dépense non prévue, annulation
+  series.ts        séries des graphiques
+  assistant.ts     réponses et saisie guidée, par règles locales, sans service d'IA
   journal.ts, csv.ts
-app/src/services/  crypto.ts (AES-GCM, PBKDF2), vault.ts (IndexedDB, copies, sauvegardes)
+app/src/services/  crypto.ts (AES-GCM, PBKDF2), vault.ts (IndexedDB, copies, sauvegardes), cloud.ts (budget partagé, facultatif)
 app/src/ui/        écrans, formulaires, graphiques SVG, réglages
 app/public/        manifeste, icônes et service worker (réseau d'abord, fichiers de l'application seulement)
 ```
@@ -52,7 +55,7 @@ Chaque fiche porte un identifiant unique, ses dates et son historique. Une suppr
 ## Sécurité et données
 
 - Chiffrement AES-GCM 256, clé dérivée de la phrase secrète par PBKDF2-SHA-256, 600 000 itérations. La phrase n'est stockée nulle part et ne peut pas être récupérée.
-- La politique de sécurité de la page interdit toute connexion réseau et tout script autre que celui du fichier.
+- Construite sans adresse de synchronisation, la page interdit toute connexion réseau ; construite avec, elle n'autorise que cette adresse. Elle interdit toujours tout script autre que celui du fichier.
 - Chaque écriture vérifie la révision dans la même transaction, ce qui empêche deux onglets de s'écraser.
 - Douze copies chiffrées au plus : une par jour de modification, et une avant chaque restauration.
 - La phrase secrète protège l'accès à l'appareil. Elle ne distingue pas les membres du foyer : il n'y a pas encore de comptes ni de droits individuels.
@@ -67,3 +70,11 @@ La version 1 n'est pas modifiée et garde son propre stockage (`localStorage`). 
 - `domain/series.ts` calcule la courbe de trésorerie ; son dernier point du mois courant égale l'indicateur « Fin de mois estimée » (testé).
 - Le mode découverte utilise `DemoSession`, en mémoire : aucune écriture dans le coffre.
 - Le manifeste et le service worker ne sont activés que sur un site ; un fichier ouvert localement s'en passe.
+
+## Version 3.0
+
+- Base : la version « Douk Family » fournie par l'utilisateur. Ses ajouts (Mon mois, liste à cocher, dépense non prévue, notes, assistant, budget partagé, entrée illustrée) sont repris dans la structure en couches.
+- Cocher un poste règle d'abord ses factures ouvertes, puis ses échéances prévues, puis crée le reste. Les écritures d'un même geste portent la même marque `quick`, ce qui permet de l'annuler en une fois.
+- `ui/explorer.tsx` : graphique « Évolution » en SVG, trois lectures (mois, poste, rythme), à la souris, au doigt et au clavier, avec tableau équivalent. Ses totaux viennent du moteur, sans recalcul propre à l'écran.
+- `CloudSession` et `OfflineSession` respectent l'interface `Store` de `vault.ts`. Le budget est chiffré avant l'envoi ; un conflit de révision est refusé. Hors connexion, la dernière copie chiffrée s'ouvre en lecture seule.
+- `demo.ts` contient uniquement des données fictives.

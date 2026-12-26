@@ -1,0 +1,75 @@
+/**
+ * Budget partagé, avec un serveur FICTIF qui imite les réponses attendues par l'application.
+ * Il ne prouve rien sur le vrai serveur : seul le côté application est vérifié.
+ * Construire d'abord : VITE_SYNC_URL=https://exemple.invalid npx vite build --outDir /tmp/partage ; puis ROOT=/tmp/partage node tests/e2e/partage.cjs
+ */
+const { chromium } = require('playwright')
+const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert'), crypto = require('crypto')
+const root = process.env.ROOT, PASS = 'mot de passe fictif', CODE = 'code-fictif', sha = (s) => crypto.createHash('sha256').update(s).digest('hex')
+const state = { home: null, devices: [], down: false, seen: [] }
+function api(b) {
+  const h = state.home, d = state.devices.find((x) => x.token && x.token === b.token), main = () => (d?.main ? null : [403, { error: 'main' }])
+  if (b.action === 'status') return [200, { first: !h, salt: h?.salt }]
+  if (b.action === 'setup' || b.action === 'login') {
+    if (b.action === 'setup') { if (b.code !== sha('activate|' + CODE)) return [403, { error: 'denied' }]; state.home = { salt: b.salt, proof: b.proof, blob: b.blob, rev: 1 } } else if (b.proof !== h.proof) return [403, { error: 'denied' }]
+    if (b.recover) { if (b.code !== sha('activate|' + CODE)) return [403, { error: 'denied' }]; state.devices = [] }
+    let x = state.devices.find((k) => k.id === b.device)
+    if (!x) { if (state.devices.length >= 4) return [403, { error: 'limit' }]; x = { id: b.device, main: !state.devices.length }; state.devices.push(x) }
+    x.label = b.label; x.token = crypto.randomUUID()
+    return [200, { blob: state.home.blob, rev: state.home.rev, token: x.token, owner: x.main, expiry: Date.parse('2027-01-01') }]
+  }
+  if (!d) return [401, { error: 'session' }]
+  if (b.action === 'read') return [200, { rev: h.rev, ...(h.rev > b.rev ? { blob: h.blob } : {}), devices: state.devices.map((x) => ({ id: x.id, label: x.label, main: x.main, me: x === d })) }]
+  if (b.action === 'save') { if (b.rev !== h.rev) return [409, { error: 'conflict' }]; h.blob = b.blob; h.rev++; return [200, { rev: h.rev }] }
+  if (b.action === 'change') { if (main()) return main(); if (b.proof !== h.proof) return [403, { error: 'password' }]; Object.assign(h, { salt: b.newSalt, proof: b.newProof, blob: b.blob, rev: h.rev + 1 }); state.devices = [d]; return [200, { rev: h.rev }] }
+  if (b.action === 'remove') { if (main()) return main(); state.devices = state.devices.filter((x) => x.id !== b.id); return [200, {}] }
+  if (b.action === 'logout') { d.token = null; return [200, {}] }
+  return [400, { error: 'server' }]
+}
+const results = []
+const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } catch (e) { results.push(['ÉCHOUÉ', n, String(e.message).split('\n').slice(0, 4).join(' ')]) } }
+;(async () => {
+  const server = http.createServer((q, r) => {
+    if (q.url === '/api/sync') { if (state.down) return q.socket.destroy(); let t = ''; q.on('data', (c) => (t += c)).on('end', () => { state.seen.push(t); const [s, x] = api(JSON.parse(t)); r.statusCode = s; r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(x)) }); return }
+    const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(fs.readFileSync(f))
+  }).listen(0)
+  const url = `http://localhost:${server.address().port}/`, browser = await chromium.launch(), errors = [], outside = []
+  const open = async () => { const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); await c.clock.install({ time: new Date('2026-12-25T10:00:00Z') }); const p = await c.newPage(); p.setDefaultTimeout(5000); p.on('dialog', (d) => d.accept()); p.on('pageerror', (e) => errors.push(e.message)); p.on('request', (q) => q.url().startsWith('http') && !q.url().startsWith(url) && outside.push(q.url())); await p.goto(url); return p }
+  const login = async (p, pass, label, user = 'Foyer') => { await p.getByLabel('Identifiant').fill(user); await p.getByLabel('Mot de passe', { exact: true }).fill(pass); if (label) await p.getByLabel('Nom de cet appareil').fill(label); await p.getByRole('button', { name: 'Se connecter' }).click() }
+  const flat = (s) => s.replace(/[\s\u00a0\u202f]+/g, ' ')
+  const spend = async (p, n, t) => { await p.locator('.tabs .plus').click(); await p.getByRole('button', { name: 'Dépense payée' }).click(); await p.locator('dialog [name=amount]').fill(n); await p.locator('dialog [name=categoryId]').selectOption('cat-divers'); await p.locator('dialog [name=title]').fill(t) }
+  const ok = async (p) => { await p.getByRole('button', { name: 'Enregistrer', exact: true }).click(); await p.locator('dialog').waitFor({ state: 'detached' }) }
+  const ops = async (p) => { await p.locator('.tabs button', { hasText: 'Opérations' }).click(); return flat(await p.locator('main').innerText()) }
+  let a = await open(), b
+  await test('Activation : code erroné refusé, puis foyer créé', async () => {
+    await a.getByLabel('Identifiant').fill('Foyer'); await a.getByLabel('Code privé').fill('faux'); await a.getByLabel('Mot de passe', { exact: true }).fill(PASS); await a.getByLabel('Confirmer').fill(PASS); await a.getByRole('button', { name: 'Activer le foyer' }).click(); await a.getByText('code incorrect').waitFor()
+    await a.getByLabel('Code privé').fill(CODE); await a.getByRole('button', { name: 'Activer le foyer' }).click(); await a.locator('.top').waitFor(); await a.getByRole('button', { name: /Créer un premier compte/ }).click(); await a.locator('dialog').getByLabel('Nom du compte').fill('BanqueSecrete'); await a.locator('dialog').getByLabel('Solde d’ouverture').fill('100000'); await ok(a)
+  })
+  await test('Second appareil : mauvais mot de passe refusé, puis même budget', async () => {
+    b = await open(); await login(b, 'mauvais mot de passe', 'Tablette'); await b.getByText('mot de passe ou code incorrect').waitFor(); await login(b, PASS, 'Tablette'); await b.locator('.dk').waitFor(); await spend(b, '2000', 'Depuis tablette'); await ok(b)
+  })
+  await test('Mise à jour reçue par le premier appareil sans recharger', async () => { await ops(a); await a.clock.runFor(21_000); await a.getByText('Depuis tablette').waitFor() })
+  await test('Saisies simultanées : conflit signalé, aucune opération perdue', async () => {
+    await spend(a, '300', 'Telephone'); await spend(b, '400', 'Tablette2'); await ok(b); await a.getByRole('button', { name: 'Enregistrer', exact: true }).click(); await a.getByText('modifié sur un autre appareil').waitFor(); await ok(a); const t = await ops(a); for (const x of ['Depuis tablette', 'Telephone', 'Tablette2']) assert(t.includes(x), x)
+  })
+  await test('Coupure pendant une saisie : échec annoncé, saisie conservée, puis enregistrée', async () => {
+    await spend(a, '500', 'Coupure'); state.down = true; await a.getByRole('button', { name: 'Enregistrer', exact: true }).click(); await a.getByText('Rien n’a été enregistré').waitFor(); state.down = false; await ok(a); assert.equal((await ops(a)).split('Coupure').length, 2)
+  })
+  await test('Hors connexion : dernière version consultable, aucune écriture possible', async () => {
+    state.down = true; await a.reload(); await a.getByText('Le budget partagé est injoignable').waitFor(); await a.getByLabel('Mot de passe', { exact: true }).fill(PASS); await a.getByRole('button', { name: 'Consulter la dernière version' }).click(); await a.getByText('lecture seule').waitFor(); assert((await ops(a)).includes('Coupure'))
+    await spend(a, '9', 'Interdit'); await a.getByRole('button', { name: 'Enregistrer', exact: true }).click(); await a.getByText('reconnectez-vous pour enregistrer').waitFor(); state.down = false; await a.reload(); await login(a, PASS); await a.locator('.dk').waitFor(); assert(!(await ops(a)).includes('Interdit'))
+  })
+  await test('Appareils : liste, retrait par le principal, appareil retiré verrouillé', async () => {
+    await a.locator('.dknet').click(); await a.getByText('Appareils : 2 sur 4').waitFor(); await a.getByRole('button', { name: 'Retirer' }).click(); await a.getByText('Appareils : 1 sur 4').waitFor(); await a.getByRole('button', { name: 'Fermer' }).click(); await b.clock.runFor(21_000); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
+  })
+  await test('Mot de passe changé : l’ancien est refusé, le budget est intact', async () => {
+    await a.locator('.dknet').click(); await a.getByRole('button', { name: 'Changer le mot de passe' }).click(); await a.getByLabel('Mot de passe actuel').fill(PASS); await a.getByLabel('Nouveau mot de passe').fill('autre mot fictif'); await a.getByLabel('Confirmer').fill('autre mot fictif'); await a.getByRole('button', { name: 'Changer', exact: true }).click(); await a.locator('dialog').waitFor({ state: 'detached' })
+    await a.locator('.locknow').click(); await login(a, PASS); await a.getByText('mot de passe ou code incorrect').waitFor(); await login(a, 'autre mot fictif'); await a.locator('.dk').waitFor(); assert((await ops(a)).includes('Coupure'))
+  })
+  await test('Le serveur ne reçoit ni donnée, ni mot de passe, ni code en clair', async () => { const all = state.seen.join('\n'); assert(state.seen.length > 20); for (const w of ['BanqueSecrete', 'tablette"', 'Coupure', PASS, CODE, 'autre mot', 'foyer']) assert(!all.includes(w), w) })
+  await test('Aucun contact extérieur, aucune erreur JavaScript', async () => { assert.deepEqual(outside, []); assert.deepEqual(errors, []) })
+  await browser.close(); server.close()
+  for (const r of results) console.log(r.join(' | '))
+  const ko = results.filter((r) => r[0] === 'ÉCHOUÉ').length
+  console.log(`${results.length - ko}/${results.length} réussis`); process.exit(ko ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(1) })

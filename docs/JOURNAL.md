@@ -1,6 +1,23 @@
 # Journal de développement
 
-## État au 25 décembre 2026 : version 2.1, « Gestion Douk family »
+## 26 décembre 2026 : version 3.0, « Douk Family »
+
+L'utilisateur a fourni sa propre version améliorée et demandé un audit, un graphique impeccable et plus d'interactivité. Sa version sert de base : ses ajouts sont conservés, les défauts constatés sont corrigés.
+
+| Fonction | Statut |
+|---|---|
+| Mon mois : liste à cocher, montant partiel, date, dépense non prévue, annulation, notes | TERMINÉE ET TESTÉE |
+| Graphique « Évolution » : mois par mois, par poste, rythme du mois ; 3, 6 ou 12 mois ; accès aux opérations | TERMINÉE ET TESTÉE |
+| Assistant local par règles (pas une IA) | TERMINÉE ET TESTÉE |
+| Budget partagé entre appareils, récupération, consultation hors connexion | TERMINÉE ET TESTÉE avec un serveur fictif ; serveur réel NON TESTÉ |
+
+Corrections : « 15.000 » saisi en FCFA vaut 15 000 ; un montant FCFA à décimales est refusé avec un message ; pas de prévision affichée sans budget ; cocher un poste règle sa facture ouverte au lieu d'ajouter une dépense ; plusieurs salaires du mois sont additionnés ; un paiement d'un mois passé peut être daté ; aucune enveloppe n'est modifiée à l'ouverture ; installation et usage hors connexion rétablis.
+
+Tests : 59 unitaires sur 59 ; 53 parcours sur 53 (Chromium, téléphone et ordinateur émulés) ; 10 parcours du mode partagé sur 10 avec serveur fictif. Non exécuté : Safari, Firefox, téléphones réels, lecteur d'écran, serveur réel.
+
+Décision de l'utilisateur, 26 décembre 2026 : publier avec le budget partagé. La page de `v2/` contient donc l'adresse du serveur. Un budget déjà tenu sur un appareil y reste proposé en premier. L'essai entre deux appareils avec le serveur réel reste à faire.
+
+## 25 décembre 2026 : version 2.1, « Gestion Douk family »
 
 Refonte de l'interface demandée par l'utilisateur, qui jugeait la 2.0 trop proche de l'application d'origine : menu latéral et barre de téléphone, tableau de bord avec courbe et graphiques, écrans Salaires, Projets, Devises et Catégories, calendrier, saisie en série, mise en route, mode découverte, installation et usage hors connexion.
 
@@ -51,4 +68,4 @@ Le fichier `app/tests/fixtures/sauvegarde-v1-fictive.json` a été exporté par 
 
 ## Prochaine tâche
 
-Valider l'adoption de la version 2 et l'architecture de partage, puis unité 2 : dettes, budgets par personne, import CSV.
+Essayer le budget partagé avec le serveur réel, puis unité 2 : dettes, budgets par personne, import CSV.

@@ -48,7 +48,7 @@ export function demoDoc(today: ISODate): Doc {
       put('transfers', { fromId: 'd-banque', toId: 'd-epargne', date: top, sent: 150_000 + i * 10_000, fees: 0, received: 150_000 + i * 10_000, rateSource: '', note: '' })
       put('transfers', { fromId: 'd-banque', toId: 'd-urgence', date: top, sent: 40_000, fees: 0, received: 40_000, rateSource: '', note: '' })
     }
-    spend('Marché de la semaine', 'cat-marche', 62_000 + v, `${m}-06`, 'd-cash'); spend('Supermarché', 'cat-alimentation', 74_000 - v, `${m}-09`)
+    spend('Marché de la semaine', 'cat-marche', 62_000 + v, `${m}-06`, 'd-cash'); spend('Supermarché', 'cat-alimentation', 74_000 + 2 * v, `${m}-09`)
     spend('SODECI', 'cat-eau', 14_000 + Math.round(v / 3), `${m}-10`, 'd-momo'); spend('Carburant', 'cat-carburant', 45_000, `${m}-11`)
     spend('Pharmacie', 'cat-pharmacie', 9_000 + Math.abs(v), `${m}-08`, 'd-momo'); spend('Sortie en famille', 'cat-loisirs', 38_000 + v, `${m}-14`)
   }

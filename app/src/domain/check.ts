@@ -73,5 +73,7 @@ export function checkDoc(input: unknown): Doc {
   ok(s && cur(s.displayCurrency) && text(s.timezone) && ['historique', 'rapport'].includes(s.valuation)
     && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
   try { new Date().toLocaleString('fr', { timeZone: s.timezone }) } catch { fail('fuseau horaire') }
+  const notes = d.monthNotes ?? {}
+  ok(typeof notes === 'object' && !Array.isArray(notes) && Object.entries(notes).every(([m, t]) => isMonth(m) && text(t)), 'notes du mois')
   return d
 }

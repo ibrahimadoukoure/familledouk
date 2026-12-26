@@ -6,16 +6,16 @@ import { balance, isStale, live, rateAt } from '../domain/engine'
 import { restore, save, setSettings } from '../domain/commands'
 import { convertLegacy, legacyPeople, type LegacyReport, type OldData } from '../domain/legacy'
 import type { Base, CollectionName, Doc, Member, Settings } from '../domain/types'
-import { makeBackup, openSnapshot, readBackup, snapshots, type Snapshot } from '../services/vault'
+import { makeBackup, openSnapshot, readBackup, type Snapshot } from '../services/vault'
 import { CategoryForm, DeleteButton, RateForm } from './forms'
 import { Pick, Sheet, Text, useSubmit } from './kit'
 import { download, markBackup } from './files'
-import { errorsOf, useApp } from './state'
+import { APP, errorsOf, useApp } from './state'
 import { Section } from './parts'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 2.1'
+export const VERSION = 'version 3.0'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
@@ -99,15 +99,15 @@ function SnapshotForm({ snap }: { snap: Snapshot }) {
   }}><p>{snap.reason}, état du {new Date(snap.savedAt).toLocaleString('fr-FR')}.</p>
     {doc ? <Preview doc={doc} today={today} /> : <Text label="Phrase secrète en vigueur à cette date" name="pass" type="password" value={pass} set={setPass} errors={errors} />}</Sheet>
 }
-function PassForm() {
+export function PassForm() {
   const { session, close, toast } = useApp()
   const [f, setF] = useState({ old: '', a: '', b: '' }), [errors, setErrors] = useState({}), [busy, setBusy] = useState(false)
-  return <Sheet title="Changer la phrase secrète" submit="Changer" errors={errors} busy={busy} dirty={false} onSubmit={async () => {
+  return <Sheet title={session.shared ? 'Changer le mot de passe' : 'Changer la phrase secrète'} submit="Changer" errors={errors} busy={busy} dirty={false} onSubmit={async () => {
     if (f.a.trim().length < PASS_MIN) return setErrors({ a: `${PASS_MIN} caractères au minimum.` })
     if (f.a !== f.b) return setErrors({ b: 'Les deux saisies diffèrent.' })
     setBusy(true)
-    try { await session.changePassphrase(f.old, f.a); close(); toast('Phrase secrète changée.') } catch (e) { setErrors(errorsOf(e)) } finally { setBusy(false) }
-  }}>{([['old', 'Phrase actuelle'], ['a', 'Nouvelle phrase'], ['b', 'Confirmer']] as const).map(([k, l]) => <Text key={k} label={l} name={k} type="password" value={f[k]} set={(v) => setF({ ...f, [k]: v })} errors={errors} />)}</Sheet>
+    try { await session.changePassphrase(f.old, f.a); close(); toast(session.shared ? 'Mot de passe changé. Les autres appareils devront se reconnecter.' : 'Phrase secrète changée.') } catch (e) { setErrors(errorsOf(e)) } finally { setBusy(false) }
+  }}>{session.shared && <p>Les autres appareils seront déconnectés et devront utiliser le nouveau mot de passe.</p>}{([['old', session.shared ? 'Mot de passe actuel' : 'Phrase actuelle'], ['a', session.shared ? 'Nouveau mot de passe' : 'Nouvelle phrase'], ['b', 'Confirmer']] as const).map(([k, l]) => <Text key={k} label={l} name={k} type="password" value={f[k]} set={(v) => setF({ ...f, [k]: v })} errors={errors} />)}</Sheet>
 }
 
 function useSettings() {
@@ -146,7 +146,7 @@ export function SettingsScreen() {
   const { doc, mutate, show, toast, session, go } = useApp()
   const s = doc.settings
   const [snaps, setSnaps] = useState<Snapshot[]>([])
-  useEffect(() => { if (!session.demo) void snapshots().then(setSnaps) }, [doc, session])
+  useEffect(() => { void session.copies?.().then(setSnaps, () => {}) }, [doc, session])
   const { patch, num } = useSettings()
   const country = (c: string) => patch(c === 'CA' ? { country: 'CA', timezone: 'America/Toronto', displayCurrency: 'CAD' } : { country: 'CI', timezone: 'Africa/Abidjan', displayCurrency: 'XOF' },
     (d) => c === 'CA' ? { ...d, categories: [...d.categories, ...canadaCategories().filter((x) => !d.categories.some((y) => y.id === x.id))] } : d)
@@ -158,12 +158,12 @@ export function SettingsScreen() {
     </Section>
     <Section title="Foyer" action={<button className="soft" onClick={() => show(<MemberForm />)}>+ Personne</button>}>{live(doc.members).map((m) => <button className="line" key={m.id} onClick={() => show(<MemberForm key={m.id} member={m} />)}><span><b>{m.name}</b><small>{m.common ? 'Opérations communes' : 'Membre'}</small></span></button>)}</Section>
     {session.demo ? <Section title="Sauvegardes"><p>Indisponibles avec les données d’exemple. Quittez la découverte pour créer ou restaurer votre budget.</p></Section> : <Section title="Sauvegardes" action={<span className="actions"><button className="cta small" onClick={() => show(<ExportForm />)}>Exporter</button><button className="soft" onClick={() => show(<ImportForm />)}>Restaurer</button></span>}>
-      <p>Vos données ne vivent que dans ce navigateur. Exportez une sauvegarde chaque semaine et gardez-la ailleurs : effacer les données du navigateur efface tout, copies automatiques comprises.</p>
+      <p>{session.shared ? 'Le budget partagé est gardé chiffré sur le serveur, avec des copies sur cet appareil. Exportez tout de même une sauvegarde chaque mois : c’est la seule que vous maîtrisez entièrement.' : 'Vos données ne vivent que dans ce navigateur. Exportez une sauvegarde chaque semaine et gardez-la ailleurs : effacer les données du navigateur efface tout, copies automatiques comprises.'}</p>
       {snaps.length > 0 && <details><summary>Copies automatiques ({snaps.length})</summary>{snaps.map((x) => <button className="line" key={x.id} onClick={() => show(<SnapshotForm key={x.id} snap={x} />)}><span><b>{new Date(x.savedAt).toLocaleString('fr-FR')}</b><small>{x.reason}</small></span></button>)}</details>}</Section>}
-    <Section title="Sécurité et alertes" action={!session.demo && <button className="soft" onClick={() => show(<PassForm />)}>Phrase secrète</button>}><div className="two">{num('Verrouiller après (minutes)', 'lockMinutes')}{num('Alerter avant l’échéance (jours)', 'alertDays')}</div></Section>
+    <Section title="Sécurité et alertes" action={!session.demo && !session.readonly && <button className="soft" onClick={() => show(<PassForm />)}>{session.shared ? 'Mot de passe' : 'Phrase secrète'}</button>}><div className="two">{num('Verrouiller après (minutes)', 'lockMinutes')}{num('Alerter avant l’échéance (jours)', 'alertDays')}</div></Section>
     {trash.length > 0 && <Section title="Corbeille"><details><summary>{trash.length} fiche{trash.length > 1 ? 's' : ''}</summary>{trash.map(({ n, l, x }) => <div className="bill" key={x.id}><span className="line"><span><b>{x.title ?? x.name ?? x.reason ?? l}</b><small>{l} · supprimé le {new Date(x.deletedAt!).toLocaleDateString('fr-FR')}</small></span></span>
       <button className="soft" onClick={async () => { const e = await mutate((d, c) => restore(d, n, x.id, c), 'Fiche restaurée.'); if (e) toast(Object.values(e)[0]!) }}>Restaurer</button></div>)}</details></Section>}
-    <Section title="À propos"><p>Gestion Douk family, {VERSION}. Vos données restent sur cet appareil : l’application ne se connecte à aucun service.</p>
+    <Section title="À propos"><p>{APP}, {VERSION}. {session.shared || session.readonly ? 'Budget partagé : seul un texte chiffré est envoyé au serveur du foyer.' : 'Vos données restent sur cet appareil.'}</p>
       <span className="actions"><button className="soft" onClick={() => go('devises')}>Devises et taux</button><button className="soft" onClick={() => go('categories')}>Catégories</button></span></Section>
   </>
 }

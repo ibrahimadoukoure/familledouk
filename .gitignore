@@ -8,3 +8,4 @@ app/playwright-report/
 *.csv
 *.xlsx
 .env*
+!app/.env.production

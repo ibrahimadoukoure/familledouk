@@ -1,11 +1,11 @@
-# Gestion Douk family
+# Douk Family
 
 Application de gestion financière familiale en FCFA (XOF) et en dollars canadiens (CAD).
 
 | Emplacement | Contenu |
 |---|---|
 | `index.html` | Version 1, en service, inchangée |
-| `v2/` | Version 2.1 construite : `index.html` est autonome, les autres fichiers servent à l'installation et au mode hors connexion |
+| `v2/` | Version 3.0 construite : `index.html` est autonome, les autres fichiers servent à l'installation et au mode hors connexion |
 | `app/` | Code source et tests de la version 2 |
 | `docs/` | Architecture et journal de développement |
 
@@ -20,8 +20,12 @@ npm ci
 npm run dev      # développement
 npm test         # tests unitaires
 npm run build    # vérifie les types et produit ../v2/index.html
-npm run e2e      # PART=1 et PART=2 permettent de lancer les deux moitiés en parallèle
+npm run e2e      # PART=1, PART=2 et PART=3 permettent de lancer les trois parties en parallèle
                  # parcours navigateur sur le fichier construit (Playwright et Chromium requis)
 ```
+
+### Budget partagé
+
+L'adresse du serveur de synchronisation est lue dans `app/.env.production` à la construction et devient lisible dans la page. Sans adresse (`VITE_SYNC_URL= npm run build`), l'application est entièrement locale et la page interdit toute connexion. Le serveur ne fait pas partie de ce dépôt. `tests/e2e/partage.cjs` vérifie ce mode avec un serveur fictif ; `ROOT` désigne le dossier construit.
 
 `v2/` est généré : modifier `app/src`, puis relancer `npm run build` avant de committer.

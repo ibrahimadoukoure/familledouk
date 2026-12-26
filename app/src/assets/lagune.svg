@@ -1,0 +1,20 @@
+<svg viewBox="0 0 660 260" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="s" x2=".2" y2="1"><stop stop-color="#123b46"/><stop offset=".52" stop-color="#367974"/><stop offset="1" stop-color="#ffbe74"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#0b3338"/><stop offset="1" stop-color="#0b3338" stop-opacity="0"/></linearGradient>
+<linearGradient id="w" x2="0" y2="1"><stop stop-color="#79bdac"/><stop offset="1" stop-color="#0c4a50"/></linearGradient>
+<path id="p" fill="#082e31" d="M-5 130Q5 68 0 0Q-20 -14 -59 19Q-43 -19 -4 -6Q-27 -34 -55 -26Q-20 -46 1 -7Q7 -45 42 -43Q18 -34 5 -7Q36 -30 62 1Q31 -12 7 -1Q38 -2 40 39Q22 7 4 3Q14 80 6 130ZM-1 1Q-24 10 -25 42Q-31 10 -1 1"/>
+</defs>
+<path fill="url(#s)" d="M0 0H660V260H0z"/>
+<g fill="#ffda89"><circle cx="381" cy="122" r="76" opacity=".08"/><circle cx="381" cy="122" r="62" opacity=".14"/><circle cx="381" cy="122" r="50"/><circle cx="212" cy="62" r="2"/><circle cx="526" cy="52" r="1"/><circle cx="312" cy="31" r="1.6"/><circle cx="469" cy="78" r="1.4"/></g>
+<path fill="#69a694" d="M0 195Q114 77 251 141T502 133T660 89V230H0Z"/>
+<path fill="#347d76" d="M0 172Q101 74 279 161T660 105V234H0Z"/>
+<path fill="#145054" d="M0 174Q151 121 248 170T463 165T660 132V260H0Z"/>
+<path fill="url(#w)" d="M0 188H660V260H0Z"/>
+<path stroke="#ffe4a4" opacity=".75" stroke-linecap="round" stroke-width="2" d="M319 193h108m-79 6h51m-84 7h69m-43 9h24m-89 7h48m-73 -17h25m-74 28h67"/>
+<path fill="#103f40" d="M197 260Q407 190 485 204T660 166V260Z"/>
+<use href="#p" transform="translate(573 88) scale(1.1) rotate(6)"/><use href="#p" transform="translate(618 135) scale(.64) rotate(-7)"/><use href="#p" transform="translate(415 144) scale(.55)"/>
+<path fill="#f9e5bf" d="M448 210V166L478 134L510 165V210Z"/><path fill="#ce8449" d="M510 166H553V211H510Z"/><path fill="#092e33" d="M436 170L475 129H528L565 170H505L476 141L448 170Z M462 181H478V212H462Z"/><path fill="#ffdc80" d="M518 178H529V193H518ZM535 178H546V193H535Z"/>
+<path fill="#082f34" d="M237 260Q377 194 513 207T660 199V260Z"/>
+<path d="M240 85q8 -3 15 5q2 -10 15 -11m-1 -16q6 -2 11 4q5 -7 12 -6" fill="none" stroke="#0b353c" stroke-width="2.6"/>
+<path fill="url(#fade)" d="M0 0H229V260H0Z"/></svg>
