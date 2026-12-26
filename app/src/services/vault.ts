@@ -30,7 +30,7 @@ export const exists = async () => !!(await read())
 
 async function write(next: Stored, expected: number | null, reason: string | null) {
   const tx = (await db()).transaction(['vault', 'snapshots'], 'readwrite')
-  const done = new Promise<void>((ok, ko) => { tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => ko(tx.error ?? new ConflictError()) })
+  const done = new Promise<void>((ok, ko) => { tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => ko(tx.error ?? new ConflictError('Le budget a été modifié dans un autre onglet.')) })
   done.catch(() => {})
   const vault = tx.objectStore('vault'), snaps = tx.objectStore('snapshots')
   const current = await get(vault.get('main') as IDBRequest<Stored | undefined>)
@@ -48,9 +48,14 @@ async function write(next: Stored, expected: number | null, reason: string | nul
 /** Ce que l'interface attend d'une session, chiffrée ou d'essai. */
 export interface Store {
   readonly demo: boolean
+  /** Budget partagé entre appareils : voir cloud.ts. */
+  readonly shared?: boolean
+  readonly readonly?: boolean
   save(doc: Doc, reason?: string | null): Promise<void>
   reload(): Promise<Doc>
   changePassphrase(current: string, next: string): Promise<void>
+  /** Copies automatiques gardées sur l'appareil. */
+  copies?(): Promise<Snapshot[]>
 }
 /** Mode découverte : tout reste en mémoire, rien n'est écrit sur l'appareil. */
 export class DemoSession implements Store {
@@ -64,6 +69,7 @@ export class DemoSession implements Store {
 /** Session ouverte. La clé reste en mémoire, non exportable, et disparaît au verrouillage. */
 export class Session implements Store {
   readonly demo = false
+  copies = snapshots
   private constructor(private key: CryptoKey, private salt: string, private rev: number) {}
 
   static async create(passphrase: string, doc: Doc): Promise<Session> {
@@ -124,5 +130,6 @@ export async function readBackup(text: string, passphrase: string): Promise<Back
 export async function openSnapshot(s: Snapshot, passphrase: string): Promise<Doc> {
   let raw: unknown
   try { raw = await open(s, await deriveKey(passphrase, s.salt)) } catch { throw new PassphraseError('Phrase secrète en vigueur à cette date incorrecte.') }
-  return checkDoc(raw)
+  // Une copie du budget partagé range le document sous `data`.
+  return checkDoc((raw as { data?: unknown })?.data ?? raw)
 }

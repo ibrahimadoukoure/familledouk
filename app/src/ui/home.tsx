@@ -14,7 +14,7 @@ import { ChargesForm, SalaryForm } from './setup'
 import { Total, useApp } from './state'
 
 const HIDDEN = 'douk-etapes-masquees'
-function Steps() {
+export function Steps() {
   const { doc, today, show, go } = useApp()
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) === '1')
   const month = monthOf(today), currency = doc.settings.country === 'CA' ? 'CAD' : 'XOF', accounts = live(doc.accounts).length > 0, rec = live(doc.recurring)

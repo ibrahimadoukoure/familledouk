@@ -39,6 +39,8 @@ export interface Payment {
   /** Montant réellement débité ou crédité, dans la devise du compte. Égal à `amount` si même devise. */
   accountAmount: number
   method: string
+  /** Lot d'une saisie faite depuis « Mon mois » : permet de l'annuler d'un geste. `true` : ancien format. */
+  quick?: string | true
 }
 /** Dépense, facture ou revenu. Le statut n'est jamais stocké : il se déduit des paiements. */
 export interface Entry extends Base {
@@ -47,6 +49,8 @@ export interface Entry extends Base {
   nature: Nature; obligatory: boolean; unplanned: boolean
   payments: Payment[]; note: string
   recurringId?: string; occurrence?: ISODate; expected?: number
+  /** Lot qui a créé la fiche, si elle vient de « Mon mois ». */
+  quick?: string | true
 }
 
 export type Frequency = 'hebdo' | 'mensuel' | 'trimestriel' | 'annuel' | 'perso'
@@ -101,8 +105,12 @@ export interface Doc {
   recurring: Recurring[]; transfers: Transfer[]; adjustments: Adjustment[]
   budgets: Budget[]; goals: Goal[]; rates: Rate[]
   settings: Settings
+  /** Notes libres par mois. Aucun effet sur les calculs. */
+  monthNotes?: Record<Month, string>
+  /** Repère laissé par une version intermédiaire ; conservé tel quel, sans effet. */
+  healthV1?: boolean
 }
-export type Collections = Omit<Doc, 'schema' | 'settings'>
+export type Collections = Omit<Doc, 'schema' | 'settings' | 'monthNotes' | 'healthV1'>
 export type CollectionName = keyof Collections
 export type RecordOf<K extends CollectionName> = Collections[K][number]
 export type Draft<T> = Omit<T, keyof Base> & { id?: string }

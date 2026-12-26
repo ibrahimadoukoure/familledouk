@@ -4,7 +4,7 @@ import { format, type Currency } from '../domain/money'
 import { showDate, showMonth, type Month } from '../domain/dates'
 import type { Point } from '../domain/series'
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(0)
   useEffect(() => {
     const o = new ResizeObserver(([e]) => setW(Math.round(e!.contentRect.width)))
@@ -21,7 +21,7 @@ export function ticks(min: number, max: number, n = 4): number[] {
   for (let v = Math.floor(lo / step) * step; v < hi + step || out.length < 2; v += step) out.push(v)
   return out
 }
-function compact(minor: number, c: Currency): string {
+export function compact(minor: number, c: Currency): string {
   const v = c === 'CAD' ? minor / 100 : minor, a = Math.abs(v)
   const s = a >= 1e6 ? `${+(a / 1e6).toFixed(2)} M` : a >= 1e3 ? `${+(a / 1e3).toFixed(1)} k` : String(+a.toFixed(2))
   return (v < 0 ? '−' : '') + s.replace('.', ',')

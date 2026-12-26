@@ -1,13 +1,13 @@
 {
-  "name": "Gestion Douk family",
-  "short_name": "Douk family",
+  "name": "Douk Family",
+  "short_name": "Douk Family",
   "description": "Budget du foyer en FCFA et en dollars canadiens",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6f3",
-  "theme_color": "#0f4a42",
+  "background_color": "#f1f6f5",
+  "theme_color": "#0b3538",
   "icons": [
     { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" }

@@ -1,78 +1,47 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeftRight, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
 import { LABEL, CURRENCIES } from './domain/money'
 import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
-import { emptyDoc } from './domain/defaults'
-import { demoDoc } from './domain/demo'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
-import { ConflictError, DemoSession, exists, Session, type Store } from './services/vault'
+import { CloudSession, LOCK_EVENT } from './services/cloud'
+import { ConflictError, type Store } from './services/vault'
 import { installable } from './services/install'
+import { Devices } from './ui/devices'
 import { AddMenu } from './ui/forms'
+import { Gate } from './ui/gate'
 import { Home } from './ui/home'
 import { Incomes } from './ui/income'
-import { Sheet, Text } from './ui/kit'
+import { Sheet } from './ui/kit'
 import { Projects } from './ui/projects'
-import { Categories, Currencies, PASS_MIN, SettingsScreen, VERSION } from './ui/settings'
-import { Ctx, errorsOf, useApp, type App, type View } from './ui/state'
+import { Categories, Currencies, SettingsScreen, VERSION } from './ui/settings'
+import { Simple } from './ui/simple'
+import { APP, Ctx, errorsOf, useApp, type App, type View } from './ui/state'
 import { Accounts, BudgetScreen, Charges, Journal, Reports } from './ui/views'
 
-const APP = 'Gestion Douk family'
 const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
-  { group: 'Au quotidien', items: [['accueil', 'Accueil', House], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
+  { group: 'Au quotidien', items: [['simple', 'Mon mois', ListChecks], ['accueil', 'Vue détaillée', House], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
   { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['projets', 'Épargne et projets', Target], ['bilan', 'Bilan', ChartColumn]] },
   { group: 'Configuration', items: [['devises', 'Devises et taux', Coins], ['categories', 'Catégories', Tags], ['reglages', 'Réglages', Settings2]] },
 ]
-const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['accueil', 'journal', 'budget']
+const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['simple', 'journal', 'budget']
 const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View, string>
-const SCREENS: Record<View, () => React.ReactNode> = { accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, devises: Currencies, categories: Categories, reglages: SettingsScreen }
-const MONTHLY: View[] = ['accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
+const SCREENS: Record<View, () => React.ReactNode> = { simple: Simple, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, devises: Currencies, categories: Categories, reglages: SettingsScreen }
+const MONTHLY: View[] = ['simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
 installable()
 
 function Root() {
-  const [state, setState] = useState<'chargement' | 'nouveau' | 'verrouille' | 'indisponible'>('chargement')
   const [open, setOpen] = useState<{ session: Store; doc: Doc } | null>(null)
-  const check = useCallback(() => {
-    setOpen(null)
-    if (!globalThis.crypto?.subtle) return setState('indisponible')
-    exists().then((e) => setState(e ? 'verrouille' : 'nouveau'), () => setState('indisponible'))
-  }, [])
-  useEffect(check, [check])
-  return open ? <Main session={open.session} first={open.doc} lock={check} /> : <Gate state={state} enter={setOpen} />
-}
-
-function Gate({ state, enter }: { state: string; enter: (x: { session: Store; doc: Doc }) => void }) {
-  const [a, setA] = useState(''), [b, setB] = useState(''), [errors, setErrors] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
-  const fresh = state === 'nouveau'
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (fresh && a.trim().length < PASS_MIN) return setErrors({ a: `Choisissez au moins ${PASS_MIN} caractères, par exemple quatre mots sans lien.` })
-    if (fresh && a !== b) return setErrors({ b: 'Les deux saisies diffèrent.' })
-    setBusy(true); setErrors({})
-    try {
-      if (fresh) { const doc = emptyDoc(); enter({ session: await Session.create(a, doc), doc }) } else enter(await Session.unlock(a))
-    } catch (x) { setErrors({ a: errorsOf(x)._! }); setBusy(false) }
-  }
-  return <main className="entry"><div className="brand"><img src={logo} alt="" />{APP}</div>
-    <section className="safe"><form onSubmit={submit} noValidate>
-      <h1>{fresh ? 'Créer le budget du foyer' : 'Bon retour'}</h1>
-      {state === 'chargement' ? <p>Ouverture…</p> : state === 'indisponible' ? <p role="alert" className="error">Ce navigateur bloque le stockage ou le chiffrement. Ouvrez l’application en HTTPS, hors navigation privée.</p> : <>
-        <p>{fresh ? 'Vos données sont chiffrées sur cet appareil avec votre phrase secrète. Il n’existe aucun moyen de la récupérer : notez-la en lieu sûr.' : 'Saisissez votre phrase secrète.'}</p>
-        <Text label="Phrase secrète" name="a" type="password" auto={fresh ? 'new-password' : 'current-password'} value={a} set={setA} errors={errors} max={200} />
-        {fresh && <Text label="Confirmer" name="b" type="password" auto="new-password" value={b} set={setB} errors={errors} max={200} />}
-        <button className="cta wide" disabled={busy}>{busy ? 'Vérification…' : fresh ? 'Créer' : 'Déverrouiller'}</button></>}
-    </form>
-      <div className="try"><button className="soft wide" onClick={() => { const doc = demoDoc(todayIn('Africa/Abidjan')); enter({ session: new DemoSession(doc), doc }) }}>Découvrir avec des données d’exemple</button>
-        <p>Foyer fictif : rien n’est enregistré{state === 'verrouille' ? ' et votre budget n’est pas touché' : ''}.</p></div></section>
-    <p className="version">{APP}, {VERSION}</p></main>
+  const lock = useCallback(() => setOpen((o) => { if (o?.session instanceof CloudSession) o.session.end(); return null }), [])
+  return open ? <Main session={open.session} first={open.doc} lock={lock} /> : <Gate enter={setOpen} />
 }
 
 function Main({ session, first, lock }: { session: Store; first: Doc; lock: () => void }) {
-  const [doc, setDoc] = useState(first), [view, setView] = useState<View>('accueil'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState('')
+  const [doc, setDoc] = useState(first), [view, setView] = useState<View>('simple'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState('')
   const current = useRef(first), writing = useRef(false)
   const zone = doc.settings.timezone
   const [today, setToday] = useState(() => todayIn(zone)), [month, setMonth] = useState(() => monthOf(todayIn(zone)))
@@ -106,13 +75,38 @@ function Main({ session, first, lock }: { session: Store; first: Doc; lock: () =
     } catch (e) {
       if (e instanceof ConflictError) {
         try { current.current = await session.reload(); setDoc(current.current) } catch (x) { return errorsOf(x) }
-        return { _: 'Le budget a été modifié dans un autre onglet. Les données viennent d’être relues : vérifiez puis enregistrez à nouveau.' }
+        return { _: `${e.message || 'Le budget a été modifié ailleurs.'} Les données viennent d’être relues : vérifiez puis enregistrez à nouveau.` }
       }
       return errorsOf(e)
     } finally { writing.current = false }
   }
+  const cloud = session instanceof CloudSession ? session : null
+  const sync: App['sync'] = useCallback(async () => {
+    if (!cloud) return []
+    const r = await cloud.pull()
+    if (r.doc) { current.current = r.doc; setDoc(r.doc) }
+    return r.devices
+  }, [cloud])
+  const [online, setLink] = useState('')
+  const typing = form !== null
+  // Budget partagé : relu à l'ouverture, au retour sur la page et toutes les 20 s, jamais pendant une saisie. Le serveur refuse de toute façon une version dépassée.
+  useEffect(() => {
+    if (!cloud) return
+    let alive = true, busy = false
+    const tick = async () => {
+      if (Date.now() >= cloud.expiry) return lock()
+      if (busy || document.hidden || writing.current) return
+      if (typing || document.activeElement?.matches('input:not([type=checkbox]),select,textarea')) return setLink('En pause pendant la saisie')
+      busy = true
+      try { await sync(); if (alive) setLink('À jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) } catch { if (alive) setLink('Hors ligne') } finally { busy = false }
+    }
+    const refused = (e: Event) => { if (cloud.owns((e as CustomEvent).detail)) lock() }
+    void tick(); const t = setInterval(tick, 20_000)
+    document.addEventListener('visibilitychange', tick); window.addEventListener('online', tick); window.addEventListener(LOCK_EVENT, refused)
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', tick); window.removeEventListener('online', tick); window.removeEventListener(LOCK_EVENT, refused) }
+  }, [cloud, sync, typing, lock])
   const go: App['go'] = (v, f = {}) => { setFilters(f); setView(v); setVisit((n) => n + 1); setForm(null); window.scrollTo(0, 0) }
-  const app: App = { doc, today, month, view, filters, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast: setText, lock, session }
+  const app: App = { doc, today, month, view, filters, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast: setText, lock, session, sync }
   const Screen = SCREENS[view], add = () => setForm(<AddMenu />)
   const link = ([v, l, Icon]: [View, string, LucideIcon], short = l) => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon /><span>{short}</span></button>
   const currency = <div className="money" role="group" aria-label="Afficher les totaux en">{CURRENCIES.map((c) => <button key={c} aria-pressed={doc.settings.displayCurrency === c} onClick={() => doc.settings.displayCurrency !== c && void mutate((d) => setSettings(d, { displayCurrency: c }), `Totaux affichés en ${LABEL[c]}. Vos opérations ne changent pas.`)}>{LABEL[c]}</button>)}</div>
@@ -121,9 +115,11 @@ function Main({ session, first, lock }: { session: Store; first: Doc; lock: () =
       {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => link(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
     <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
       {session.demo && <div className="demo" role="note"><span><b>Données d’exemple.</b> Rien n’est enregistré.</span><button onClick={lock}>Quitter</button></div>}
+      {session.readonly && <div className="demo" role="note"><span><b>Hors connexion, lecture seule.</b> Dernière version reçue par cet appareil.</span><button onClick={lock}>Se reconnecter</button></div>}
       <main><div className="top"><h1>{TITLES[view]}</h1><div className="controls">
         {MONTHLY.includes(view) && <div className="date"><button className="icon" aria-label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></button><button className="now" aria-live="polite" title="Revenir au mois en cours" onClick={() => setMonth(monthOf(today))}>{showMonth(month)}</button><button className="icon" aria-label="Mois suivant" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></button></div>}
         <button className="cta add" onClick={add}><Plus />Ajouter</button></div></div>
+        {cloud && <button className="dknet" onClick={() => setForm(<Devices />)}><MonitorSmartphone />{online || 'Connexion…'} · Appareils</button>}
         <Screen key={visit} /></main></div>
     <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => link(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => link(x))}
       <button className={BOTTOM.includes(view) ? '' : 'active'} onClick={() => setForm(<MenuSheet />)}><Menu /><span>Menu</span></button></nav>
