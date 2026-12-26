@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum } from '../domain/money'
 import { addDays, lastDay, monthOf, showDate } from '../domain/dates'
-import { breakdown, DEFINITIONS, dueOf, isStale, live, monthView, rateAt, refundedAmount, remaining, statusOf, type Consolidated } from '../domain/engine'
+import { breakdown, DEFINITIONS, dueOf, isStale, live, monthView, rateAt, refundedAmount, remaining, statusOf, type Consolidated, type MonthView } from '../domain/engine'
 import { budgetView, findBudget } from '../domain/budget'
 import type { Planned } from '../domain/recurring'
 import { save, type Clock } from '../domain/commands'
@@ -18,6 +18,9 @@ export function Tile({ name, v, extra, tone = '' }: { name: string; v: Consolida
   return <article className={'tile ' + tone}><div><span>{name}</span><button className="icon" aria-expanded={open} aria-label={'Définition : ' + name} onClick={() => setOpen(!open)}><Info size={16} /></button></div>
     <b><Total v={v} /></b>{extra && <small>{extra}</small>}{open && <p>{DEFINITIONS[name]}</p>}</article>
 }
+const both = (v: Consolidated) => [...(v.total || !v.missing.length ? [format(v.total, v.currency)] : []), ...v.missing.map((m) => format(m.amount, m.currency))].join(' et ')
+/** Mois terminé : ce qui restait dû à sa clôture, et ce qui l'est encore aujourd'hui. */
+export const atClose = (v: MonthView, month: string) => v.unpaidAtClose && `Factures impayées au ${showDate(lastDay(month))} : ${both(v.unpaidAtClose)}. À ce jour : ${both(v.unpaid)}.`
 export const Section = ({ title, action, children, className = '' }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) =>
   <section className={'card ' + className}><div className="sub"><h2>{title}</h2>{action}</div>{children}</section>
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>
@@ -28,7 +31,7 @@ export function BillLine({ e }: { e: Entry }) {
   return <div className="bill">
     <button className="line" onClick={() => show(<EntryForm key={e.id} kind={e.kind} entry={e} />)}><CategoryIcon doc={doc} id={e.categoryId} />
       <span><b>{e.title}</b><small>{st === 'payée' ? `${income ? 'Encaissé' : 'Payée'} · ${doc.members.find((m) => m.id === e.memberId)?.name}` : `Échéance ${showDate(dueOf(e))}`}{st === 'partielle' && ` · payé ${format(e.amount - remaining(e), e.currency)} sur ${format(e.amount, e.currency)}`}{!!e.refunds?.length && ` · remboursé ${format(refundedAmount(e), e.currency)}`}</small></span>
-      <strong className={income ? 'green' : ''}>{format(st === 'payée' ? e.amount : remaining(e), e.currency)}{late && <em className="tag late">En retard</em>}{e.obligatory && st !== 'payée' && !late && <em className="tag">Prioritaire</em>}</strong></button>
+      <strong className={income ? 'green' : ''}>{format(st === 'payée' ? e.amount : remaining(e), e.currency)}{late && <em className="tag late">En retard</em>}{e.obligatory && st !== 'payée' && !late && <em className="tag">Prioritaire</em>}{e.dispute && <em className="tag late">À départager</em>}</strong></button>
     {st !== 'payée' && <button className="soft" onClick={() => show(<PayForm key={e.id} entry={e} />)}>{income ? 'Encaisser' : 'Payer'}</button>}
   </div>
 }
@@ -39,7 +42,7 @@ export function PlannedLine({ p }: { p: Planned }) {
   const skip = () => void mutate(change((l) => [...l, p.date]), `« ${r.title} » du ${showDate(p.date)} ne sera plus proposé.`, undefined, () => void mutate(change((l) => l.filter((x) => x !== p.date)), 'Échéance rétablie.'))
   return <div className="bill">
     <button className="line" onClick={open}><CategoryIcon doc={doc} id={r.categoryId} /><span><b>{r.title}</b><small>Prévu le {showDate(p.date)}, montant à confirmer</small></span>
-      <strong className={r.kind === 'revenu' ? 'green' : ''}>{format(r.amount, r.currency)}{p.date < today && <em className="tag late">À traiter</em>}</strong></button>
+      <strong className={r.kind === 'revenu' ? 'green' : ''}>{format(p.amount, r.currency)}{p.date < today && <em className="tag late">À traiter</em>}</strong></button>
     <button className="soft" onClick={open}>Confirmer</button>
     <button className="soft quiet" onClick={skip}>Ignorer</button>
   </div>

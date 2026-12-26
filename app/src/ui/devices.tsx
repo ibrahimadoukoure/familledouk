@@ -17,7 +17,7 @@ export function Devices() {
   return <Sheet title={list ? `Appareils : ${list.length} sur 4` : 'Appareils'} dirty={false}>
     <p>Chaque navigateur occupe une place. Verrouiller l’application conserve cette place.</p>
     {list?.map((d) => <div className="bill" key={d.id}><span className="line"><span><b>{d.label}</b><small>{[d.main && 'Appareil principal', d.me && 'Celui-ci'].filter(Boolean).join(' · ') || 'Autorisé'}</small></span></span>
-      {cloud.owner && !d.main && <button type="button" className="soft" onClick={async () => { if (!await ask(`Retirer « ${d.label} » ? Il devra se reconnecter avec le mot de passe.`, 'Retirer', true)) return; try { await cloud.removeDevice(d.id); await load() } catch (e) { setError(Object.values(errorsOf(e))[0]!) } }}>Retirer</button>}</div>)}
+      {cloud.owner && !d.main && <button type="button" className="soft" onClick={async () => { if (!await ask(`Retirer « ${d.label} » ? Il devra se reconnecter avec le mot de passe. Une copie chiffrée du budget peut rester sur cet appareil : s’il est perdu ou volé, changez aussi le mot de passe du foyer.`, 'Retirer', true)) return; try { await cloud.removeDevice(d.id); await load() } catch (e) { setError(Object.values(errorsOf(e))[0]!) } }}>Retirer</button>}</div>)}
     {!list && !error && <p>Lecture…</p>}{error && <p role="alert" className="error">{error}</p>}
     {cloud.waiting > 0 && <div className="note"><p>{cloud.waiting > 1 ? `${cloud.waiting} enregistrements attendent` : 'Un enregistrement attend'} le retour du réseau, chiffré{cloud.waiting > 1 ? 's' : ''} sur cet appareil.</p>
       <span className="actions"><button type="button" className="soft" disabled={busy} onClick={() => void load()}>Envoyer maintenant</button>

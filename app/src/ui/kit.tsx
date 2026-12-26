@@ -87,6 +87,8 @@ export function History({ items, currency }: { items: HistoryItem[]; currency?: 
     {h.before && ' · avant : ' + Object.entries(h.before).map(([k, v]) => `${NAMES[k] ?? k} ${typeof v === 'object' && v ? '(détail conservé)' : typeof v === 'boolean' ? (v ? 'oui' : 'non') : k === 'amount' && currency === 'CAD' ? Number(v) / 100 : v ?? 'vide'}`).join(', ')}
   </li>)}</ul></details>
 }
+/** Tableau large : il défile seul, au doigt comme au clavier. */
+export const Scroll = ({ label, children }: { label: string; children: ReactNode }) => <div className="scroll" role="region" aria-label={label} tabIndex={0}>{children}</div>
 /** État d'envoi commun aux formulaires. */
 export function useSubmit() {
   const { mutate, close } = useApp()

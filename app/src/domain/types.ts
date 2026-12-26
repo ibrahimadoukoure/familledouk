@@ -3,7 +3,7 @@ import type { ISODate, Month } from './dates'
 
 export interface HistoryItem {
   at: string
-  action: 'création' | 'modification' | 'suppression' | 'autre version écartée' | 'écartée : déjà saisie sur un autre appareil' | 'restauration'
+  action: 'création' | 'modification' | 'suppression' | 'autre version écartée' | 'écartée : déjà saisie sur un autre appareil' | 'restauration' | 'saisies réunies' | 'désaccord tranché' | 'rétabli après une ancienne version'
   /** Valeurs précédentes des champs modifiés. */
   before?: Record<string, unknown>
 }
@@ -14,7 +14,12 @@ export interface Base {
   /** Suppression réversible : la fiche sort de tous les calculs mais reste dans la corbeille. */
   deletedAt?: string
   history: HistoryItem[]
+  /** Autre version saisie sur un second appareil, à départager par le foyer. Seule la fiche elle-même entre dans les calculs. */
+  dispute?: Dispute
 }
+
+/** Champs de l'autre version, `deletedAt` compris si elle avait été supprimée. */
+export interface Dispute { at: string; other: Record<string, unknown> }
 
 export interface Member extends Base { name: string; common: boolean }
 
@@ -62,6 +67,8 @@ export interface Recurring extends Base {
   frequency: Frequency; every: number; unit: 'jours' | 'mois'
   start: ISODate; end?: ISODate; nature: Nature; obligatory: boolean
   skipped: ISODate[]; archived: boolean; note: string
+  /** Anciens montants : chacun vaut pour les échéances antérieures à `until`. Trié par date. */
+  former?: { until: ISODate; amount: number }[]
 }
 
 export interface Transfer extends Base {

@@ -1,7 +1,7 @@
 import { sum, type Currency } from './money'
 import { addMonths, lastDay, monthOf, type Month } from './dates'
 import { flows, live } from './engine'
-import { occurrences } from './recurring'
+import { plannedSum } from './recurring'
 import type { Budget, Doc } from './types'
 
 /** Un budget par mois et par devise. Il ne suit que les dépenses de sa devise : aucun taux n'altère un budget passé. */
@@ -35,11 +35,11 @@ export function budgetView(doc: Doc, budget: Budget): BudgetView {
 export function proposeBudget(doc: Doc, month: Month, currency: Currency, carryOver: boolean) {
   const previous = live(doc.budgets).filter((b) => b.currency === currency && b.month < month).sort((a, b) => b.month.localeCompare(a.month))[0]
   const plan = new Map<string, number>()
-  const due = (m: Month, id: string) => sum(doc.recurring.filter((r) => r.categoryId === id && !r.deletedAt && !r.archived && r.currency === currency).map((r) => r.amount * occurrences(r, m + '-01', lastDay(m)).filter((d) => !r.skipped.includes(d)).length))
+  const due = (m: Month, id: string) => sum(doc.recurring.filter((r) => r.categoryId === id && !r.deletedAt && !r.archived && r.currency === currency).map((r) => plannedSum(r, m + '-01', lastDay(m))))
   let income = 0
   for (const r of doc.recurring) {
     if (r.deletedAt || r.archived || r.currency !== currency) continue
-    const total = r.amount * occurrences(r, month + '-01', lastDay(month)).filter((d) => !r.skipped.includes(d)).length
+    const total = plannedSum(r, month + '-01', lastDay(month))
     if (r.kind === 'revenu') income += total
     else if (total) plan.set(r.categoryId, (plan.get(r.categoryId) ?? 0) + total)
   }

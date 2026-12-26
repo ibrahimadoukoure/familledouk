@@ -2,7 +2,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Check, ChevronRight, Plus } from 'lucide-react'
 import { format, LABEL, parseAmount, toInput } from '../domain/money'
-import { lastDay, monthOf, showMonth } from '../domain/dates'
+import { lastDay, monthOf, showDate, showMonth } from '../domain/dates'
 import { live } from '../domain/engine'
 import { lastQuick, payDay, quickExtra, quickPay, quickUndo, quickView, type QuickLine } from '../domain/quick'
 import { setSettings, type Clock } from '../domain/commands'
@@ -13,6 +13,8 @@ import { ask as confirmed } from './ask'
 import { Assistant } from './assistant'
 import { CoachPanel } from './coach'
 import { Devices } from './devices'
+import { Disputes } from './disputes'
+import { lastBackup } from './files'
 import { Explorer } from './explorer'
 import { Steps } from './home'
 import { CategoryIcon } from './icons'
@@ -20,7 +22,7 @@ import { categoryOptions } from './kit'
 import { useApp, type View } from './state'
 
 const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
-const LINKS: [View, string][] = [['journal', 'Voir les opérations'], ['projets', 'Épargne et projets'], ['comptes', 'Comptes et placements'], ['vie', 'Coût de la vie'], ['accueil', 'Vue détaillée'], ['reglages', 'Sauvegardes et réglages']]
+const LINKS: [View, string][] = [['journal', 'Voir les opérations'], ['charges', 'Factures et échéances'], ['projets', 'Épargne et projets'], ['comptes', 'Comptes et placements'], ['vie', 'Coût de la vie'], ['accueil', 'Vue détaillée'], ['reglages', 'Sauvegardes et réglages']]
 const stateOf = (l: QuickLine) => l.planned <= 0 ? 'Sans montant prévu' : l.left < 0 ? null : l.left === 0 ? (l.kind === 'revenu' ? 'Reçu' : l.fixed ? 'Réglé' : 'Enveloppe utilisée') : l.kind === 'revenu' ? 'À recevoir' : l.fixed ? 'À régler' : 'Disponible'
 
 export function Simple() {
@@ -88,33 +90,34 @@ export function Simple() {
   const keep = (l: QuickLine) => filter === 'Tout' || (filter === 'Terminés' ? l.planned > 0 && l.left <= 0 : l.left > 0)
   const shown = groups.map(([t, l]) => [t, l.filter(keep)] as const).filter(([, l]) => l.length)
 
-  return <div className="dk"><Steps />
+  return <div className="dk"><Disputes /><Steps />
     <section className="dkhero">
       <div><small>Solde du mois · {unit}</small><h2>{f(v.balance)}</h2><span>Entrées {f(v.received)} · Dépenses {f(v.spent)}{v.transfers !== 0 && ` · Virements nets ${f(v.transfers)}`}</span></div>
-      <div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : f(v.forecast)}</b><span>{v.forecast === null ? 'Aucun budget pour ce mois.' : `Budget ${f(v.planned)} · ${covered}/${counted} postes couverts`}</span>
+      <div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : f(v.forecast)}</b><span>{v.forecast === null ? 'Aucun budget pour ce mois.' : `Budget ${f(v.planned)} · ${covered}/${counted} postes couverts${v.reserved ? `. ${f(v.reserved)} de charges dues hors enveloppe déjà retirés.` : ''}`}</span>
         {counted > 0 && <i className="dkgauge" role="img" aria-label={`${covered} postes couverts sur ${counted}`}><i style={{ width: `${(covered * 100) / counted}%` }} /></i>}</div>
     </section>
-    <div className="dkpills dkjump">{([['saisie', 'Assistant'], ['cocher', 'À cocher'], ['graphique', 'Graphiques']] as const).map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })}>{t}</button>)}</div>
+    <div className="dkpills dkjump">{([['saisie', 'Assistant'], ...(month === monthOf(today) ? [['coach', 'Coach']] : []), ['graphique', 'Graphiques']] as [string, string][]).map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })}>{t}</button>)}</div>
     {v.others.map((o) => <div className="note other" role="note" key={o.currency}><span>Ce mois compte aussi des montants en {LABEL[o.currency]}, absents des chiffres de cet écran : {[o.spent !== 0 && `${format(o.spent, o.currency)} de dépenses`, o.received !== 0 && `${format(o.received, o.currency)} de revenus`, o.planned > 0 && `${format(o.planned, o.currency)} de budget`].filter(Boolean).join(', ')}.</span>
       <span className="actions"><button className="soft" onClick={() => void mutate((d) => setSettings(d, { displayCurrency: o.currency }), `Totaux affichés en ${LABEL[o.currency]}. Vos opérations ne changent pas.`)}>Voir en {LABEL[o.currency]}</button><button className="soft" onClick={() => go('accueil')}>Tout réunir en Vue détaillée</button></span></div>)}
-    <CoachPanel />
     <div className="dkcols"><div>
       <section className="dkpanel" id="cocher">
-        <div className="sub"><h2>À cocher</h2><button className="soft" onClick={() => go('budget')}>Modifier le budget</button></div>
-        <p>{future ? 'Mois à venir. Les paiements seront possibles dès son premier jour.' : !from ? `Aucun compte en ${unit} ouvert à cette date. Ajoutez-en un dans Comptes, ou changez la devise affichée.` : 'Cochez pour enregistrer tout le reste. Touchez le nom pour saisir une partie ou une autre date.'}</p>
-        {v.accounts.length > 1 && <label className="dkaccount">Compte utilisé<select value={from?.id} onChange={(e) => setAccount(e.target.value)}>{v.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+        <div className="sub"><h2>À cocher</h2>{v.accounts.length > 1 && <label className="dkaccount">Compte<span className="sr"> utilisé</span><select value={from?.id} onChange={(e) => setAccount(e.target.value)}>{v.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}</div>
+        {(future || !from) && <p>{future ? 'Mois à venir. Les paiements seront possibles dès son premier jour.' : !from ? `Aucun compte en ${unit} ouvert à cette date. Ajoutez-en un dans Comptes, ou changez la devise affichée.` : ''}</p>}
         {v.budget === 'repris' && <p className="note">Enveloppes reprises du dernier budget.{month >= monthOf(today) && ' La première saisie les enregistre pour ce mois.'}</p>}
-        <Extra key={month} v={v} blocked={blocked} run={run} accountId={from?.id ?? ''} />
         <div className="dkpills" role="group" aria-label="Filtrer les postes">{FILTERS.map((x) => <button key={x} aria-pressed={filter === x} onClick={() => setFilter(x)}>{x}</button>)}</div>
         {shown.map(([t, l]) => <div key={t}><h3>{t}</h3>{l.map(row)}</div>)}
         {!v.budget && <button className="cta wide" onClick={() => go('budget')}>Préparer mes enveloppes</button>}
         {!shown.length && !!v.budget && <p className="empty">{filter === 'À régler' ? 'Tout est couvert pour ce mois.' : 'Rien à afficher ici.'}</p>}
+        <div className="dkhelp"><p>Cochez pour enregistrer tout le reste. Touchez le nom pour saisir une partie ou une autre date.</p><button className="soft" onClick={() => go('budget')}>Modifier le budget</button></div>
+        <Extra key={month} v={v} blocked={blocked} run={run} accountId={from?.id ?? ''} />
         <Notes key={'n' + month} />
-      </section></div>
+      </section>
+        <section className="dkpanel dkshort"><h2>Mes raccourcis</h2>{LINKS.map(([to, t]) => <button className="dkshortcut" key={to} onClick={() => go(to)}><span>{t}{to === 'reglages' && !session.demo && <small>{lastBackup() ? `Dernière sauvegarde le ${showDate(lastBackup()!)}` : 'Aucune sauvegarde exportée depuis cet appareil'}</small>}</span><ChevronRight /></button>)}
+          {session.shared && <button className="dkshortcut" onClick={() => show(<Devices />)}>Mes appareils<ChevronRight /></button>}</section>
+      </div>
       <div>
         <Assistant account={from?.id ?? ''} />
-        <section className="dkpanel"><h2>Mes raccourcis</h2>{LINKS.map(([to, t]) => <button className="dkshortcut" key={to} onClick={() => go(to)}>{t}<ChevronRight /></button>)}
-          {session.shared && <button className="dkshortcut" onClick={() => show(<Devices />)}>Mes appareils<ChevronRight /></button>}</section>
+        <CoachPanel />
       </div></div>
     <div id="graphique"><Explorer /></div>
   </div>

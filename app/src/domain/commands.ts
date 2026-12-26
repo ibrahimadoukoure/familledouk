@@ -60,7 +60,7 @@ const validators: { [K in CollectionName]: Validator<K> } = {
     }
     return e
   },
-  entries(doc, r, today) {
+  entries(doc, r, today, old) {
     const e: Errors = {}
     if (!r.title.trim()) e.title = 'Donnez un intitulé.'
     if (!positive(r.amount)) e.amount = 'Indiquez un montant supérieur à zéro.'
@@ -84,6 +84,10 @@ const validators: { [K in CollectionName]: Validator<K> } = {
       if (a && a.currency === r.currency && p.accountAmount !== p.amount) e.refundAccountAmount = 'Même devise : les deux montants doivent être égaux.'
     }
     if (!e.refund && refundedAmount(r as Entry) > paidAmount(r as Entry)) e.refund = 'Les remboursements dépassent ce qui a été payé. Corrigez d’abord les remboursements.'
+    // À chaque date, la somme rendue ne peut pas dépasser la somme déjà payée. Une fiche ancienne non retouchée n'est pas refusée.
+    const touched = !old || JSON.stringify([old.payments, old.refunds ?? []]) !== JSON.stringify([r.payments, r.refunds ?? []])
+    const upTo = (l: Payment[] | undefined, d: ISODate) => (l ?? []).filter((p) => p.date <= d).reduce((n, p) => n + p.amount, 0)
+    if (!e.refund && !e.refundDate && touched && r.refunds?.some((p) => upTo(r.refunds, p.date) > upTo(r.payments, p.date))) e.refundDate = 'Ce remboursement est daté avant le paiement qu’il rembourse. Vérifiez les deux dates.'
     if (!e.amount && !e.paid && paidAmount(r as Entry) > r.amount) e.paid = 'Le total payé dépasse le montant de l’opération.'
     if (r.recurringId && live(doc.entries).some((x) => x.id !== r.id && x.recurringId === r.recurringId && x.occurrence === r.occurrence))
       e.title = 'Cette échéance est déjà enregistrée.'
@@ -173,7 +177,7 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
   }
   const list = doc[name] as unknown as Base[]
   const old = list.find((x) => x.id === draft.id)
-  const meta = ['id', 'createdAt', 'updatedAt', 'deletedAt', 'history']
+  const meta = ['id', 'createdAt', 'updatedAt', 'deletedAt', 'history', 'dispute']
   const fields = Object.fromEntries(Object.entries(draft).filter(([k, v]) => !meta.includes(k) && v !== undefined))
   if (!old) {
     const created = { id: draft.id ?? crypto.randomUUID(), createdAt: clock.now, updatedAt: clock.now,
@@ -186,7 +190,7 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
     if (!meta.includes(k) && JSON.stringify(o[k]) !== JSON.stringify(fields[k])) before[k] = o[k] ?? null
   if (!Object.keys(before).length) return doc
   const updated = { id: old.id, createdAt: old.createdAt, updatedAt: clock.now,
-    history: [...old.history, { at: clock.now, action: 'modification', before }], ...fields }
+    history: [...old.history, { at: clock.now, action: 'modification', before }], ...(old.dispute ? { dispute: old.dispute } : {}), ...fields }
   return { ...doc, [name]: list.map((x) => (x.id === old.id ? updated : x)) }
 }
 

@@ -8,7 +8,8 @@ import { treasurySeries } from '../domain/series'
 import { FlowBars, TreasuryLine } from './charts'
 import { AccountForm, BudgetForm, EntryForm, TransferForm } from './forms'
 import { SalaryCard } from './income'
-import { alerts, BillLine, Empty, PlannedLine, Ranking, RateNote, Section, Tile } from './parts'
+import { Disputes } from './disputes'
+import { alerts, atClose, BillLine, Empty, PlannedLine, Ranking, RateNote, Section, Tile } from './parts'
 import { GoalLine } from './projects'
 import { ChargesForm, SalaryForm } from './setup'
 import { Total, useApp } from './state'
@@ -45,7 +46,7 @@ export function Home() {
   const budgets = CURRENCIES.flatMap((c) => { const b = findBudget(doc, month, c); return b ? [{ c, v: budgetView(doc, b) }] : [] })
   const next = [...v.bills.filter((b) => b.kind === 'depense').map((e) => ({ d: dueOf(e), n: <BillLine key={e.id} e={e} /> })), ...v.planned.filter((p) => p.recurring.kind === 'depense').map((p) => ({ d: p.date, n: <PlannedLine key={p.recurring.id + p.date} p={p} /> }))].sort((a, b) => a.d.localeCompare(b.d))
   return <>
-    <Steps />
+    <Disputes /><Steps />
     <div className="board"><section className="hero"><div className="figures"><div><span>Trésorerie {current ? 'aujourd’hui' : month > now ? 'à ce jour' : 'fin de mois'}</span><strong className="big"><Total v={v.treasury} /></strong></div>
       <dl>{v.projection && <div><dt>Fin de mois estimée</dt><dd><Total v={v.projection} /></dd></div>}<div><dt>Reste à vivre constaté</dt><dd><Total v={v.livingActual} /></dd></div></dl></div>
       {series && <TreasuryLine points={series.points} currency={doc.settings.displayCurrency} />}
@@ -56,7 +57,7 @@ export function Home() {
         {people.map((m) => <SalaryCard key={m.id} m={m} v={v} />)}</div></div>
     <RateNote v={[v.treasury, v.spent, v.received, v.savings, v.investments]} />
     {list.length > 0 && <ul className="alerts" aria-label="Alertes">{list.map((a) => <li key={a.text} className={a.strong ? 'strong' : ''}><button onClick={() => go(a.view)}>{a.text}<span aria-hidden>›</span></button></li>)}</ul>}
-    <div className="tiles"><Tile name="Revenus encaissés" v={v.received} /><Tile name="Dépenses payées" v={v.spent} /><Tile name="Factures impayées" v={v.unpaid} tone="soon" /><Tile name="Capacité d’épargne" v={v.savingCapacity} tone="soon" /></div>
+    <div className="tiles"><Tile name="Revenus encaissés" v={v.received} /><Tile name="Dépenses payées" v={v.spent} /><Tile name="Factures impayées" v={v.unpaid} tone="soon" extra={atClose(v, month)} /><Tile name="Capacité d’épargne" v={v.savingCapacity} tone="soon" /></div>
     <details className="more"><summary>Tous les indicateurs du mois</summary><div className="tiles">
       <Tile name="Revenus attendus" v={v.expected} tone="soon" /><Tile name="Charges prévues" v={v.upcoming} tone="soon" /><Tile name="Reste à vivre prévu" v={v.livingForecast} tone="soon" />
       <Tile name="Épargne du mois" v={v.saved} extra={v.savingRate === null ? 'Taux non calculable' : `${String(v.savingRate).replace('.', ',')} % des revenus encaissés`} /></div></details>

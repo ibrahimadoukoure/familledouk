@@ -24,7 +24,19 @@ export function occurrences(r: Recurring, from: ISODate, to: ISODate): ISODate[]
   return out
 }
 
-export interface Planned { recurring: Recurring; date: ISODate }
+/** Montant prévu à une date : un changement de tarif ne réévalue pas les échéances qui le précèdent. */
+export const amountAt = (r: Pick<Recurring, 'amount' | 'former'>, date: ISODate): number => r.former?.find((x) => date < x.until)?.amount ?? r.amount
+/** Total prévu entre deux dates, échéances ignorées exclues. */
+export const plannedSum = (r: Recurring, from: ISODate, to: ISODate): number => occurrences(r, from, to).filter((d) => !r.skipped.includes(d)).reduce((n, d) => n + amountAt(r, d), 0)
+/** Champs à enregistrer pour appliquer `amount` à partir du jour `from`. Avant la première échéance, le nouveau montant vaut pour toutes. */
+export function changeAmount(r: Pick<Recurring, 'amount' | 'former' | 'start'>, amount: number, from: ISODate): { amount: number; former?: Recurring['former'] } {
+  if (amount === r.amount && !r.former) return { amount }
+  const kept = from <= r.start ? [] : [...(r.former ?? []).filter((x) => x.until < from), { until: from, amount: amountAt(r, addDays(from, -1)) }]
+  while (kept.length && kept.at(-1)!.amount === amount) kept.pop()
+  return kept.length || r.former ? { amount, former: kept } : { amount }
+}
+
+export interface Planned { recurring: Recurring; date: ISODate; amount: number }
 
 /** Échéances ni enregistrées ni ignorées. Ce sont des prévisions : elles ne touchent aucun solde. */
 export function pending(doc: Doc, from: ISODate, to: ISODate): Planned[] {
@@ -33,7 +45,7 @@ export function pending(doc: Doc, from: ISODate, to: ISODate): Planned[] {
     .filter((r) => !r.deletedAt && !r.archived)
     .flatMap((r) => occurrences(r, from, to)
       .filter((d) => !r.skipped.includes(d) && !done.has(r.id + '|' + d))
-      .map((date) => ({ recurring: r, date })))
+      .map((date) => ({ recurring: r, date, amount: amountAt(r, date) })))
     .sort((a, b) => a.date.localeCompare(b.date))
 }
 
@@ -46,8 +58,8 @@ export function nextDue(doc: Doc, r: Recurring, today: ISODate): ISODate | undef
 export function entryFrom(p: Planned): Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'history'> {
   const r = p.recurring
   return {
-    kind: r.kind, title: r.title, amount: r.amount, currency: r.currency, categoryId: r.categoryId, memberId: r.memberId,
+    kind: r.kind, title: r.title, amount: p.amount, currency: r.currency, categoryId: r.categoryId, memberId: r.memberId,
     date: p.date, due: p.date, nature: r.nature, obligatory: r.obligatory, unplanned: false, payments: [], note: '',
-    recurringId: r.id, occurrence: p.date, expected: r.amount,
+    recurringId: r.id, occurrence: p.date, expected: p.amount,
   }
 }

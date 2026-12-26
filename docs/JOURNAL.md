@@ -1,5 +1,41 @@
 # Journal de développement
 
+## 26 décembre 2026 : version 4.2, corrections après l'audit de la 4.1
+
+Demande : rapport d'audit, registre de contrôle et cahier J+15 fournis par l'utilisateur, sans message écrit. Lecture retenue : corriger la partie application du lot J+15, puis les points courts du lot J+30. Aucune mise en ligne n'est autorisée par le cahier.
+
+| Constat | Sujet | Résultat | Statut |
+|---|---|---|---|
+| F01 | Facture hors enveloppe ignorée par la simulation | Reproduit, corrigé : −180 000 au lieu de « Possible » | TERMINÉE ET TESTÉE |
+| F02 | Deux paiements simultanés sur une facture | Reproduit, corrigé : les deux restent (430 000) ; un dépassement ou un doublon possible demande un choix | TERMINÉE ET TESTÉE avec serveur fictif |
+| F03 | Échéance en retard absente de la projection | Reproduit, corrigé : 152 400 | TERMINÉE ET TESTÉE |
+| F04 | Appareil retiré, copie locale | L'application refuse désormais l'ouverture hors connexion dès que l'appareil a reçu le refus du serveur. Un appareil jamais reconnecté depuis son retrait ne peut pas le savoir | PARTIELLEMENT IMPLÉMENTÉE |
+| F05 | Remboursement effacé par une ancienne version | Corrigé côté 4.2 : le champ disparu est rétabli et signalé. Le refus des anciennes versions demande le serveur | PARTIELLEMENT IMPLÉMENTÉE |
+| F06 | Suppression contre modification | Reproduit, corrigé : la fiche reste active et les deux versions sont proposées | TERMINÉE ET TESTÉE avec serveur fictif |
+| F07 | Question sur l'épargne | Reproduit, corrigé | TERMINÉE ET TESTÉE |
+| F08 | Prévision à zéro sur données minces | Reproduit, corrigé : trois achats sur deux jours au moins par mois de référence | TERMINÉE ET TESTÉE |
+| F09 | Devises non converties dans le dossier | Reproduit, corrigé | TERMINÉE ET TESTÉE |
+| F10 | Question recopiée dans le dossier | Reproduit, corrigé : exclue sauf case cochée | TERMINÉE ET TESTÉE |
+| F11 | Remboursement antérieur au paiement | Reproduit, corrigé : refusé | TERMINÉE ET TESTÉE |
+| F12 | Nouveau tarif appliqué au passé | Reproduit, corrigé : date d'effet demandée | TERMINÉE ET TESTÉE |
+| F13 | Reste dû d'un mois clos | Reproduit, corrigé : montant à la clôture et montant à ce jour | TERMINÉE ET TESTÉE |
+| F14 | Page de la version 1 à la racine | Hors du périmètre autorisé : décision séparée de l'utilisateur | NON COMMENCÉE |
+| F15 | Sauvegarde peu visible | Date de la dernière sauvegarde dans « Mon mois » et Réglages, reprise expliquée à la création | TERMINÉE ET TESTÉE |
+| F16 | Message technique quand la place manque | Reproduit, corrigé : message clair, saisie conservée | TERMINÉE ET TESTÉE par panne simulée |
+| F17, F25 | Contrôles du serveur, code d'activation | Code du serveur non fourni | BLOQUÉE |
+| F18 | Coach avant la liste | Corrigé : premier poste visible sans défiler à 360 × 740 et 390 × 844 | TERMINÉE ET TESTÉE |
+| F19, F20 | Noms accessibles, tableau défilant | Corrigé : axe-core 4.14.1 ne signale plus d'écart de nom ni de région non atteignable à 360, 390 et 1 366 px | TERMINÉE ET TESTÉE ; lecteur d'écran NON TESTÉ |
+| F21 | Espaces irréguliers | Le montant compris est affiché après un collage | TERMINÉE ET TESTÉE |
+| F22, F26 | Comparaisons, achat sans prix, plafond par jour | Reproduit, corrigé | TERMINÉE ET TESTÉE |
+| F23 | Temps d'ouverture d'un gros historique | Non traité dans ce lot | NON COMMENCÉE |
+| F24 | Nombre de parcours non reproductible | Résultats nommés dans `docs/tests-4.2.txt` | TERMINÉE ET TESTÉE |
+| F27 | Nom de l'appareil et choix d'affichage en clair | Nom neutre conseillé, bouton d'effacement | TERMINÉE ET TESTÉE |
+| F28 | Capacité, envoi du document entier | Étape J+60 du cahier | NON COMMENCÉE |
+
+Règles de calcul modifiées : voir `docs/ARCHITECTURE.md`, « Version 4.2 ».
+
+Tests : 152 unitaires, 82 parcours, 16 parcours à deux appareils avec serveur fictif, tous réussis ; essais croisés avec les pages 3.1, 4.0 et 4.1, ancienne page ouverte en même temps comprise. Non exécuté : téléphones réels, Safari, Firefox, vrai micro, lecteur d'écran, serveur réel.
+
 ## 26 décembre 2026 : version 4.1, Santé et modifications conservées
 
 | Point | Statut |
@@ -125,7 +161,8 @@ Le fichier `app/tests/fixtures/sauvegarde-v1-fictive.json` a été exporté par 
 
 - Une saisie en cours est perdue si le verrouillage automatique survient (10 minutes par défaut, réglable).
 - Une saisie en cours est aussi perdue si l'application est fermée de force par le téléphone.
-- Modifier le montant d'une récurrence change aussi ses échéances passées non encore confirmées.
+- Un appareil retiré du foyer et resté hors connexion depuis garde l'accès à sa copie chiffrée : changer le mot de passe du foyer en cas de perte.
+- Une page 4.1 ou plus ancienne laissée ouverte sur un autre appareil garde l'ancienne règle de fusion : la recharger après une mise en ligne.
 - Sur téléphone, ouvrir le fichier HTML reçu ne garantit pas la conservation des données : il faut l'adresse du site.
 
 ## Prochaine tâche

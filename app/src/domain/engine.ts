@@ -14,6 +14,8 @@ export const live = <T extends { deletedAt?: string }>(list: T[]): T[] => list.f
 export const paidAmount = (e: Entry) => sum(e.payments.map((p) => p.amount))
 export const refundedAmount = (e: Entry) => sum((e.refunds ?? []).map((p) => p.amount))
 export const remaining = (e: Entry) => e.amount - paidAmount(e)
+/** Reste dû à la fin d'un jour donné, quels que soient les paiements suivants. */
+export const remainingAt = (e: Entry, day: ISODate) => e.amount - sum(e.payments.filter((p) => p.date <= day).map((p) => p.amount))
 export type Status = 'payée' | 'partielle' | 'impayée'
 export const statusOf = (e: Entry): Status =>
   remaining(e) <= 0 ? 'payée' : paidAmount(e) > 0 ? 'partielle' : 'impayée'
@@ -132,6 +134,8 @@ export interface MonthView {
   saved: Consolidated; savingRate: number | null
   treasury: Consolidated; savings: Consolidated; investments: Consolidated
   projection: Consolidated | null
+  /** Mois terminé : reste dû au dernier jour. `unpaid` donne ce qui reste dû aujourd'hui. */
+  unpaidAtClose: Consolidated | null
   bills: Entry[]; planned: Planned[]
 }
 
@@ -148,9 +152,10 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
   const open = live(doc.entries).filter((e) => remaining(e) > 0 && inScope(dueOf(e)))
   const planned = pending(doc, month === current ? '1950-01-01' : start, end)
   const rest = (e: Entry): Dated & { obligatory: boolean } => ({ amount: remaining(e), currency: e.currency, date: today, obligatory: e.obligatory })
-  const plan = (p: Planned): Dated & { obligatory: boolean } => ({ amount: p.recurring.amount, currency: p.recurring.currency, date: today, obligatory: p.recurring.obligatory })
+  const plan = (p: Planned): Dated & { obligatory: boolean } => ({ amount: p.amount, currency: p.recurring.currency, date: today, obligatory: p.recurring.obligatory })
   const expected = [...open.filter((e) => e.kind === 'revenu').map(rest), ...planned.filter((p) => p.recurring.kind === 'revenu').map(plan)]
   const unpaid = open.filter((e) => e.kind === 'depense').map(rest)
+  const closed = live(doc.entries).filter((e) => e.kind === 'depense' && inScope(dueOf(e)) && remainingAt(e, end) > 0).map((e) => ({ amount: remainingAt(e, end), currency: e.currency, date: end }))
   const upcoming = planned.filter((p) => p.recurring.kind === 'depense').map(plan)
   const must = <T extends { obligatory: boolean }>(l: T[]) => l.filter((x) => x.obligatory)
 
@@ -172,6 +177,7 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
       ? Math.round((saved.total * 1000) / receivedC.total) / 10 : null,
     treasury: cons(treasuryItems), savings: balances(['epargne']), investments: balances(['placement']),
     projection: month === current ? cons([...treasuryItems, ...expected, ...neg(unpaid), ...neg(upcoming)]) : null,
+    unpaidAtClose: month < current ? cons(closed) : null,
     bills: open, planned,
   }
 }
@@ -184,7 +190,7 @@ export function salaryView(doc: Doc, v: MonthView, month: Month, memberId: strin
   const bills = v.bills.filter((b) => b.kind === 'revenu' && is(b)), planned = v.planned.filter((p) => p.recurring.kind === 'revenu' && is(p.recurring))
   return {
     received: consolidate(doc, flows(doc).filter((f) => f.kind === 'revenu' && monthOf(f.date) === month && is(f)), today),
-    expected: consolidate(doc, [...bills.map((b) => ({ amount: remaining(b), currency: b.currency })), ...planned.map((p) => ({ amount: p.recurring.amount, currency: p.recurring.currency }))], today),
+    expected: consolidate(doc, [...bills.map((b) => ({ amount: remaining(b), currency: b.currency })), ...planned.map((p) => ({ amount: p.amount, currency: p.recurring.currency }))], today),
     bills, planned, recurring: live(doc.recurring).find((r) => r.kind === 'revenu' && !r.archived && is(r)),
   }
 }

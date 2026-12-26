@@ -13,9 +13,10 @@ import { FlowBars } from './charts'
 import { ask } from './ask'
 import { AccountForm, BudgetForm, DeleteButton, EntryForm, ReconcileForm, RecurringForm, TransferForm } from './forms'
 import { ACCOUNT_ICONS, CategoryIcon } from './icons'
-import { accountOptions, categoryOptions, memberOptions, Pick, Sheet } from './kit'
+import { accountOptions, categoryOptions, memberOptions, Pick, Scroll, Sheet } from './kit'
 import { download } from './files'
-import { BillLine, billsOf, Empty, PlannedLine, Ranking, RateNote, Section } from './parts'
+import { Disputes } from './disputes'
+import { atClose, BillLine, billsOf, Empty, PlannedLine, Ranking, RateNote, Section } from './parts'
 import { ChargesForm } from './setup'
 import { Total, useApp } from './state'
 
@@ -66,11 +67,12 @@ export function Charges() {
   const rec = live(doc.recurring).filter((r) => r.kind === 'depense')
   const per = CURRENCIES.map((c) => {
     const e = [...bills, ...paid].filter((x) => x.currency === c), p = planned.filter((x) => x.recurring.currency === c)
-    const due = sum(e.map((x) => x.amount)) + sum(p.map((x) => x.recurring.amount)), done = sum(e.map((x) => x.amount - remaining(x)))
+    const due = sum(e.map((x) => x.amount)) + sum(p.map((x) => x.amount)), done = sum(e.map((x) => x.amount - remaining(x)))
     return { c, due, done }
   }).filter((x) => x.due)
   const Group = ({ title, children, n }: { title: string; n: number; children: ReactNode }) => n ? <><h3>{title} ({n})</h3>{children}</> : null
   const list = <Section title="Charges à payer" action={<button className="cta small" onClick={() => show(<EntryForm kind="depense" preset={{ mode: 'impayee' }} />)}><Plus />Facture</button>}>
+      {v.unpaidAtClose && <p className="ratenote">{atClose(v, month)}</p>}
       {per.map((x) => <div className="due" key={x.c}><div className="totals"><div><small>Total dû et prévu</small><b>{format(x.due, x.c)}</b></div><div><small>Payé</small><b>{format(x.done, x.c)}</b></div><div><small>Reste</small><b>{format(x.due - x.done, x.c)}</b></div></div><progress max={x.due} value={x.done} aria-label={`Part payée en ${LABEL[x.c]}`} /></div>)}
       <Group title="En retard" n={late.length}>{late.map((e) => <BillLine key={e.id} e={e} />)}</Group>
       <Group title="Impayées et partielles" n={open.length}>{open.map((e) => <BillLine key={e.id} e={e} />)}</Group>
@@ -78,7 +80,7 @@ export function Charges() {
       <Group title="Payées" n={paid.length}>{paid.map((e) => <BillLine key={e.id} e={e} />)}</Group>
       {!bills.length && !planned.length && !paid.length && <Empty>Aucune facture ni échéance pour ce mois.</Empty>}
     </Section>
-  return <>
+  return <><Disputes />
     <div className="switcher" role="group" aria-label="Présentation">{([['liste', 'Liste'], ['calendrier', 'Calendrier'], ['regulieres', 'Récurrentes']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
     {mode === 'liste' && list}
     {mode === 'calendrier' && <Calendar key={month} />}
@@ -93,7 +95,7 @@ function Calendar() {
   const { doc, month, today, show } = useApp()
   const v = monthView(doc, month, today), start = month + '-01', end = lastDay(month)
   const items = [...billsOf(doc, month).map((e) => ({ d: dueOf(e), kind: e.kind, done: statusOf(e) === 'payée', amount: e.amount, currency: e.currency, node: <BillLine key={e.id} e={e} /> })),
-    ...v.planned.filter((p) => p.date >= start).map((p) => ({ d: p.date, kind: p.recurring.kind, done: false, amount: p.recurring.amount, currency: p.recurring.currency, node: <PlannedLine key={p.recurring.id + p.date} p={p} /> }))]
+    ...v.planned.filter((p) => p.date >= start).map((p) => ({ d: p.date, kind: p.recurring.kind, done: false, amount: p.amount, currency: p.recurring.currency, node: <PlannedLine key={p.recurring.id + p.date} p={p} /> }))]
   const [day, setDay] = useState(month === monthOf(today) ? today : items[0]?.d ?? start)
   const lead = (new Date(start + 'T00:00:00Z').getUTCDay() + 6) % 7, days = Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => addDays(start, i)), chosen = items.filter((x) => x.d === day)
   return <Section title="Calendrier des échéances" action={<button className="cta small" onClick={() => show(<EntryForm key={day} kind="depense" preset={{ mode: 'impayee', due: day }} />)}><Plus />Facture</button>}>
@@ -166,7 +168,7 @@ export function Reports() {
     <Section title={`Entrées et sorties ${y}`}><FlowBars rows={bars} currency={doc.settings.displayCurrency} selected={month} onPick={(m) => { setMonth(m); setYear(false) }} /><p>Touchez un mois pour en voir le détail.</p></Section>
     <div className="cols"><Section title="Dépenses par catégorie"><Ranking kind="depense" period={period} before={before} /></Section><Section title="Revenus par source"><Ranking kind="revenu" period={period} before={before} /></Section><Split title="Fixes et variables" by="nature" period={period} /><Split title="Dépenses par personne" by="memberId" period={period} /></div>
     <Section title="Suivre un poste"><Pick label="Catégorie" name="track" value={cat} set={setCat} options={categoryOptions(doc, 'depense', cat)} />
-      {track.length ? <div className="scroll"><table><thead><tr><th>Mois</th><th>Factures</th><th>Montants</th></tr></thead><tbody>{track.map(({ m, list }) => <tr key={m}><td>{showMonth(m)}</td><td>{list.length}</td><td>{CURRENCIES.map((c) => { const s = sum(list.filter((e) => e.currency === c).map((e) => e.amount)); return s ? <span className="nb" key={c}>{format(s, c)} </span> : null })}</td></tr>)}</tbody></table></div> : <Empty>Aucune facture sur les douze derniers mois.</Empty>}</Section>
-    <Section title={'Tableau ' + y} action={<button className="soft" onClick={() => window.print()}>Imprimer ou PDF</button>}><div className="scroll"><table><thead><tr><th>Mois</th><th>Encaissé</th><th>Payé</th><th>Écart</th><th>Épargné</th></tr></thead><tbody>{rows.map((r) => <tr key={r.label}><td>{r.label.length === 4 ? 'Total' : showMonth(r.label)}</td><td><Total v={r.received} /></td><td><Total v={r.spent} /></td><td><Total v={r.net} /></td><td><Total v={r.saved} /></td></tr>)}</tbody></table></div></Section>
+      {track.length ? <Scroll label="Montants du poste par mois"><table><thead><tr><th>Mois</th><th>Factures</th><th>Montants</th></tr></thead><tbody>{track.map(({ m, list }) => <tr key={m}><td>{showMonth(m)}</td><td>{list.length}</td><td>{CURRENCIES.map((c) => { const s = sum(list.filter((e) => e.currency === c).map((e) => e.amount)); return s ? <span className="nb" key={c}>{format(s, c)} </span> : null })}</td></tr>)}</tbody></table></Scroll> : <Empty>Aucune facture sur les douze derniers mois.</Empty>}</Section>
+    <Section title={'Tableau ' + y} action={<button className="soft" onClick={() => window.print()}>Imprimer ou PDF</button>}><Scroll label={`Tableau de l’année ${y}`}><table><thead><tr><th>Mois</th><th>Encaissé</th><th>Payé</th><th>Écart</th><th>Épargné</th></tr></thead><tbody>{rows.map((r) => <tr key={r.label}><td>{r.label.length === 4 ? 'Total' : showMonth(r.label)}</td><td><Total v={r.received} /></td><td><Total v={r.spent} /></td><td><Total v={r.net} /></td><td><Total v={r.saved} /></td></tr>)}</tbody></table></Scroll></Section>
     <RateNote v={rows.flatMap((r) => [r.received, r.spent])} /></>
 }

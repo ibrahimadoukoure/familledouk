@@ -127,3 +127,23 @@ tesseract.js et tesseract.js-core (Apache-2.0), données `@tesseract.js-data/fra
 - `carryForward` reporte les seuls postes modifiés sur les mois déjà préparés.
 - `services/remember.ts` : choix d'affichage propres à l'appareil, sans aucun montant.
 - `fromDemo` ne reprend de la découverte que des choix de l'utilisateur, jamais un compte, un revenu ou une opération fictifs.
+
+## Version 4.2
+
+### Règles de calcul modifiées
+- **Charges dues** (`domain/commitments.ts`) : un seul inventaire des factures ouvertes et des échéances non confirmées, retards compris, sert à « Mon mois », à la prévision, au coach, à l'assistant et au dossier.
+- **Reste prévu** = revenus retenus − dépenses payées − enveloppes ouvertes − charges dues non couvertes + virements nets. Pour chaque poste, on réserve le plus élevé entre le reste de l'enveloppe et le dû. Une facture sans enveloppe est réservée en entier.
+- **Simulation** : si l'enveloppe prévoyait peut-être autre chose que ses factures ouvertes et que cela changerait la réponse, elle dit « À vérifier » au lieu de « Possible ».
+- **Prévision de fin de mois** : les échéances en retard d'un mois précédent sont comptées. Un mois passé ne sert de référence qu'avec trois achats courants sur deux jours au moins.
+- **Tarif d'une récurrence** : `former` garde les anciens montants avec leur date de fin ; `amountAt` donne le montant d'une échéance.
+- **Mois clos** : `unpaidAtClose` recalcule le reste dû au dernier jour, d'après les dates de paiement.
+- Un remboursement ne peut pas précéder le premier paiement.
+
+### Fusion entre appareils (`domain/merge.ts`)
+Fusion champ par champ des opérations, virements, ajustements et comptes. Les paiements et remboursements sont réunis par identifiant. Un montant différent des deux côtés, un total payé supérieur au dû, deux versements identiques ou une suppression contre une modification créent un désaccord (`dispute`) : les deux versions sont gardées jusqu'au choix du foyer (`domain/disputes.ts`). Un libellé suit la version la plus récente.
+
+### Compatibilité
+`former` et `dispute` sont facultatifs : les pages 3.1 à 4.1 ouvrent toujours le budget. `keepNewer` rétablit `refunds`, `former` et `dispute` si une ancienne page les a retirés. Refuser l'écriture des anciennes pages demanderait un contrôle du serveur.
+
+### Appareil
+Un refus du serveur pose un repère local qui empêche l'ouverture hors connexion jusqu'à une nouvelle connexion acceptée. Les saisies en attente ne sont pas effacées. Ce repère ne protège pas contre une personne capable de modifier le stockage du navigateur : seul le mot de passe protège la copie.

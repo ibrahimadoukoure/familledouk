@@ -1,14 +1,18 @@
 /**
  * Fusion de deux versions du budget issues d'une même base, fiche par fiche.
- * Une fiche touchée d'un seul côté garde cette modification. Touchée des deux côtés, la plus récente l'emporte :
- * l'autre version va dans son historique et le foyer en est averti. Le résultat repasse par `checkDoc`.
+ * Une fiche touchée d'un seul côté garde cette modification. Touchée des deux côtés, ses champs et ses paiements sont réunis un par un.
+ * Si les deux versions se contredisent sur un montant, ou si l'une est supprimée, aucune horloge ne tranche : la fiche porte
+ * les deux versions jusqu'au choix du foyer (`dispute`). Pour un simple libellé, la plus récente l'emporte et l'autre reste dans l'historique.
+ * Le résultat repasse par `checkDoc`.
  */
 import { checkDoc } from './check'
 import { usage } from './commands'
-import { movements } from './engine'
+import { movements, paidAmount, refundedAmount } from './engine'
 import { showDate, showMonth } from './dates'
 import { LABEL } from './money'
-import type { Base, Budget, CollectionName, Doc, Entry, Rate } from './types'
+import { DISPUTABLE, type Disputable } from './disputes'
+import { changeAmount } from './recurring'
+import type { Base, Budget, CollectionName, Doc, Entry, HistoryItem, Payment, Rate, Recurring } from './types'
 
 const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'recurring', 'entries', 'transfers', 'adjustments', 'budgets', 'goals', 'rates']
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -19,6 +23,91 @@ const fieldsOf = (x: Base) => { const { id: _i, history: _h, updatedAt: _u, crea
 const stamp = (x: Base) => (x.deletedAt && x.deletedAt > x.updatedAt ? x.deletedAt : x.updatedAt)
 const setAside = (kept: Base, other: Base, now: string): Base => ({ ...kept, history: [...kept.history, { at: now, action: 'autre version écartée', before: fieldsOf(other) }] })
 const nameOf = (x: Base) => { const y = x as { title?: string; name?: string; reason?: string; date?: string; month?: string }; return y.title ?? y.name ?? y.reason ?? (y.month ? 'Budget de ' + showMonth(y.month).toLowerCase() : y.date ? 'Fiche du ' + showDate(y.date) : 'Fiche') }
+
+
+/* ---------- Une fiche touchée des deux côtés ---------- */
+const MONEY: Record<Disputable, string[]> = {
+  entries: ['amount', 'currency', 'kind', 'payments', 'refunds'], transfers: ['fromId', 'toId', 'date', 'sent', 'fees', 'received'],
+  adjustments: ['accountId', 'date', 'amount'], accounts: ['opening', 'openingDate', 'currency', 'type'],
+}
+const keys = (l: HistoryItem[]) => new Set(l.map((h) => JSON.stringify(h)))
+/** Vrai si `y` contient toutes les étapes de `x`, et d'autres : `y` a été écrite à partir de `x`. */
+const follows = (y: Base, x: Base, o: Base | undefined) => { const old = keys(o?.history ?? []), a = [...keys(x.history)].filter((k) => !old.has(k)), b = [...keys(y.history)].filter((k) => !old.has(k)), all = new Set(b); return b.length > a.length && a.every((k) => all.has(k)) }
+const bothHistories = (x: Base, y: Base, o: Base | undefined) => { const known = keys([...(o?.history ?? []), ...y.history]); return [...y.history, ...x.history.filter((h) => !known.has(JSON.stringify(h)))].sort((a, b) => a.at.localeCompare(b.at)) }
+/** Même somme, même jour, même compte : peut-être une seule dépense saisie deux fois. */
+const alike = (a: Payment, b: Payment) => a.amount === b.amount && a.date === b.date && a.accountId === b.accountId
+
+/** Réunit deux listes de paiements par identifiant. Null si les deux côtés se contredisent. */
+function joinPayments(o: Payment[], x: Payment[], y: Payment[]): Payment[] | null {
+  const find = (l: Payment[], id: string) => l.find((p) => p.id === id), out: Payment[] = []
+  for (const id of new Set([...y, ...x].map((p) => p.id))) {
+    const a = find(x, id), b = find(y, id), c = find(o, id)
+    if (a && b) { if (same(a, b) || same(a, c)) out.push(b); else if (same(b, c)) out.push(a); else return null }
+    else if (!c) out.push((a ?? b)!)
+    else if (!same(a ?? b, c)) return null
+  }
+  const added = (l: Payment[], other: Payment[]) => l.filter((p) => !find(o, p.id) && !find(other, p.id))
+  return added(x, y).some((p) => added(y, x).some((q) => alike(p, q))) ? null : out
+}
+function join(n: Disputable, o: Base | undefined, x: Base, y: Base, now: string): { kept: Base; note?: string } {
+  if ((x.deletedAt && y.deletedAt) || follows(y, x, o)) return { kept: y }
+  if (follows(x, y, o)) return { kept: x }
+  const history = bothHistories(x, y, o), updatedAt = stamp(x) > stamp(y) ? stamp(x) : stamp(y)
+  const undecided = (kept: Base, other: Base) => { const { dispute: _d, ...f } = fieldsOf(other); return { kept: { ...kept, updatedAt, history, dispute: { at: now, other: f } }, note: `« ${nameOf(kept)} » a reçu deux versions différentes sur deux appareils. Les deux sont gardées : choisissez la bonne dans « Mon mois ».` } }
+  if (x.deletedAt || y.deletedAt) return x.deletedAt ? undecided(y, x) : undecided(x, y)
+  const [last, first] = stamp(x) > stamp(y) ? [x, y] : [y, x], fx = fieldsOf(x), fy = fieldsOf(y), fo = o ? fieldsOf(o) : {}, out: Record<string, unknown> = { ...fy }
+  let soft = false, joined = false
+  for (const k of new Set([...Object.keys(fx), ...Object.keys(fy)])) {
+    if (same(fx[k], fy[k]) || same(fx[k], fo[k])) continue
+    if (same(fy[k], fo[k])) { if (fx[k] === undefined) delete out[k]; else out[k] = fx[k]; continue }
+    if (k === 'payments' || k === 'refunds') {
+      const l = joinPayments((fo[k] ?? []) as Payment[], (fx[k] ?? []) as Payment[], (fy[k] ?? []) as Payment[])
+      if (!l) return undecided(last, first)
+      out[k] = l; joined = true
+    } else if (k === 'dispute' || MONEY[n].includes(k)) return undecided(last, first)
+    else { out[k] = fieldsOf(last)[k]; if (out[k] === undefined) delete out[k]; soft = true }
+  }
+  const { id, createdAt } = y, kept = { ...out, id, createdAt, updatedAt, history: [...history, soft ? { at: now, action: 'autre version écartée', before: fieldsOf(first) } : { at: now, action: 'saisies réunies' }] } as Base
+  if (n === 'entries') { const e = kept as Entry; if (paidAmount(e) > e.amount || refundedAmount(e) > paidAmount(e)) return undecided(last, first) }
+  return { kept, ...(soft ? { note: `« ${nameOf(kept)} » a été modifié sur deux appareils. La version la plus récente est gardée, l’autre figure dans son historique.` } : joined ? { note: `« ${nameOf(kept)} » : les paiements saisis sur deux appareils sont tous gardés.` } : {}) }
+}
+
+/**
+ * Une version plus ancienne de l'application, encore ouverte sur un autre appareil, réécrit une fiche sans les champs qu'elle ne connaît pas.
+ * `incoming` est comparé à la dernière version connue ici : ce qui a disparu sans décision du foyer est rétabli et signalé.
+ * Cette version-ci garde une liste vide quand un remboursement est retiré volontairement. Une restauration de sauvegarde n'est pas concernée.
+ */
+export function keepNewer(known: Doc, incoming: Doc, now: string): Merged {
+  const notes: string[] = []
+  const mend = <T extends Base>(list: T[], old: T[], fix: (y: T, k: T) => T | null) => {
+    const before = new Map(old.map((k) => [k.id, k]))
+    let touched = false
+    const next = list.map((y) => {
+      const k = before.get(y.id)
+      if (!k || y === k || y.deletedAt || same(y, k)) return y
+      const all = keys(y.history)
+      if (![...keys(k.history)].every((h) => all.has(h))) return y
+      const lost = k.dispute && !y.dispute && !y.history.some((h) => h.action === 'désaccord tranché' && h.at >= k.dispute!.at) ? { ...y, dispute: k.dispute } : null
+      const fixed = fix(lost ?? y, k) ?? lost
+      if (!fixed) return y
+      touched = true
+      return { ...fixed, updatedAt: now, history: [...y.history, { at: now, action: 'rétabli après une ancienne version' as const }] }
+    })
+    return touched ? next : list
+  }
+  const entries = mend(incoming.entries, known.entries, (y, k) => {
+    if (!k.refunds?.length || y.refunds !== undefined || refundedAmount(k) > paidAmount(y)) return null
+    notes.push(`Le remboursement de « ${y.title} » avait disparu, car un appareil utilise une version plus ancienne. Il est rétabli : retirez-le à nouveau si c’était voulu, et rechargez l’application sur l’autre appareil.`)
+    return { ...y, refunds: k.refunds }
+  })
+  const recurring = mend(incoming.recurring, known.recurring, (y, k): Recurring | null => {
+    if (!k.former?.length || y.former !== undefined) return null
+    return { ...y, former: k.former, ...(y.amount === k.amount ? {} : changeAmount({ ...k, start: y.start }, y.amount, y.updatedAt.slice(0, 7) + '-01')) }
+  })
+  const plain = (n: 'transfers' | 'adjustments' | 'accounts') => mend(incoming[n] as Base[], known[n] as Base[], () => null)
+  const next = { ...incoming, entries, recurring, transfers: plain('transfers'), adjustments: plain('adjustments'), accounts: plain('accounts') } as Doc
+  return (['entries', 'recurring', 'transfers', 'adjustments', 'accounts'] as const).every((n) => next[n] === incoming[n]) ? { doc: incoming, notes } : { doc: checkDoc(next), notes }
+}
 
 export interface Merged { doc: Doc; notes: string[] }
 export function merge(base: Doc, mine: Doc, theirs: Doc, now: string): Merged {
@@ -38,6 +127,7 @@ export function merge(base: Doc, mine: Doc, theirs: Doc, now: string): Merged {
       const cx = content(x), cy = content(y), co = content(o)
       if (cx === cy || cx === co) { list.push(y); continue }
       if (cy === co) { list.push(x); continue }
+      if ((DISPUTABLE as readonly string[]).includes(n)) { const j = join(n as Disputable, o, x, y, now); list.push(j.kept); if (j.note) notes.push(j.note); continue }
       const [kept, other] = stamp(x) > stamp(y) ? [x, y] : [y, x]
       list.push(setAside(kept, other, now))
       notes.push(`« ${nameOf(kept)} » a été modifié sur deux appareils. La version la plus récente est gardée, l’autre figure dans son historique.`)
@@ -48,15 +138,24 @@ export function merge(base: Doc, mine: Doc, theirs: Doc, now: string): Merged {
   const known = (n: CollectionName) => new Set((theirs[n] as Base[]).map((x) => x.id))
   const bin = (x: Base): Base => ({ ...x, deletedAt: now, updatedAt: now, history: [...x.history, { at: now, action: 'écartée : déjà saisie sur un autre appareil' }] })
   // Même échéance saisie des deux côtés : une seule compte, l'autre part à la corbeille.
-  const theirEntries = known('entries'), occurrence = new Map<string, Entry>()
+  const moved = new Map<string, Entry>(), theirEntries = known('entries'), occurrence = new Map<string, Entry>()
   const keyOf = (e: Entry) => (e.recurringId && !e.deletedAt ? e.recurringId + '|' + e.occurrence : '')
   for (const e of next.entries) if (theirEntries.has(e.id) && keyOf(e)) occurrence.set(keyOf(e), e)
   put('entries', next.entries.map((e) => {
     if (theirEntries.has(e.id) || !keyOf(e)) return e
     if (!occurrence.has(keyOf(e))) { occurrence.set(keyOf(e), e); return e }
+    const twin = occurrence.get(keyOf(e))!, fresh = e.payments.filter((p) => !twin.payments.some((q) => q.amount === p.amount))
+    // Deux règlements différents de la même échéance : ce sont deux paiements, pas un doublon.
+    if (fresh.length) {
+      const all = { ...twin, payments: [...twin.payments, ...e.payments] }, fits = fresh.length === e.payments.length && paidAmount(all) <= twin.amount
+      moved.set(twin.id, { ...(fits ? all : { ...twin, dispute: { at: now, other: { ...fieldsOf(twin), amount: e.amount, payments: e.payments } } }), updatedAt: now, history: [...twin.history, { at: now, action: 'saisies réunies' }] })
+      notes.push(fits ? `« ${e.title} » : les paiements saisis sur deux appareils sont tous gardés.` : `« ${e.title} » a reçu deux versions différentes sur deux appareils. Les deux sont gardées : choisissez la bonne dans « Mon mois ».`)
+      return bin(e)
+    }
     notes.push(`« ${e.title} » du ${showDate(e.occurrence!)} était déjà enregistré sur un autre appareil. Votre saisie est dans la corbeille : rien n’est compté deux fois.`)
     return bin(e)
   }))
+  if (moved.size) put('entries', next.entries.map((e) => moved.get(e.id) ?? e))
   // Un seul budget par mois et par devise.
   const theirBudgets = known('budgets'), budgets: Budget[] = next.budgets.filter((b) => theirBudgets.has(b.id))
   for (const b of next.budgets) {

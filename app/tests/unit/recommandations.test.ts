@@ -108,9 +108,11 @@ describe('Fusion de deux appareils', () => {
     const a = remove(base, 'entries', 'c', D), b = save(base, 'entries', entry({ title: 'B' }), D)
     expect(live(m(a, b).doc).map((e) => e.title)).toEqual(['B']); expect(live(m(b, a).doc).map((e) => e.title)).toEqual(['B'])
   })
-  it('même fiche des deux côtés : la plus récente l’emporte, l’autre reste dans l’historique', () => {
+  it('même fiche des deux côtés : un libellé suit la version la plus récente, un montant attend le choix du foyer', () => {
     const a = save(base, 'entries', { ...entry({ title: 'Commune', amount: 111 }), id: 'c' }, late), b = save(base, 'entries', { ...entry({ title: 'Commune', amount: 222 }), id: 'c' }, D)
-    for (const r of [m(a, b), m(b, a)]) { const e = r.doc.entries[0]!; expect([e.amount, e.history.at(-1)!.action, e.history.at(-1)!.before!.amount, r.notes.length]).toEqual([111, 'autre version écartée', 222, 1]) }
+    for (const r of [m(a, b), m(b, a)]) { const e = r.doc.entries[0]!; expect([e.amount, e.dispute!.other.amount, r.notes.length]).toEqual([111, 222, 1]) }
+    const n = (t: string, c: typeof D) => save(base, 'entries', { ...entry({ title: t }), id: 'c' }, c), r = m(n('Courses', late), n('Marché', D)), e = r.doc.entries[0]!
+    expect([e.title, e.history.at(-1)!.action, e.history.at(-1)!.before!.title, e.dispute]).toEqual(['Courses', 'autre version écartée', 'Marché', undefined])
   })
   it('même échéance payée deux fois : comptée une seule fois', () => {
     const occ = entry({ title: 'Ménage', categoryId: 'cat-menage', recurringId: 'r', occurrence: '2026-12-05', payments: [pay(10_000)] })

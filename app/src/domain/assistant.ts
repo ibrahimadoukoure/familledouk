@@ -3,9 +3,11 @@
  * Tout est calculé sur l'appareil par des règles fixes : il n'enregistre rien seul, n'invente aucun montant et n'envoie rien.
  */
 import { CURRENCIES, format, LABEL, parseAmount, sum, toInput, type Currency } from './money'
-import { addDays, addMonths, isDate, lastDay, monthOf, showDate, showMonth, type ISODate, type Month } from './dates'
+import { addDays, addMonths, daysBetween, isDate, lastDay, monthOf, showDate, showMonth, type ISODate, type Month } from './dates'
 import { LIQUID } from './defaults'
-import { balance, flows, live, SALARY } from './engine'
+import { disputes } from './disputes'
+import { dues } from './commitments'
+import { balance, flows, live, SALARY, savingFlows } from './engine'
 import { howForecast, monthEnd } from './forecast'
 import { quickView } from './quick'
 import { norm, terms, train } from './classify'
@@ -59,8 +61,8 @@ export const guessCategory = (doc: Doc, text: string): string | null => train(do
 /* ---------- Réponses ---------- */
 /** Dépense proposée. Elle n'existe qu'une fois validée à l'écran. */
 export interface Draft { label: string; amount: string; categoryId: string; learned: boolean; date: ISODate }
-type Mode = 'spent' | 'due' | 'income' | 'salary' | 'balance' | 'compare' | 'alerts' | 'top' | 'trend' | 'goal' | 'when' | 'whatif' | 'runway' | 'forecast' | 'sim'
-export interface Talk { mode: Mode; cat: string | null; months: Month[]; currency: Currency }
+type Mode = 'spent' | 'due' | 'income' | 'salary' | 'balance' | 'compare' | 'alerts' | 'top' | 'trend' | 'goal' | 'when' | 'whatif' | 'runway' | 'forecast' | 'sim' | 'saved' | 'daily'
+export interface Talk { mode: Mode; cat: string | null; months: Month[]; currency: Currency; versus?: Month }
 export interface Reply { head: string; items: string[]; foot?: string; talk?: Talk; drafts?: Draft[]
   /** Question hors de portée des calculs locaux : l'écran propose alors le dossier pour une IA externe. */
   beyond?: boolean }
@@ -96,6 +98,16 @@ function monthsIn(t: string, shown: Month, today: ISODate): Month[] | null {
   return [shown]
 }
 
+/** Les deux mois d'une comparaison : « compare avec novembre » part du mois affiché, « compare octobre et novembre » les prend dans l'ordre du temps. */
+function compared(t: string, shown: Month, today: ISODate): [Month, Month] | null {
+  if (!has(t, 'compar\\w*|plus que|moins que|difference|par rapport') || has(t, 'depuis|derniers')) return null
+  const now = monthOf(today), found = [...t.matchAll(new RegExp(`\\b(?:(${MONTHS.join('|')})(?: (20\\d\\d))?|(?:mois (dernier|precedent|passe)|(ce) mois))\\b`, 'g'))]
+  const list = found.map((m) => { if (m[4]) return now; if (m[3]) return addMonths(now, -1); const x = `${m[2] ?? shown.slice(0, 4)}-${String(MONTHS.indexOf(m[1]!) + 1).padStart(2, '0')}`; return !m[2] && x > now ? addMonths(x, -12) : x })
+  if (list.length === 2 && list[0] !== list[1]) return list[0]! > list[1]! ? [list[0]!, list[1]!] : [list[1]!, list[0]!]
+  if (list.length === 1 && list[0] !== shown && new RegExp(`\\b(?:avec|a|au|contre|que|rapport) (?:au |a |le |en |celles? de |ceux de )?(?:mois de )?${found[0]![0]}`).test(t)) return [shown, list[0]!]
+  return null
+}
+
 const HELP = 'Essayez « Combien pour la santé ? », « Compare les dépenses », « Combien de temps pour épargner 2 000 000 ? » ou « Taxi 2 500 et courses 15 000 ».'
 export function reply(source: Doc, said: string, shown: Month, today: ISODate, last: Talk | null = null): Reply {
   const text = digits(said.trim()), t = norm(text), home = source.settings.displayCurrency
@@ -104,9 +116,9 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
   if (cad && xof) return need('Choisissez une seule devise par demande.')
   const follow = !!last && !/\d/.test(t) && /^(et |aussi |le mois dernier|ce mois|mois dernier|pour |en |idem|meme |plutot |detail)/.test(t)
   const currency: Currency = cad ? 'CAD' : xof ? 'XOF' : follow ? last!.currency : home, f = (n: number) => format(n, currency)
-  const asked = monthsIn(t, shown, today)
+  const pair = compared(t, shown, today), asked = pair ? [pair[0]] : monthsIn(t, shown, today)
   if (!asked) return need('Choisissez un mois ou une période, par exemple « depuis septembre » ou « compare novembre ».')
-  const months = follow && asked.length === 1 && asked[0] === shown && !has(t, 'ce mois') ? last!.months : asked, month = months.at(-1)!
+  const months = follow && asked.length === 1 && asked[0] === shown && !has(t, 'ce mois') ? last!.months : asked, month = months.at(-1)!, versus = pair?.[1] ?? (follow && months === last!.months ? last!.versus : undefined)
 
   const model = train(source), left = terms(text).filter((w) => !NOISE.has(w)).join(' '), guess = left ? model.predict(left) : null
   const cat = guess?.id ?? (follow && !left ? last!.cat : null)
@@ -144,10 +156,13 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
   /* Questions */
   const doc = currency === home ? source : { ...source, settings: { ...source.settings, displayCurrency: currency } }
   const rising = /augment|hausse|grimp|doubl/.test(t), saving = has(t, 'economiser|epargner|mettre de cote|mettre a cote|objectif d epargne')
+  const saved = !amounts.length && !percent && !saving && has(t, 'epargne\\w*|economise\\w*|economies|mis de cote|mis a cote') && !has(t, 'taux|manque|reste\\w*')
+  if (!amounts.length && (!cat || has(t, 'puis je|peux|peut on|pouvons')) && has(t, 'acheter|m offrir|nous offrir|financer') && !has(t, 'mieux|ou louer|prets?|credit|emprunt\\w*'))
+    return need('Indiquez le prix, par exemple « Si j’achète une voiture à 4 000 000 ». Je le comparerai à la marge prévue. Un apport, un délai ou un prêt demandent un raisonnement plus large : le dossier à copier est fait pour cela.', true)
   const mode: Mode | null = percent && (plan || has(t, 'baisse\\w*|augment\\w*|hausse|diminu\\w*|redui\\w*')) ? 'whatif'
     : has(t, 'combien de (?:temps|mois)|quand|en combien') && amounts.length ? 'when'
       : has(t, 'tenir|sans revenus?|sans salaires?|perte d emploi|perd\\w* (?:son|mon|notre) (?:emploi|travail)') ? 'runway'
-        : saving ? 'goal' : plan && amounts.length ? 'sim'
+        : saving ? 'goal' : saved ? 'saved' : !amounts.length && !cat && has(t, 'par jour|quotidien\\w*|journali\\w*') ? 'daily' : plan && amounts.length ? 'sim'
           : has(t, 'anomalies?|inhabituel\\w*|alertes?|doublons?|derap\\w*|exces|depassements?|depasses?') ? 'alerts'
             : has(t, 'compar\\w*|evolution|difference') || (has(t, 'plus que|moins que|augmente|baisse') && !percent) ? 'compare'
               : has(t, 'previsions?|rythme|fin du mois|fin de mois|finir le mois|projection|estim\\w*') && !cat ? 'forecast'
@@ -170,7 +185,9 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
   const one = months.length === 1, period = one ? showMonth(month) : `${showMonth(months[0]!)} à ${showMonth(month).toLowerCase()}`, title = cat ? name(cat) : 'Dépenses', mean = average(doc, currency, today)
   const others = CURRENCIES.filter((c) => c !== currency && flows(doc).some((x) => x.currency === c && months.includes(monthOf(x.date))))
   const foot = [`${period} · ${LABEL[currency]}`, one && month === monthOf(today) ? 'mois en cours' : '', one && v.budget === 'repris' ? 'enveloppes reprises du dernier budget' : '', others.length ? `montants en ${LABEL[others[0]!]} non compris` : ''].filter(Boolean).join(' · ')
-  const say = (head: string, items: string[], note = foot): Reply => ({ head, items, foot: note, talk: { mode: kept, cat, months, currency } })
+  const open2 = disputes(doc), unsure = open2.length ? ` · ${open2.length > 1 ? `${open2.length} saisies` : 'une saisie'} à départager : montants à confirmer` : ''
+  const say = (head: string, items: string[], note = foot): Reply => ({ head, items, foot: note + unsure, talk: { mode: kept, cat, months, currency, ...(versus ? { versus } : {}) } })
+  const beside = v.reserved ? `, charges dues hors enveloppe ${f(v.reserved)}` : ''
   const base = mean ? `Moyenne de ${mean.months.length} mois complet${mean.months.length > 1 ? 's' : ''} : ${mean.months.map((m) => showMonth(m).toLowerCase()).join(', ')}. Montants en ${LABEL[currency]} seulement.` : '', noMean = () => say('Historique insuffisant', ['Il faut au moins un mois complet de dépenses pour répondre sans inventer de chiffre.'], LABEL[currency])
   const price = amounts.length ? Math.max(...amounts.map((a) => a.value)) : 0
 
@@ -201,21 +218,25 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
     case 'forecast': {
       if (month !== monthOf(today)) return say('Prévision réservée au mois en cours', ['Un mois passé se lit dans le bilan, un mois à venir dans le budget.'])
       const p = monthEnd(doc, today)
-      return p.ok ? say(`Dépenses estimées : ${f(p.f.total)}`, [...(p.f.low !== null && p.f.low !== p.f.high ? [`Entre ${f(p.f.low)} et ${f(p.f.high!)} selon le rythme retenu.`] : []), p.f.income > 0 ? `Après ${f(p.f.income)} de revenus${p.f.transfers ? ` et ${f(p.f.transfers)} de virements nets` : ''}, il resterait ${f(p.f.left)}.` : 'Aucun revenu prévu ni reçu : le reste du mois n’est pas calculé.', howForecast(p.f)]) : say('Prévision impossible pour l’instant', [p.why])
+      return p.ok ? say(`Dépenses estimées : ${f(p.f.total)}`, [...(p.f.low !== null && p.f.low !== p.f.high ? [`Entre ${f(p.f.low)} et ${f(p.f.high!)} selon le rythme retenu.`] : []), p.f.income > 0 ? `Après ${f(p.f.income)} de revenus${p.f.transfers ? ` et ${f(p.f.transfers)} de virements nets` : ''}, il resterait ${f(p.f.left)}.` : 'Aucun revenu prévu ni reçu : le reste du mois n’est pas calculé.', howForecast(p.f)]) : say('Prévision impossible pour l’instant', [p.why, `Déjà payé ce mois-ci : ${f(p.spent)}. Charges connues restant à payer : ${f(p.committed)}${p.late ? `, dont ${f(p.late)} en retard` : ''}.`])
     }
     case 'goal': {
       if (v.forecast === null) return say('Budget nécessaire', ['Renseignez les revenus et les enveloppes de ce mois pour estimer la marge.'])
       const gap = price - v.forecast, soft = v.lines.filter((l) => l.left > 0 && !l.fixed && !names.get(l.id)?.obligatory).sort((a, b) => b.left - a.left).slice(0, 3)
-      return say(`Marge prévue : ${f(v.forecast)}`, [`Revenus retenus ${f(v.income)}, dépenses ${f(v.spent)}, enveloppes encore ouvertes ${f(open)}${v.transfers ? `, virements nets ${f(v.transfers)}` : ''}.`,
+      return say(`Marge prévue : ${f(v.forecast)}`, [`Revenus retenus ${f(v.income)}, dépenses ${f(v.spent)}, enveloppes encore ouvertes ${f(open)}${beside}${v.transfers ? `, virements nets ${f(v.transfers)}` : ''}.`,
         ...(price > 0 ? [gap > 0 ? `Il manque ${f(gap)} pour mettre ${f(price)} de côté.` : `Objectif de ${f(price)} tenu, avec ${f(-gap)} de marge restante.`] : []),
         ...(gap > 0 && soft.length ? [`Enveloppes non obligatoires encore ajustables : ${soft.map((l) => `${l.name} ${f(l.left)}`).join(', ')}.`] : []), 'Hors soldes des mois antérieurs.'])
     }
     case 'sim': {
       if (price <= 0) return need('Indiquez un montant positif.')
       if (/rembours|revenu|salaire|pret|virement/.test(t)) return need('La simulation porte sur une dépense. Pour une variation de revenus, écrivez « Si les revenus baissent de 20 % ».')
-      const beyondLine = price - Math.min(price, Math.max(0, line?.left ?? 0)), after = v.forecast === null ? null : v.forecast - beyondLine, net = mean ? mean.received - mean.spent : 0
+      if (open2.length) return say('Simulation suspendue', [`${open2.map((x) => `« ${x.name} »`).join(', ')} : deux appareils ont enregistré des montants différents. Choisissez la bonne version dans « Mon mois », puis reposez la question.`])
+      // Ce que l'achat retire vraiment : l'enveloppe du poste peut l'absorber, sauf la part déjà promise à ses factures.
+      const free = Math.max(0, line?.left ?? 0), due = line?.due ?? 0, beyondLine = price + Math.max(0, (line?.left ?? 0) - price, due) - Math.max(free, due)
+      const after = v.forecast === null ? null : v.forecast - beyondLine, net = mean ? mean.received - mean.spent : 0
       return say(`Simulation : ${f(price)}`, [line && line.planned > 0 ? `${line.name} : ${line.left >= price ? `${f(line.left - price)} resteraient dans l’enveloppe` : `dépassement de ${f(price - line.left)}`}.` : 'Dépense comptée hors enveloppe.',
-        after === null ? 'Sans budget ce mois-ci, la marge ne peut pas être calculée.' : after >= 0 ? `Possible : il resterait ${f(after)} une fois toutes les enveloppes dépensées.` : `Cet achat laisserait un manque de ${f(-after)} à la fin du mois.`,
+        after === null ? 'Sans budget ce mois-ci, la marge ne peut pas être calculée.' : after >= 0 && after < v.doubt ? `À vérifier : il resterait ${f(after)} si les enveloppes prévoient déjà les factures ouvertes du même poste. Si elles prévoient autre chose, il manquerait ${f(v.doubt - after)}.` : after >= 0 ? `Possible : il resterait ${f(after)} une fois toutes les enveloppes dépensées.` : `Cet achat laisserait un manque de ${f(-after)} à la fin du mois.`,
+        ...(v.reserved ? [`Ce calcul réserve ${f(v.reserved)} de charges dues qu’aucune enveloppe ne couvre${v.uncovered.length ? ` : ${v.uncovered.slice(0, 3).map((d) => `${d.title} ${f(d.amount)}`).join(', ')}${v.uncovered.length > 3 ? `, et ${v.uncovered.length - 3} autres` : ''}` : ''}.`] : []),
         ...(net > 0 && price * 10 >= net ? [`Il représente ${String(Math.round((price * 10) / net) / 10).replace('.', ',')} mois de votre marge moyenne (${f(net)} par mois).`] : []), 'Aucune dépense n’a été créée.'])
     }
     case 'trend': {
@@ -225,9 +246,9 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
       return say(`${title} : ${f(avg)} par mois en moyenne`, [...list.map((x) => `${showMonth(x.m)} : ${f(x.n)}`), ...(plan2 ? [`Budget de ${showMonth(month).toLowerCase()} : ${f(plan2)}, soit ${f(Math.abs(plan2 - avg))} ${plan2 >= avg ? 'au-dessus' : 'en dessous'} de cette moyenne.`] : [])], `Mois complets renseignés · ${LABEL[currency]}`)
     }
     case 'compare': {
-      const before = addMonths(month, -1), a = total(pick([month], 'depense', cat)), b = total(pick([before], 'depense', cat)), known = pick([before], 'depense', cat).length > 0 && pick([month], 'depense', cat).length > 0
+      const before = versus ?? addMonths(month, -1), a = total(pick([month], 'depense', cat)), b = total(pick([before], 'depense', cat)), known = pick([before], 'depense', cat).length > 0 && pick([month], 'depense', cat).length > 0
       const moves = cat ? [] : [...new Set([...pick([month], 'depense'), ...pick([before], 'depense')].map((x) => root(x.categoryId)))].map((id) => ({ id, d: total(pick([month], 'depense', id)) - total(pick([before], 'depense', id)) })).filter((x) => x.d).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3)
-      return say(known ? `${title} : ${a === b ? 'stable' : `${f(Math.abs(a - b))} de ${a > b ? 'plus' : 'moins'}`}` : `${title} : comparaison impossible`, [`${showMonth(month)} : ${f(a)}`, `${showMonth(before)} : ${f(b)}`, ...(known && b > 0 ? [`Écart de ${a > b ? '+' : '−'}${Math.round((Math.abs(a - b) * 100) / b)} %.${moves.length ? ` Principaux mouvements : ${moves.map((x) => `${name(x.id)} ${x.d > 0 ? '+' : ''}${f(x.d)}`).join(', ')}.` : ''}`] : known ? [] : ['L’un des deux mois ne contient aucune dépense.']), ...(month === monthOf(today) ? ['Le mois en cours n’est pas terminé : il est comparé à un mois entier.'] : [])])
+      return say(known ? `${title} : ${a === b ? 'stable' : `${f(Math.abs(a - b))} de ${a > b ? 'plus' : 'moins'}`}` : `${title} : comparaison impossible`, [`${showMonth(month)} : ${f(a)}`, `${showMonth(before)} : ${f(b)}`, ...(known && b > 0 ? [`Écart de ${a > b ? '+' : '−'}${Math.round((Math.abs(a - b) * 100) / b)} %.${moves.length ? ` Principaux mouvements : ${moves.map((x) => `${name(x.id)} ${x.d > 0 ? '+' : ''}${f(x.d)}`).join(', ')}.` : ''}`] : known ? [] : ['L’un des deux mois ne contient aucune dépense.']), ...([month, before].includes(monthOf(today)) ? ['Le mois en cours n’est pas terminé : il est comparé à un mois entier.'] : [])])
     }
     case 'alerts': {
       const found: string[] = [], seen = new Set<string>()
@@ -250,13 +271,32 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
       return say(`${kept === 'salary' ? 'Salaires reçus' : 'Entrées reçues'} : ${f(total(list))}`, list.length ? people.flatMap((m) => { const l = list.filter((x) => x.memberId === m.id); return l.length ? [`${m.name} : ${f(total(l))}`] : [] }) : ['Aucune entrée sur cette période.'])
     }
     case 'due': {
-      const list = v.lines.filter((l) => l.left > 0 && (cat ? l.id === line?.id : l.fixed))
+      const known = dues(doc, month, today, currency).filter((d) => fits(d.categoryId, cat))
+      // Une charge fixe du budget que ni facture ni échéance n'annonce encore reste à prévoir, pour sa seule part non couverte.
+      const list = v.lines.filter((l) => (cat ? l.id === line?.id : l.fixed)).map((l) => ({ name: l.name, n: l.left - (l.due ?? 0) })).filter((l) => l.n > 0)
+      if (known.length) {
+        const rest = known.slice(6)
+        return say(`${cat ? title : 'Factures et charges fixes'} à régler : ${f(sum([...known.map((d) => d.amount), ...list.map((l) => l.n)]))}`, [...known.slice(0, 6).map((d) => `${d.title} : ${f(d.amount)}, ${d.date < today ? 'en retard depuis' : 'pour'} le ${showDate(d.date)}`), ...(rest.length ? [`Et ${rest.length} autre${rest.length > 1 ? 's' : ''} : ${f(sum(rest.map((d) => d.amount)))}`] : []), ...list.map((l) => `${l.name}, prévu au budget : ${f(l.n)}`)])
+      }
       if (!v.budget) return say('Aucun budget pour ce mois', ['Je ne peux pas dire ce qui reste à régler. Les factures enregistrées figurent dans Factures et échéances.'])
-      return say(list.length ? `${cat ? line!.name : 'Charges fixes'} à régler : ${f(sum(list.map((l) => l.left)))}` : 'Rien à régler dans les enveloppes', list.map((l) => `${l.name} : ${f(l.left)}`))
+      return say(list.length ? `${cat ? line!.name : 'Charges fixes'} à régler : ${f(sum(list.map((l) => l.n)))}` : 'Rien à régler', list.length ? list.map((l) => `${l.name} : ${f(l.n)}`) : ['Aucune facture ouverte, échéance ni charge fixe en attente.'])
+    }
+    case 'saved': {
+      const at = lastDay(month) < today ? lastDay(month) : today, moved = savingFlows(doc).filter((x) => x.currency === currency && months.includes(monthOf(x.date!))), put = sum(moved.filter((x) => x.amount > 0).map((x) => x.amount)), out = -sum(moved.filter((x) => x.amount < 0).map((x) => x.amount))
+      const held = (type: string) => sum(live(doc.accounts).filter((a) => a.currency === currency && a.type === type).map((a) => balance(doc, a, at))), placed = held('placement')
+      return say(`Épargne versée : ${f(put)}`, [...(out ? [`Retraits : ${f(out)}, soit ${f(put - out)} net.`] : []), `Épargne détenue au ${showDate(at)} : ${f(held('epargne'))}${placed ? `, et ${f(placed)} de placements` : ''}.`, ...(moved.length ? [] : ['Aucun virement vers un compte d’épargne ou de placement sur cette période.'])])
+    }
+    case 'daily': {
+      if (month !== monthOf(today)) { const n = total(pick([month], 'depense')), d = Number(lastDay(month).slice(8)); return month > monthOf(today) ? say('Mois à venir', ['Le plafond par jour se calcule sur le mois en cours.']) : say(`${f(Math.round(n / d))} par jour en moyenne`, [`${f(n)} dépensés sur ${d} jours.`]) }
+      const days = daysBetween(today, lastDay(month)) + 1, elapsed = Number(today.slice(8)), pace = `Rythme constaté, charges fixes comprises : ${f(Math.round(v.spent / elapsed))} par jour depuis le 1er.`
+      if (v.forecast === null) return say('Budget nécessaire', ['Sans budget ce mois-ci, je ne peux pas fixer de plafond par jour.', pace])
+      const usable = sum(v.lines.filter((l) => !l.fixed).map((l) => Math.max(0, l.left - (l.due ?? 0)))), cap = Math.max(0, usable + Math.min(0, v.forecast)), n = `${days} jour${days > 1 ? 's' : ''}`
+      return say(cap ? `Jusqu’à ${f(Math.floor(cap / days))} par jour` : 'Plus rien à dépenser par jour', [`${f(usable)} restent dans les enveloppes variables, pour ${n} jusqu’à la fin du mois, aujourd’hui compris.`,
+        ...(v.forecast < 0 ? [`La marge prévue est négative : ${f(v.forecast)}. Elle est retirée de ce plafond.`] : v.forecast > 0 ? [`La marge prévue de ${f(v.forecast)} n’est pas comprise dans ce plafond.`] : []), pace])
     }
     case 'balance':
       if (!one) { const a = total(pick(months, 'revenu')), b = total(pick(months, 'depense')); return say(`Entrées moins dépenses : ${f(a - b)}`, [`Entrées reçues : ${f(a)}`, `Dépenses : ${f(b)}`]) }
-      return say(`Solde des mouvements du mois : ${f(v.balance)}`, [`Entrées ${f(v.received)}, dépenses ${f(v.spent)}${v.transfers ? `, virements nets ${f(v.transfers)}` : ''}.`, v.forecast === null ? 'Aucun budget pour ce mois : je ne calcule pas de prévision.' : `Enveloppes encore ouvertes : ${f(open)}. Une fois dépensées, il resterait ${f(v.forecast)}.`, 'Le solde initial des comptes n’y est pas.'])
+      return say(`Solde des mouvements du mois : ${f(v.balance)}`, [`Entrées ${f(v.received)}, dépenses ${f(v.spent)}${v.transfers ? `, virements nets ${f(v.transfers)}` : ''}.`, v.forecast === null ? 'Aucun budget pour ce mois : je ne calcule pas de prévision.' : `Enveloppes encore ouvertes : ${f(open)}${beside}. Une fois tout réglé, il resterait ${f(v.forecast)}.`, 'Le solde initial des comptes n’y est pas.'])
     case 'spent': {
       const list = pick(months, 'depense', cat), n = total(list), titles = new Map(doc.entries.map((e) => [e.id, e.title]))
       const rows = one ? [...list].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map((x) => `${showDate(x.date)} : ${titles.get(x.ref) ?? name(x.categoryId)}, ${f(x.amount)}`) : months.slice(-12).map((m) => `${showMonth(m)} : ${f(total(pick([m], 'depense', cat)))}`)

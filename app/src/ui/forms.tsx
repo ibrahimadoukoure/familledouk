@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, ReceiptText, Target, type LucideIcon } from 'lucide-react'
 import { DECIMALS, effectiveRate, format, LABEL, parseAmount, readRate, sum, toInput, type Currency } from '../domain/money'
-import { monthOf, showDate, showMonth, type Month } from '../domain/dates'
+import { isDate, monthOf, showDate, showMonth, type Month } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS } from '../domain/defaults'
 import { balance, live, paidAmount, refundedAmount, remaining } from '../domain/engine'
 import { setSettings, InvalidError, paymentsFor, remove, restore, save, type PayMode } from '../domain/commands'
 import { carryForward, HEALTH, HEALTH_START, lacksHealth, laterBudgets } from '../domain/start'
 import { findBudget, proposeBudget, reviseBudget } from '../domain/budget'
-import { entryFrom, type Planned } from '../domain/recurring'
+import { changeAmount, entryFrom, type Planned } from '../domain/recurring'
 import type { Account, AccountType, Category, CollectionName, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
 import { CategoryIcon, iconName, ICONS } from './icons'
 import { accountOptions, Amount, categoryOptions, Check, Choice, Field, History, memberOptions, Pick, Sheet, Text, useSubmit } from './kit'
@@ -97,7 +97,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
     <Sheet title={entry ? `Modifier : ${entry.title}` : planned ? `${planned.recurring.title} du ${showDate(planned.date)}` : income ? 'Nouveau revenu' : 'Nouvelle dépense ou facture'}
       submit="Enregistrer" onSubmit={() => submit()} errors={errors} busy={busy} danger={entry && <DeleteButton name="entries" id={entry.id} />}
       extra={!entry && !planned && <button type="button" className="soft" disabled={busy} onClick={() => submit(again)}>Enregistrer et continuer</button>}>
-      {planned && <p>Montant prévu : {format(planned.recurring.amount, planned.recurring.currency)}. Indiquez le montant réel.</p>}
+      {planned && <p>Montant prévu : {format(planned.amount, planned.recurring.currency)}. Indiquez le montant réel.</p>}
       <div className={'amount' + (income ? ' in' : '')}>
         <Amount label="Montant" name="amount" currency={f.currency} value={f.amount} set={set('amount')} errors={errors} />
         <Choice legend="Devise" name="currency" value={f.currency} set={(v) => { set('currency')(v); setErrors({}) }} options={(many || planned ? [f.currency] : ['XOF', 'CAD'] as const).map((c): [string, string] => [c, LABEL[c]])} />
@@ -272,13 +272,16 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
   const [f, setF] = useState({ title: item?.title ?? '', amount: item ? toInput(item.amount, item.currency) : '', currency: item?.currency ?? doc.accounts[0]?.currency ?? 'XOF' as Currency,
     categoryId: item?.categoryId ?? (k === 'revenu' ? 'rev-1' : ''), memberId: item?.memberId ?? (k === 'revenu' ? 'mem-1' : 'mem-commun'), accountId: item?.accountId ?? accounts[0]?.[0] ?? '', method: item?.method ?? 'Virement',
     frequency: item?.frequency ?? 'mensuel' as Frequency, every: String(item?.every ?? 1), unit: item?.unit ?? 'mois' as 'jours' | 'mois', start: item?.start ?? today, end: item?.end ?? '',
-    nature: item?.nature ?? 'fixe' as 'fixe' | 'variable', obligatory: item?.obligatory ?? k === 'depense', archived: item?.archived ?? false, note: item?.note ?? '' })
+    nature: item?.nature ?? 'fixe' as 'fixe' | 'variable', obligatory: item?.obligatory ?? k === 'depense', archived: item?.archived ?? false, note: item?.note ?? '', from: monthOf(today) + '-01' })
+  // Un nouveau tarif ne réécrit pas les échéances déjà passées : il s'applique à partir d'une date.
+  const priced = !!item && f.currency === item.currency && f.start <= today && ![null, item.amount].includes(parseAmount(f.amount, f.currency))
   const set = (key: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [key]: v }))
   const submit = () => run((d, c) => {
     const e: Errors = {}, amount = read(f.amount, f.currency, 'amount', e)
+    if (priced && !isDate(f.from)) e.from = 'Indiquez une date.'
     guard(e)
-    const { end, ...rest } = f
-    return save(d, 'recurring', { ...rest, ...(item ? { id: item.id } : {}), kind: k, amount, every: Number(f.every), title: f.title.trim() || d.categories.find((x) => x.id === f.categoryId)?.name || '', skipped: item?.skipped ?? [], ...(end ? { end } : {}) }, c)
+    const { end, from, ...rest } = f, old = item && f.currency === item.currency ? changeAmount({ ...item, start: f.start }, amount, priced ? from : f.start) : { amount, ...(item?.former ? { former: [] } : {}) }
+    return save(d, 'recurring', { ...rest, ...(item ? { id: item.id } : {}), kind: k, ...(item && amount === item.amount && f.currency === item.currency ? { amount, ...(item.former ? { former: item.former } : {}) } : old), every: Number(f.every), title: f.title.trim() || d.categories.find((x) => x.id === f.categoryId)?.name || '', skipped: item?.skipped ?? [], ...(end ? { end } : {}) }, c)
   }, 'Récurrence enregistrée.')
   return (
     <Sheet title={item ? 'Modifier la récurrence' : k === 'revenu' ? 'Revenu récurrent' : 'Charge récurrente'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={item && <DeleteButton name="recurring" id={item.id} />}>
@@ -287,6 +290,7 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
       <Text label="Intitulé (facultatif)" name="title" value={f.title} set={set('title')} errors={errors} />
       <div className="two"><Amount label="Montant prévu" name="amount" currency={f.currency} value={f.amount} set={set('amount')} errors={errors} />
         <Pick label="Devise" name="currency" value={f.currency} set={set('currency')} options={CUR} /></div>
+      {priced && <Text label="Nouveau montant à partir du" name="from" type="date" value={f.from} set={set('from')} errors={errors} hint={`Les échéances plus anciennes gardent ${format(item!.amount, item!.currency)}.`} />}
       <Pick label="Fréquence" name="frequency" value={f.frequency} set={set('frequency')} options={Object.entries(FREQUENCIES)} />
       {f.frequency === 'perso' && <div className="two"><Text label="Tous les" name="every" type="number" value={f.every} set={set('every')} errors={errors} /><Pick label="Unité" name="unit" value={f.unit} set={set('unit')} options={[['jours', 'jours'], ['mois', 'mois']]} /></div>}
       <div className="two"><Text label="Première échéance" name="start" type="date" value={f.start} set={set('start')} errors={errors} /><Text label="Fin (facultative)" name="end" type="date" value={f.end} set={set('end')} errors={errors} /></div>
