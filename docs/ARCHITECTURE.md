@@ -76,5 +76,28 @@ La version 1 n'est pas modifiée et garde son propre stockage (`localStorage`). 
 - Base : la version « Douk Family » fournie par l'utilisateur. Ses ajouts (Mon mois, liste à cocher, dépense non prévue, notes, assistant, budget partagé, entrée illustrée) sont repris dans la structure en couches.
 - Cocher un poste règle d'abord ses factures ouvertes, puis ses échéances prévues, puis crée le reste. Les écritures d'un même geste portent la même marque `quick`, ce qui permet de l'annuler en une fois.
 - `ui/explorer.tsx` : graphique « Évolution » en SVG, trois lectures (mois, poste, rythme), à la souris, au doigt et au clavier, avec tableau équivalent. Ses totaux viennent du moteur, sans recalcul propre à l'écran.
-- `CloudSession` et `OfflineSession` respectent l'interface `Store` de `vault.ts`. Le budget est chiffré avant l'envoi ; un conflit de révision est refusé. Hors connexion, la dernière copie chiffrée s'ouvre en lecture seule.
+- `CloudSession` et `OfflineSession` respectent l'interface `Store` de `vault.ts`. Le budget est chiffré avant l'envoi ; un conflit de révision est refusé. Hors connexion, voir « Version 3.2 ».
 - `demo.ts` contient uniquement des données fictives.
+
+## Version 3.2
+
+### Règles de calcul modifiées
+- Paiement depuis un compte d'une autre devise : les totaux exprimés dans la devise de ce compte prennent le montant réellement débité (`accountAmount`, porté par `Flow.real`), sans passer par le taux de référence. Les budgets restent tenus dans la devise de la facture.
+- Remboursement (`Entry.refunds`, facultatif) : dépense négative à la date de réception. Il réduit les dépenses et l'enveloppe, recrédite le compte et n'est jamais un revenu. Le total remboursé ne dépasse pas le total payé.
+
+### Mode partagé
+- `domain/merge.ts` fusionne trois versions (base commune, locale, serveur) fiche par fiche. Modification des deux côtés : la plus récente l'emporte, l'autre va dans l'historique et le foyer est averti. Même échéance ou même budget saisi deux fois : un seul compte. Le résultat passe par `checkDoc` ; en cas d'incohérence, rien n'est écrit et l'utilisateur reprend sa saisie.
+- `services/cloud.ts` : sans réponse du serveur, le budget modifié et sa base sont gardés chiffrés dans `douk-partage` (magasin `derniere`, clés `attente:<sel>:<session>`). L'envoi reprend au retour du réseau. Renvoyer une saisie déjà reçue n'ajoute rien, car la fusion se fait par identifiant.
+- Application ouverte sans réseau : la saisie est possible ; l'envoi attend une connexion avec l'identifiant et le mot de passe.
+- Une restauration de sauvegarde remplace tout : elle n'est ni fusionnée ni mise en attente.
+
+### Compatibilité
+- Schéma 1 et format de coffre inchangés. Champs ajoutés, tous facultatifs : `refunds`, `lockOnHide`.
+- La version 3.1 ouvre un budget écrit en 3.2, mais ignore les remboursements et les retire d'une dépense qu'elle modifie. Mettre tous les appareils à jour avant d'en saisir.
+- Lecture d'un contenu compressé (gzip) acceptée ; l'écriture compressée attend que tous les appareils soient en 3.2 ou plus.
+
+### Interface
+- `ui/ask.tsx` remplace les boîtes du navigateur. Les suppressions s'annulent depuis le message affiché.
+- `ui/amount.tsx` sépare les milliers à la frappe ; `parseAmount` reste seul juge de la valeur.
+- Les flux, mouvements et taux triés sont calculés une fois par document (`once` dans `engine.ts`) : un document ne doit jamais être modifié sur place.
+- `connect-src` autorise le site lui-même, pour vérifier que `sw.js` existe avant de l'enregistrer.

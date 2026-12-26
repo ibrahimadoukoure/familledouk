@@ -1,4 +1,4 @@
-/** Assistant du foyer : règles locales et déterministes. Il lit les chiffres de « Mon mois », n'en produit aucun, et n'envoie rien. */
+/** Saisie rapide : règles locales et déterministes. Il lit les chiffres de « Mon mois », n'en produit aucun, et n'envoie rien. */
 import { format, parseAmount, type Currency } from './money'
 import { live } from './engine'
 import type { QuickView } from './quick'
@@ -32,6 +32,14 @@ export function amountIn(text: string, currency: Currency): number | null {
   return found.length ? Math.max(...found) : null
 }
 
+/** Ce qui reste d'une phrase sans son montant ni ses mots d'usage : « Pharmacie doliprane 5000 » donne « Pharmacie doliprane ». */
+export function detailIn(text: string): string {
+  const rest = text.replace(/\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d{1,2})?\s*(?:mille|k\b)?|\d+(?:[.,]\d{1,2})?\s*(?:mille|k\b)/gi, ' ')
+    .replace(/(^|\s)\d{3,}(?:[.,]\d{1,2})?(?=\s|$)/g, ' ').replace(/\b(?:f\s?cfa|xof|cad|francs?)\b|\$\s?ca\b|\$/gi, ' ')
+    .replace(/^\s*(?:ajoute[rz]?|achat(?:\s+de)?|pay[ée]e?s?)\s+/i, '').replace(/\s+/g, ' ').replace(/^[\s:,;-]+|[\s:,;-]+$/g, '')
+  return rest ? (rest[0]!.toUpperCase() + rest.slice(1)).slice(0, 100) : ''
+}
+
 export function guessCategory(doc: Doc, text: string): string | null {
   const said = words(text)
   if (!said.length) return null
@@ -46,7 +54,7 @@ export function guessCategory(doc: Doc, text: string): string | null {
   return best
 }
 
-export interface Answer { text: string; add?: { categoryId: string; name: string; amount: number }; choose?: number }
+export interface Answer { text: string; add?: { categoryId: string; name: string; amount: number; detail: string }; choose?: number }
 export function answer(doc: Doc, v: QuickView, question: string): Answer {
   const f = (n: number) => format(n, v.currency), name = (id: string) => doc.categories.find((c) => c.id === id)?.name ?? ''
   const amount = amountIn(question, v.currency), id = guessCategory(doc, question)
@@ -56,7 +64,7 @@ export function answer(doc: Doc, v: QuickView, question: string): Answer {
     const text = !l ? `${name(id)} : ${f(out)} payés, sans enveloppe prévue ce mois.`
       : !l.planned ? `${l.name} : ${f(l.paid)} payés, sans enveloppe définie.`
         : `${l.name} : ${f(l.paid)} payés sur ${f(l.planned)}. ${l.left < 0 ? 'Dépassement de ' + f(-l.left) : 'Reste ' + f(l.left)}.`
-    return amount ? { text, add: { categoryId: id, name: name(id), amount } } : { text }
+    return amount ? { text, add: { categoryId: id, name: name(id), amount, detail: detailIn(question) } } : { text }
   }
   if (amount) return { text: `Je n’ai pas reconnu le poste. Où ranger ${f(amount)} ?`, choose: amount }
   const said = words(question), rank = (Object.keys(INTENTS) as Intent[]).map((k) => ({ k, n: said.filter((w) => INTENTS[k].split(' ').includes(w)).length })).sort((a, b) => b.n - a.n)[0]!

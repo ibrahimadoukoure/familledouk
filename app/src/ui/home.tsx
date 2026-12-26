@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, Check, ReceiptText } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum } from '../domain/money'
 import { addMonths, daysBetween, lastDay, monthOf, showMonth } from '../domain/dates'
@@ -34,14 +34,16 @@ export function Steps() {
 
 export function Home() {
   const { doc, month, today, show, go, setMonth, session } = useApp()
+  const now = monthOf(today), current = month === now
+  const { v, six, series } = useMemo(() => {
+    const months = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5)), rows = [...new Set(months.map((m) => m.slice(0, 4)))].flatMap((y) => yearRows(doc, y, today))
+    return { v: monthView(doc, month, today), series: month > now ? null : treasurySeries(doc, month, today),
+      six: months.map((m) => { const r = rows.find((x) => x.label === m)!; return { month: m, received: r.received.total, spent: r.spent.total } }) }
+  }, [doc, month, today, now])
   if (!live(doc.accounts).length) return <Steps />
-  const v = monthView(doc, month, today), now = monthOf(today), current = month === now
   const list = current ? alerts(doc, today, session.demo) : [], goals = live(doc.goals).filter((g) => !g.archived), people = live(doc.members).filter((m) => !m.common)
-  const months = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5)), rows = [...new Set(months.map((m) => m.slice(0, 4)))].flatMap((y) => yearRows(doc, y, today))
-  const six = months.map((m) => { const r = rows.find((x) => x.label === m)!; return { month: m, received: r.received.total, spent: r.spent.total } })
   const budgets = CURRENCIES.flatMap((c) => { const b = findBudget(doc, month, c); return b ? [{ c, v: budgetView(doc, b) }] : [] })
   const next = [...v.bills.filter((b) => b.kind === 'depense').map((e) => ({ d: dueOf(e), n: <BillLine key={e.id} e={e} /> })), ...v.planned.filter((p) => p.recurring.kind === 'depense').map((p) => ({ d: p.date, n: <PlannedLine key={p.recurring.id + p.date} p={p} /> }))].sort((a, b) => a.d.localeCompare(b.d))
-  const series = month > now ? null : treasurySeries(doc, month, today)
   return <>
     <Steps />
     <div className="board"><section className="hero"><div className="figures"><div><span>Trésorerie {current ? 'aujourd’hui' : month > now ? 'à ce jour' : 'fin de mois'}</span><strong className="big"><Total v={v.treasury} /></strong></div>

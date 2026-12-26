@@ -18,14 +18,17 @@ export interface App {
   filters: Filters
   go(v: View, filters?: Filters): void
   /** Calcule, enregistre puis affiche. Renvoie les erreurs de saisie, ou null si l'écriture est confirmée. */
-  mutate(fn: (doc: Doc, clock: Clock) => Doc, done?: string, snapshot?: string): Promise<Errors | null>
+  mutate(fn: (doc: Doc, clock: Clock) => Doc, done?: string, snapshot?: string, undo?: () => void): Promise<Errors | null>
   show(form: React.ReactNode): void
   close(): void
-  toast(text: string): void
+  /** `undo` ajoute un bouton « Annuler » au message. */
+  toast(text: string, undo?: () => void): void
   lock(): void
   session: Store
   /** Relit le budget partagé, applique une version plus récente et renvoie les appareils autorisés. */
   sync(): Promise<Device[]>
+  /** Affiche la version que la session vient de rendre. */
+  refresh(doc: Doc): void
 }
 export const Ctx = createContext<App | null>(null)
 export const useApp = () => useContext(Ctx)!

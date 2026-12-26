@@ -1,7 +1,7 @@
 /** Contrôle d'intégrité d'un document lu depuis une sauvegarde ou le stockage. Refuse tout ce qui fausserait un calcul. */
 import { isDate, isMonth } from './dates'
 import { FEES_CATEGORY } from './defaults'
-import { paidAmount } from './engine'
+import { paidAmount, refundedAmount } from './engine'
 import { parseRate } from './money'
 import type { Base, CollectionName, Doc } from './types'
 
@@ -28,7 +28,7 @@ export function checkDoc(input: unknown): Doc {
   const text = (...v: unknown[]) => v.every((x) => typeof x === 'string')
   const cur = (c: unknown) => c === 'XOF' || c === 'CAD'
   const kind = (k: unknown) => k === 'depense' || k === 'revenu'
-  const currencyOf = (id: string) => d.accounts.find((a) => a.id === id)?.currency
+  const currencies = new Map((d.accounts ?? []).map((a) => [a.id, a.currency])), currencyOf = (id: string) => currencies.get(id)
 
   for (const m of d.members) ok(text(m.name), 'personne')
   ok(d.members.some((m) => m.common && !m.deletedAt), 'profil commun absent')
@@ -45,6 +45,13 @@ export function checkDoc(input: unknown): Doc {
       ok(pos(p.amount) && pos(p.accountAmount) && isDate(p.date) && ids.accounts.has(p.accountId) && text(p.method)
         && (currencyOf(p.accountId) !== e.currency || p.amount === p.accountAmount), 'paiement de ' + e.title)
     ok(new Set(e.payments.map((p) => p.id)).size === e.payments.length, 'paiement en double : ' + e.title)
+    if (e.refunds !== undefined) {
+      ok(Array.isArray(e.refunds) && (e.kind === 'depense' || !e.refunds.length), 'remboursements de ' + e.title)
+      for (const p of e.refunds)
+        ok(pos(p.amount) && pos(p.accountAmount) && isDate(p.date) && ids.accounts.has(p.accountId) && text(p.method)
+          && (currencyOf(p.accountId) !== e.currency || p.amount === p.accountAmount), 'remboursement de ' + e.title)
+      ok(refundedAmount(e) <= paidAmount(e), 'remboursement supérieur au paiement : ' + e.title)
+    }
     ok(paidAmount(e) <= e.amount, 'paiement supérieur au montant : ' + e.title)
     if (e.recurringId) {
       ok(ids.recurring.has(e.recurringId) && isDate(e.occurrence), 'échéance de ' + e.title)

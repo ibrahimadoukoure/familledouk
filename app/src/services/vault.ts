@@ -50,8 +50,12 @@ export interface Store {
   readonly demo: boolean
   /** Budget partagé entre appareils : voir cloud.ts. */
   readonly shared?: boolean
-  readonly readonly?: boolean
-  save(doc: Doc, reason?: string | null): Promise<void>
+  /** Budget partagé ouvert sans Internet. */
+  readonly offline?: boolean
+  /** Enregistrements gardés sur l'appareil, pas encore reçus par le serveur. */
+  readonly waiting?: number
+  /** `from` : document dont `doc` est issu. Rend la version retenue si elle diffère de `doc`. */
+  save(doc: Doc, reason?: string | null, from?: Doc): Promise<Doc | void>
   reload(): Promise<Doc>
   changePassphrase(current: string, next: string): Promise<void>
   /** Copies automatiques gardées sur l'appareil. */

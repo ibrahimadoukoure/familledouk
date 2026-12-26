@@ -1,12 +1,12 @@
 /** Éléments partagés par les écrans. */
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum } from '../domain/money'
 import { addDays, lastDay, monthOf, showDate } from '../domain/dates'
-import { breakdown, DEFINITIONS, dueOf, isStale, live, monthView, rateAt, remaining, statusOf, type Consolidated } from '../domain/engine'
+import { breakdown, DEFINITIONS, dueOf, isStale, live, monthView, rateAt, refundedAmount, remaining, statusOf, type Consolidated } from '../domain/engine'
 import { budgetView, findBudget } from '../domain/budget'
 import type { Planned } from '../domain/recurring'
-import { save } from '../domain/commands'
+import { save, type Clock } from '../domain/commands'
 import type { Doc, Entry } from '../domain/types'
 import { EntryForm, PayForm } from './forms'
 import { lastBackup } from './files'
@@ -27,7 +27,7 @@ export function BillLine({ e }: { e: Entry }) {
   const st = statusOf(e), late = st !== 'payée' && dueOf(e) < today, income = e.kind === 'revenu'
   return <div className="bill">
     <button className="line" onClick={() => show(<EntryForm key={e.id} kind={e.kind} entry={e} />)}><CategoryIcon doc={doc} id={e.categoryId} />
-      <span><b>{e.title}</b><small>{st === 'payée' ? `${income ? 'Encaissé' : 'Payée'} · ${doc.members.find((m) => m.id === e.memberId)?.name}` : `Échéance ${showDate(dueOf(e))}`}{st === 'partielle' && ` · payé ${format(e.amount - remaining(e), e.currency)} sur ${format(e.amount, e.currency)}`}</small></span>
+      <span><b>{e.title}</b><small>{st === 'payée' ? `${income ? 'Encaissé' : 'Payée'} · ${doc.members.find((m) => m.id === e.memberId)?.name}` : `Échéance ${showDate(dueOf(e))}`}{st === 'partielle' && ` · payé ${format(e.amount - remaining(e), e.currency)} sur ${format(e.amount, e.currency)}`}{!!e.refunds?.length && ` · remboursé ${format(refundedAmount(e), e.currency)}`}</small></span>
       <strong className={income ? 'green' : ''}>{format(st === 'payée' ? e.amount : remaining(e), e.currency)}{late && <em className="tag late">En retard</em>}{e.obligatory && st !== 'payée' && !late && <em className="tag">Prioritaire</em>}</strong></button>
     {st !== 'payée' && <button className="soft" onClick={() => show(<PayForm key={e.id} entry={e} />)}>{income ? 'Encaisser' : 'Payer'}</button>}
   </div>
@@ -35,7 +35,8 @@ export function BillLine({ e }: { e: Entry }) {
 export function PlannedLine({ p }: { p: Planned }) {
   const { doc, today, show, mutate } = useApp()
   const r = p.recurring, open = () => show(<EntryForm key={r.id + p.date} kind={r.kind} planned={p} />)
-  const skip = () => { if (confirm(`Ignorer « ${r.title} » du ${showDate(p.date)} ? Cette échéance ne sera plus proposée.`)) void mutate((d, c) => save(d, 'recurring', { ...r, skipped: [...r.skipped, p.date] }, c), 'Échéance ignorée.') }
+  const change = (f: (dates: string[]) => string[]) => (d: Doc, c: Clock) => { const x = d.recurring.find((y) => y.id === r.id)!; return save(d, 'recurring', { ...x, skipped: f(x.skipped) }, c) }
+  const skip = () => void mutate(change((l) => [...l, p.date]), `« ${r.title} » du ${showDate(p.date)} ne sera plus proposé.`, undefined, () => void mutate(change((l) => l.filter((x) => x !== p.date)), 'Échéance rétablie.'))
   return <div className="bill">
     <button className="line" onClick={open}><CategoryIcon doc={doc} id={r.categoryId} /><span><b>{r.title}</b><small>Prévu le {showDate(p.date)}, montant à confirmer</small></span>
       <strong className={r.kind === 'revenu' ? 'green' : ''}>{format(r.amount, r.currency)}{p.date < today && <em className="tag late">À traiter</em>}</strong></button>
@@ -78,7 +79,7 @@ export function RateNote({ v }: { v: Consolidated[] }) {
 /** Répartition par catégorie principale, de la plus lourde à la plus légère. Chaque barre ouvre les opérations concernées. */
 export function Ranking({ kind, period, before, max = 99 }: { kind: 'depense' | 'revenu'; period: string; before?: string; max?: number }) {
   const { doc, today, go } = useApp()
-  const rows = breakdown(doc, period, kind, 'top', today), detail = breakdown(doc, period, kind, 'categoryId', today), prev = before ? breakdown(doc, before, kind, 'top', today) : []
+  const [rows, detail, prev] = useMemo(() => [breakdown(doc, period, kind, 'top', today), breakdown(doc, period, kind, 'categoryId', today), before ? breakdown(doc, before, kind, 'top', today) : []], [doc, period, kind, before, today])
   const total = sum(rows.map((r) => r.value.total)), top = Math.max(1, ...rows.map((r) => r.value.total))
   const cat = (id: string) => doc.categories.find((c) => c.id === id)
   if (!rows.length) return <Empty>Rien sur cette période.</Empty>

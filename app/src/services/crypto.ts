@@ -20,9 +20,14 @@ export async function seal(value: unknown, key: CryptoKey, salt: string): Promis
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(value)))
   return { format: 'DK2', salt, iv: toB64(iv), cipher: toB64(new Uint8Array(cipher)) }
 }
+/** Un contenu compressé (gzip) est accepté en lecture. L'écriture reste non compressée tant que des appareils en version 3.1 peuvent lire le même budget. */
+async function text(plain: ArrayBuffer): Promise<string> {
+  const u = new Uint8Array(plain)
+  return u[0] === 0x1f && u[1] === 0x8b ? new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(plain)
+}
 export async function open(sealed: Sealed, key: CryptoKey): Promise<unknown> {
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(sealed.iv) }, key, fromB64(sealed.cipher))
-  return JSON.parse(new TextDecoder().decode(plain))
+  return JSON.parse(await text(plain))
 }
 export function parseSealed(text: string): Sealed {
   const s = JSON.parse(text) as Sealed

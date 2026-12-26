@@ -126,7 +126,8 @@ export function convertLegacy(data: OldData, people: Record<string, string>, clo
     }
 
     // Contrôle : anciens totaux contre nouveau moteur.
-    const fl = flows(doc).filter((f) => f.currency === currency)
+    // Copie : les calculs sont gardés par document, et celui-ci se remplit encore devise après devise.
+    const now = { ...doc }, fl = flows(now).filter((f) => f.currency === currency)
     for (const m of new Set(dates.map(monthOf))) for (const t of [0, 1]) {
       const before = book.ops.filter((o) => o.t === t && monthOf(o.date) === m && o.date <= clock.today).reduce((a, o) => a + o.n, 0)
       const after = fl.filter((f) => f.kind === (t ? 'depense' : 'revenu') && monthOf(f.date) === m).reduce((a, f) => a + f.amount, 0)
@@ -136,7 +137,7 @@ export function convertLegacy(data: OldData, people: Record<string, string>, clo
     for (const g of book.goals) {
       const before = (Number(g.start) || 0) + book.ops.filter((o) => o.goal === g.id && o.t > 1).reduce((a, o) => a + (o.t < 4 ? o.n : -o.n), 0)
       const account = doc.accounts.find((a) => a.id === goalAccount.get(g.id))!
-      if (before !== balance(doc, account, '2150-12-31')) throw new Error(`Écart de reprise sur « ${g.name} ».`)
+      if (before !== balance(now, account, '2150-12-31')) throw new Error(`Écart de reprise sur « ${g.name} ».`)
       compared++
     }
   }

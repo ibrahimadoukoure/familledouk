@@ -35,6 +35,12 @@ export function parseAmount(text: string, currency: Currency): number | null {
   return m[1] && minor ? -minor : minor
 }
 
+/** Sépare les milliers d'un montant en cours de frappe. Une saisie inhabituelle (« 15.000 », lettres) reste telle quelle : parseAmount tranche. */
+export function groupTyped(text: string, currency: Currency): string {
+  const m = (DECIMALS[currency] ? /^(-?)(\d+)([.,]\d*)?$/ : /^(-?)(\d+)$/).exec(text.replace(/[\s\u00a0\u202f]/g, ''))
+  return m ? m[1]! + m[2]!.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (m[3] ?? '') : text
+}
+
 /** Forme éditable d'un montant, relue à l'identique par parseAmount. */
 export function toInput(minor: number, currency: Currency): string {
   const digits = DECIMALS[currency]

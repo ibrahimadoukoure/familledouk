@@ -4,6 +4,8 @@ import { LABEL, type Currency } from '../domain/money'
 import { live } from '../domain/engine'
 import { ACCOUNT_TYPES } from '../domain/defaults'
 import type { Base, Doc, Errors, HistoryItem } from '../domain/types'
+import { AmountInput } from './amount'
+import { ask } from './ask'
 import { useApp } from './state'
 
 /** Fenêtre de saisie : <dialog> natif, donc focus piégé et touche Échap. */
@@ -19,14 +21,14 @@ export function Sheet({ title, children, onSubmit, submit, errors, busy, danger,
     const first = errors && Object.keys(errors).length ? ref.current?.querySelector<HTMLElement>('[aria-invalid=true], [role=alert]') : null
     first?.focus(); first?.scrollIntoView({ block: 'center' })
   }, [errors])
-  const quit = () => { if (!busy && (!dirty || !touched.current || confirm('Fermer sans enregistrer ?'))) close() }
+  const quit = async () => { if (!busy && (!dirty || !touched.current || await ask('Fermer sans enregistrer ? Votre saisie sera perdue.', 'Fermer', true))) close() }
   const send = (e: FormEvent) => { e.preventDefault(); if (!busy) onSubmit?.() }
   const fields = ref.current ? [...ref.current.querySelectorAll('[data-field]')].map((x) => x.getAttribute('data-field')) : []
   const loose = Object.entries(errors ?? {}).filter(([k]) => !fields.includes(k))
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); quit() }}>
+    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); void quit() }}>
       <form onSubmit={send} onChange={() => { touched.current = true }} noValidate>
-        <div className="sub"><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Fermer" onClick={quit}><X /></button></div>
+        <div className="sub"><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Fermer" onClick={() => void quit()}><X /></button></div>
         <div className="body">{children}
         {loose.map(([k, v]) => <p key={k} role="alert" tabIndex={-1} className="error">{v}</p>)}</div>
         {(submit || danger) && <div className="foot">{danger}{extra}{submit && <button className="cta" disabled={busy}>{busy ? 'Enregistrement…' : submit}</button>}</div>}
@@ -52,7 +54,7 @@ type Common = { label: string; name: string; value: string; set: (v: string) => 
 export const Text = ({ label, name, value, set, errors, hint, type = 'text', max = 120, auto = 'off' }: Common & { type?: string; max?: number; auto?: string }) =>
   <Field {...{ label, name, errors, hint }}>{(p) => <input {...p} type={type} value={value} maxLength={type === 'text' || type === 'password' ? max : undefined} autoComplete={auto} onChange={(e) => set(e.target.value)} />}</Field>
 export const Amount = ({ currency, label, ...c }: Common & { currency: Currency }) =>
-  <Field {...c} label={`${label} (${LABEL[currency]})`}>{(p) => <input {...p} type="text" inputMode={currency === 'CAD' ? 'decimal' : 'numeric'} value={c.value} maxLength={20} autoComplete="off" onChange={(e) => c.set(e.target.value)} />}</Field>
+  <Field {...c} label={`${label} (${LABEL[currency]})`}>{(p) => <AmountInput {...p} currency={currency} value={c.value} set={c.set} />}</Field>
 export const Pick = ({ label, name, value, set, errors, hint, options, empty }: Common & { options: [string, string][] | ReactNode; empty?: string }) =>
   <Field {...{ label, name, errors, hint }}>{(p) => <select {...p} value={value} onChange={(e) => set(e.target.value)}>
     {empty !== undefined && <option value="">{empty}</option>}
@@ -75,7 +77,7 @@ export function categoryOptions(doc: Doc, kind: 'depense' | 'revenu', keep?: str
     ...all.filter((x) => x.parentId === c.id).map((x) => <option key={x.id} value={x.id}>{'\u2003› ' + x.name}</option>)])
 }
 
-const NAMES: Record<string, string> = { amount: 'montant', title: 'intitulé', payments: 'paiements', date: 'date', due: 'échéance', categoryId: 'catégorie', memberId: 'personne', note: 'note',
+const NAMES: Record<string, string> = { amount: 'montant', title: 'intitulé', payments: 'paiements', refunds: 'remboursements', date: 'date', due: 'échéance', categoryId: 'catégorie', memberId: 'personne', note: 'note',
   nature: 'fixe/variable', obligatory: 'obligatoire', unplanned: 'imprévue', opening: 'solde d’ouverture', name: 'nom', lines: 'enveloppes', income: 'revenus prévus', sent: 'montant envoyé', received: 'montant reçu', fees: 'frais' }
 export function History({ items, currency }: { items: HistoryItem[]; currency?: Currency }) {
   return <details className="history"><summary>Historique ({items.length})</summary><ul>{[...items].reverse().map((h, i) => <li key={i}>

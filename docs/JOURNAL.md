@@ -1,5 +1,25 @@
 # Journal de développement
 
+## 26 décembre 2026 : version 3.2, recommandations de l'utilisateur après inspection
+
+| Point | Statut |
+|---|---|
+| Paiement dans une autre devise : dépenses calculées sur le montant réellement débité | TERMINÉE ET TESTÉE |
+| Mon mois : liste et saisie avant les graphiques, montants de l'autre devise signalés, ligne refermée au changement de mois | TERMINÉE ET TESTÉE |
+| Saisie hors ligne et fusion par fiche en mode partagé | TERMINÉE ET TESTÉE avec un serveur fictif ; serveur réel NON TESTÉ |
+| Fenêtres intégrées, annulation depuis le message, milliers à la frappe, réglages avec bouton et état | TERMINÉE ET TESTÉE |
+| Saisie rapide : plus d'apparence d'IA, précision conservée (« doliprane ») | TERMINÉE ET TESTÉE |
+| Budget supprimable (mois en cours ou à venir), poste suivi par défaut, survol distinct, page sans `sw.js` | TERMINÉE ET TESTÉE |
+| Remboursements liés à une dépense ; verrouillage en arrière-plan facultatif | TERMINÉE ET TESTÉE |
+| Historique : allègement à la demande, au-delà d'un an | TERMINÉE ET TESTÉE |
+| Compression gzip | PARTIELLEMENT IMPLÉMENTÉE : lecture seule, voir ARCHITECTURE |
+| Dérivations de clé simultanées ; calculs mémorisés | TERMINÉE ET TESTÉE |
+| Prêts, dettes et tontines | NON COMMENCÉE |
+
+Mesures : la dérivation PBKDF2 est déjà asynchrone et ne bloque pas l'écran (25 ms au plus sur un processeur ralenti quatre fois) ; un Web Worker n'apporterait rien. Budget fictif de 5 400 opérations : 2,9 Mo avant chiffrement.
+
+Tests : 90 unitaires sur 90 ; 68 parcours sur 68 ; 13 parcours à deux appareils sur 13 (serveur fictif) ; 4 essais croisés entre la page 3.1 publiée et la 3.2 sur 4. Non exécuté : Safari, Firefox, téléphones réels, lecteur d'écran, serveur réel.
+
 ## 26 décembre 2026 : version 3.1, sources du taux CAD / FCFA
 
 L'écran « Devises et taux » et le formulaire de taux ouvrent la page CAD vers XOF de XE, d'OANDA et de Wise, sites choisis par l'utilisateur. Le site ouvert devient la source du taux, daté du jour ; la valeur se saisit ou se colle, ligne entière comprise, et un taux lu dans l'autre sens est refusé. L'application ne lit pas ces pages : XE interdit l'extraction de ses données, et les trois services de données exigent une clé, qui ne doit pas figurer dans une page publique.
