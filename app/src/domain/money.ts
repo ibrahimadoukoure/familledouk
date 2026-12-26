@@ -57,6 +57,25 @@ export function parseRate(text: string): string | null {
   return clean
 }
 
+/**
+ * Lit un taux tel qu'il est copié d'un convertisseur : « 427,11578489 » ou « 1,00 CAD = 427,11578489 XOF ».
+ * Au-delà de six décimales, il est arrondi au plus proche. Un taux inversé (1 FCFA = … $ CA) est signalé, jamais retourné d'office.
+ */
+export function readRate(text: string): { rate: string } | { error: 'illisible' | 'inverse' } {
+  const parts = text.split('=')
+  if (parts.length > 2) return { error: 'illisible' }
+  if (parts.length === 2 && /XOF|CFA/i.test(parts[0]!)) return { error: 'inverse' }
+  if (parts.length === 2 && !/^\s*1([.,]0+)?\s*(CAD|\$\s*CA|\$|dollars? canadiens?)\s*$/i.test(parts[0]!)) return { error: 'illisible' }
+  const clean = parts.at(-1)!.replace(/XOF|F\s?CFA|francs? CFA/i, '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')
+  const m = /^(\d{1,6})(?:\.(\d{1,20}))?$/.exec(clean)
+  if (!m) return { error: 'illisible' }
+  const f = (m[2] ?? '').padEnd(7, '0'), micro = BigInt(m[1]! + f.slice(0, 6)) + (f[6]! >= '5' ? 1n : 0n)
+  if (micro === 0n) return { error: 'illisible' }
+  if (micro < 1_000_000n) return { error: 'inverse' }
+  const s = micro.toString().padStart(7, '0'), dec = s.slice(-6).replace(/0+$/, '')
+  return { rate: s.slice(0, -6) + (dec && '.' + dec) }
+}
+
 function scaledRate(rate: string): bigint {
   const [i, f = ''] = rate.split('.')
   return BigInt(i! + f.padEnd(6, '0'))

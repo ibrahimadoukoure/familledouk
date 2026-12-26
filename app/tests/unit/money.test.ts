@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convert, effectiveRate, format, parseAmount, parseRate, toInput } from '../../src/domain/money'
+import { convert, effectiveRate, format, parseAmount, parseRate, readRate, toInput } from '../../src/domain/money'
 import { canadaCategories } from '../../src/domain/defaults'
 import { balance, consolidate, isStale, monthView, rateAt } from '../../src/domain/engine'
 import { save, setSettings } from '../../src/domain/commands'
@@ -78,4 +78,15 @@ describe('Multidevise', () => {
     const night = new Date('2027-01-01T01:30:00Z')
     expect(todayIn('America/Toronto', night)).toBe('2026-12-31'); expect(todayIn('Africa/Abidjan', night)).toBe('2027-01-01')
   })
+})
+
+describe('Taux copié d’un convertisseur', () => {
+  it('accepte la valeur seule ou la ligne entière, arrondie à six décimales', () => {
+    for (const t of ['427,11578489', '1,00 CAD = 427,11578489 XOF', '1 $ CA = 427,11578489 FCFA', '1 dollar canadien = 427.11578489 francs CFA']) expect(readRate(t)).toEqual({ rate: '427.115785' })
+    expect(readRate('426,7')).toEqual({ rate: '426.7' }); expect(readRate('410')).toEqual({ rate: '410' }); expect(readRate('1,9999999')).toEqual({ rate: '2' })
+  })
+  it('signale un taux lu dans l’autre sens, sans le retourner', () => {
+    for (const t of ['0,00234', '1 XOF = 0,00234 CAD', '1 FCFA = 0,0023 $ CA']) expect(readRate(t)).toEqual({ error: 'inverse' })
+  })
+  it('refuse le reste', () => { for (const t of ['', '0', '-4', 'abc', '100 CAD = 42 711 XOF', '1 EUR = 655,957 XOF', '1=2=3']) expect(readRate(t)).toEqual({ error: 'illisible' }) })
 })
