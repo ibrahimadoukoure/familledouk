@@ -1,5 +1,11 @@
 # Journal de développement
 
+## 26 décembre 2026 : version 3.1, sources du taux CAD / FCFA
+
+L'écran « Devises et taux » et le formulaire de taux ouvrent la page CAD vers XOF de XE, d'OANDA et de Wise, sites choisis par l'utilisateur. Le site ouvert devient la source du taux, daté du jour ; la valeur se saisit ou se colle, ligne entière comprise, et un taux lu dans l'autre sens est refusé. L'application ne lit pas ces pages : XE interdit l'extraction de ses données, et les trois services de données exigent une clé, qui ne doit pas figurer dans une page publique.
+
+Tests : 62 unitaires sur 62, 54 parcours sur 54, 10 parcours du mode partagé sur 10 (serveur fictif).
+
 ## 26 décembre 2026 : version 3.0, « Douk Family »
 
 L'utilisateur a fourni sa propre version améliorée et demandé un audit, un graphique impeccable et plus d'interactivité. Sa version sert de base : ses ajouts sont conservés, les défauts constatés sont corrigés.

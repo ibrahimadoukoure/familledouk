@@ -236,6 +236,16 @@ async function test(name, fn) {
     await add('Projet d’épargne'); await fill('Nom', 'Installation Canada'); await fill('Objectif', '1000000'); await fill('Échéance', '2027-12'); await send('Enregistrer'); await tab('projets'); await p.getByRole('button', { name: 'Verser' }).click(); await fill('Montant', '100000'); await send('Enregistrer'); await has('10 %'); await has('75 000 FCFA par mois nécessaires')
     await p.getByRole('button', { name: 'Simuler' }).click(); await p.getByLabel(/Si nous versons/).fill('100000'); await has('Réaliste Septembre 2027 100 000 FCFA par mois, 9 mois Dans les temps'); await has('Défavorable Janvier 2028'); await shot('10-projet'); assert.equal(await solde('Banque'), '793 000 FCFA')
   })
+  await test('Taux : sites XE, OANDA et Wise ouverts à part, source et date remplies, sens inverse refusé', async () => {
+    await tab('Devises'); await p.getByRole('button', { name: '+ Taux' }).click()
+    const links = dlg().locator('.ratesites a'); assert.deepEqual(await links.evaluateAll((l) => l.map((a) => [new URL(a.href).hostname, /CAD.*XOF/i.test(a.href), a.target, a.rel])), ['www.xe.com', 'www.oanda.com', 'wise.com'].map((h) => [h, true, '_blank', 'noopener noreferrer']))
+    await p.context().route((u) => u.hostname !== 'localhost', (r) => r.fulfill({ contentType: 'text/html', body: 'site fictif' }))
+    const [site] = await Promise.all([p.context().waitForEvent('page'), links.first().click()]); assert.equal(await site.evaluate(() => window.opener), null); await site.close()
+    assert.equal(await dlg().getByLabel('Source').inputValue(), 'XE'); assert.equal(await dlg().getByLabel('Date du taux').inputValue(), await p.evaluate(() => new Date().toISOString().slice(0, 10)))
+    await fill('1 dollar canadien', '0,00234'); await dlg().getByRole('button', { name: 'Enregistrer' }).click(); await dlg().getByText('dans l’autre sens').waitFor()
+    await fill('1 dollar canadien', '1,00 CAD = 427,11578489 XOF'); await send('Enregistrer'); await has('1 $ CA = 427,115785 FCFA'); await has('XE')
+    await p.locator('.line', { hasText: '427,115785' }).click(); await dlg().getByRole('button', { name: /Supprimer/ }).click(); await dlg().waitFor({ state: 'detached' })
+  })
   await test('Devise d’affichage : totaux convertis avec un taux daté, opérations inchangées', async () => {
     await tab('Devises'); await p.getByRole('button', { name: '+ Taux' }).click(); await fill('1 dollar canadien', '400'); await fill('Source', 'Taux fictif'); await send('Enregistrer'); await p.locator('.money button', { hasText: '$ CA' }).click(); await p.getByText('Totaux affichés en $ CA').waitFor()
     await tab('Accueil'); await has('Trésorerie aujourd’hui 1 982,50 $ CA'); await has('1 $ CA = 400 FCFA (Taux fictif)'); await tab('Journal'); await has('20 000 FCFA'); await p.locator('.money button', { hasText: 'FCFA' }).click(); await tab('Accueil'); await has('Trésorerie aujourd’hui 793 000 FCFA')

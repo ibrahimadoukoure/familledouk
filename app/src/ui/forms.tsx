@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, ReceiptText, Target, type LucideIcon } from 'lucide-react'
-import { DECIMALS, effectiveRate, format, LABEL, parseAmount, parseRate, sum, toInput, type Currency } from '../domain/money'
+import { DECIMALS, effectiveRate, format, LABEL, parseAmount, readRate, sum, toInput, type Currency } from '../domain/money'
 import { monthOf, showDate, showMonth, type Month } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS } from '../domain/defaults'
 import { balance, live, paidAmount, remaining } from '../domain/engine'
@@ -10,6 +10,7 @@ import { entryFrom, type Planned } from '../domain/recurring'
 import type { Account, AccountType, Category, CollectionName, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
 import { CategoryIcon, iconName, ICONS } from './icons'
 import { accountOptions, Amount, categoryOptions, Check, Choice, Field, History, memberOptions, Pick, Sheet, Text, useSubmit } from './kit'
+import { RATE_SOURCES } from '../domain/sources'
 import { useApp } from './state'
 
 const CUR: [string, string][] = [['XOF', 'FCFA (XOF)'], ['CAD', 'Dollar canadien (CAD)']]
@@ -375,6 +376,10 @@ export function CategoryForm({ category }: { category?: Category }) {
   )
 }
 
+/** Ouvre la page CAD vers XOF d'un site de référence. `pick` retient ce site comme source du taux saisi. */
+export const RateSites = ({ pick, chosen }: { pick?: (name: string) => void; chosen?: string }) => <div className="ratesites" role="group" aria-label="Sites de référence">
+  {RATE_SOURCES.map((s) => <a key={s.name} className={'soft' + (chosen === s.name ? ' on' : '')} href={s.url} target="_blank" rel="noopener noreferrer" onClick={() => pick?.(s.name)}>{s.name}<span aria-hidden> ↗</span><span className="sr"> : ouvrir le taux dans un nouvel onglet</span></a>)}</div>
+
 export function RateForm({ rate }: { rate?: Rate }) {
   const { today } = useApp()
   const { errors, busy, run } = useSubmit()
@@ -382,11 +387,13 @@ export function RateForm({ rate }: { rate?: Rate }) {
   const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }))
   return (
     <Sheet title={rate ? 'Modifier le taux' : 'Saisir un taux'} submit="Enregistrer" errors={errors} busy={busy} danger={rate && <DeleteButton name="rates" id={rate.id} />}
-      onSubmit={() => run((d, c) => { const x = parseRate(f.x); guard(x ? {} : { xofPerCad: 'Indiquez un nombre positif, par exemple un taux lu sur le site de votre banque.' }); return save(d, 'rates', { ...(rate ? { id: rate.id } : {}), date: f.date, xofPerCad: x!, source: f.source.trim() }, c) }, 'Taux enregistré.')}>
+      onSubmit={() => run((d, c) => { const r = readRate(f.x), x = 'rate' in r ? r.rate : null; guard(x ? {} : { xofPerCad: 'error' in r && r.error === 'inverse' ? 'Ce taux est dans l’autre sens (1 FCFA en dollars). Relevez la valeur de 1 dollar canadien en FCFA.' : 'Indiquez la valeur de 1 dollar canadien en FCFA, telle qu’affichée sur le site.' }); return save(d, 'rates', { ...(rate ? { id: rate.id } : {}), date: f.date, xofPerCad: x!, source: f.source.trim() }, c) }, 'Taux enregistré.')}>
+      {(!rate || rate.date === today) && <div className="field"><p>Ouvrez un site, relevez le taux, puis revenez le saisir ici. Sa source est remplie pour vous.</p>
+        <RateSites chosen={f.source} pick={(name) => setF((o) => ({ ...o, source: name, date: today }))} /></div>}
       <Field label="1 dollar canadien = … FCFA" name="xofPerCad" errors={errors}>{(p) => <input {...p} type="text" inputMode="decimal" value={f.x} onChange={(e) => set('x')(e.target.value)} />}</Field>
       <Text label="Date du taux" name="date" type="date" value={f.date} set={set('date')} errors={errors} />
       <Text label="Source" name="source" value={f.source} set={set('source')} errors={errors} />
-      <p>Ce taux sert à afficher des totaux et des estimations. Il ne modifie aucune opération.</p>
+      <p>Ce taux sert à afficher des totaux et des estimations. Il ne modifie aucune opération. XE et Wise affichent un taux moyen du marché : votre banque appliquera le sien.</p>
     </Sheet>
   )
 }

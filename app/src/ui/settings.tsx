@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { convert, format, LABEL, parseAmount, parseRate, type Currency } from '../domain/money'
+import { convert, format, LABEL, parseAmount, readRate, type Currency } from '../domain/money'
 import { showDate } from '../domain/dates'
 import { canadaCategories, TIMEZONES } from '../domain/defaults'
 import { balance, isStale, live, rateAt } from '../domain/engine'
@@ -7,7 +7,7 @@ import { restore, save, setSettings } from '../domain/commands'
 import { convertLegacy, legacyPeople, type LegacyReport, type OldData } from '../domain/legacy'
 import type { Base, CollectionName, Doc, Member, Settings } from '../domain/types'
 import { makeBackup, openSnapshot, readBackup, type Snapshot } from '../services/vault'
-import { CategoryForm, DeleteButton, RateForm } from './forms'
+import { CategoryForm, DeleteButton, RateForm, RateSites } from './forms'
 import { Pick, Sheet, Text, useSubmit } from './kit'
 import { download, markBackup } from './files'
 import { APP, errorsOf, useApp } from './state'
@@ -15,7 +15,7 @@ import { Section } from './parts'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 3.0'
+export const VERSION = 'version 3.1'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
@@ -28,7 +28,7 @@ function Converter() {
   const { doc, today } = useApp()
   const [from, setFrom] = useState<Currency>('CAD'), [text, setText] = useState('100'), [manual, setManual] = useState('')
   const to: Currency = from === 'CAD' ? 'XOF' : 'CAD'
-  const known = rateAt(doc.rates, today), rate = manual.trim() ? parseRate(manual) : known?.xofPerCad ?? null
+  const known = rateAt(doc.rates, today), typed = readRate(manual), rate = manual.trim() ? ('rate' in typed ? typed.rate : null) : known?.xofPerCad ?? null
   const n = parseAmount(text, from)
   return <Section title="Convertisseur">
     <div className="two"><div className="field"><label htmlFor="cv">Montant en {LABEL[from]}</label><input id="cv" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></div>
@@ -128,6 +128,7 @@ export function Currencies() {
     </Section></div>
     <Section title="Taux de change" action={<button className="soft" onClick={() => show(<RateForm />)}>+ Taux</button>}>
       {rates.length ? rates.slice(0, 8).map((r) => <button className="line" key={r.id} onClick={() => show(<RateForm key={r.id} rate={r} />)}><span><b>1 $ CA = {r.xofPerCad.replace('.', ',')} FCFA</b><small>{showDate(r.date)} · {r.source}</small></span>{r === rates[0] && isStale(r, today, s.staleDays) && <em className="tag late">Périmé</em>}</button>) : <p>Aucun taux. Aucune valeur n’est supposée : saisissez un taux avec sa date et sa source.</p>}
+      <p>Relever le taux du jour sur un site de référence :</p><RateSites />
       {num('Signaler un taux après (jours)', 'staleDays')}</Section>
   </>
 }
