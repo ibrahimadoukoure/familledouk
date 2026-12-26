@@ -283,7 +283,7 @@ async function test(name, fn) {
     await create(); await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '300000'); await fill('Date', '2026-10-01'); await send('Enregistrer')
     assert((await hero()).includes('À définir')); assert(!(await hero()).includes('−'))
     await p.getByRole('button', { name: /Régler les salaires/ }).click(); await dlg().locator('[name=amount-mem-1]').fill('600.000'); await dlg().locator('[name=date-mem-1]').fill('2026-12-02'); await send('Enregistrer')
-    await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Revenus prévus', '600000'); for (const [c, l, n] of [['cat-electricite', 'Électricité', '35000'], ['cat-alimentation', 'Alimentation', '100000']]) { await fill('Ajouter un poste', c); await fill(l, n) } await send('Accepter ce budget')
+    await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Revenus prévus', '600000'); await dlg().getByRole('button', { name: 'Retirer Santé' }).click(); for (const [c, l, n] of [['cat-electricite', 'Électricité', '35000'], ['cat-alimentation', 'Alimentation', '100000']]) { await fill('Ajouter un poste', c); await fill(l, n) } await send('Accepter ce budget')
     await add('Facture à payer'); await fill('Montant', '30000'); await fill('Catégorie', 'cat-electricite'); await fill('Intitulé', 'CIE décembre'); await send('Enregistrer'); await tab('Mon mois')
   })
   await test('Mon mois : cocher règle la facture ouverte, sans second débit, puis s’annule', async () => {
@@ -410,6 +410,45 @@ async function test(name, fn) {
   })
   await test('Coût de la vie : Canada et Côte d’Ivoire, sources liées, aucun taux inventé', async () => {
     await tab('Coût de la vie'); await has('Aucun taux'); await p.getByRole('button', { name: 'Canada', exact: true }).click(); await has('Logement abordable'); assert(await p.locator('.cite a[href^="https://www150.statcan.gc.ca"]').count() >= 2); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot('17-vie'); await c10.close()
+  })
+  /* Version 4.1 */
+  part = 6
+  let c11; [c11, p] = await open()
+  await test('Premier budget : la Santé est proposée à 65 000, modifiable et comptée', async () => {
+    await create(); await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '900000'); await fill('Date', '2026-10-01'); await send('Enregistrer'); await tab('Comptes')
+    await p.getByRole('button', { name: 'Compte', exact: true }).click(); await fill('Nom du compte', 'Caisse'); await fill('Type', 'especes'); await fill('Solde d’ouverture', '50000'); await fill('Date', '2026-10-01'); await send('Enregistrer')
+    await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); assert.equal(flat(await dlg().getByLabel('Santé (FCFA)').inputValue()), '65 000'); await shot('18-sante'); await fill('Ajouter un poste', 'cat-alimentation'); await fill('Alimentation', '100000'); await send('Accepter ce budget')
+    await tab('Mon mois'); assert(flat(await line('Santé').innerText()).includes('65 000 FCFA')); assert((await hero()).includes('Budget 165 000 FCFA'))
+  })
+  await test('Tout ce qui est modifié se retrouve après fermeture : budget, charge, catégorie, personne, compte, réglage, note, affichage', async () => {
+    await tab('Budget'); await p.getByRole('button', { name: 'Réviser' }).click(); await fill('Santé', '80000'); await send('Réviser')
+    await tab('Mon mois'); await p.getByLabel('Compte utilisé').selectOption({ label: 'Caisse' }); await say('taxi 2500'); await keep(); await toast('sur Caisse'); await p.getByRole('button', { name: 'Par poste' }).click(); await p.getByRole('button', { name: '12 mois' }).click(); await p.getByText('Notes du mois').click(); await p.locator('.dknote textarea').fill('Vaccins en janvier'); await p.locator('.dknote').getByRole('button', { name: 'Enregistrer' }).click(); await toast('Notes enregistrées')
+    await tab('Catégories'); await p.locator('main .line', { hasText: 'Loisirs' }).first().click(); await fill('Nom', 'Sorties'); await send('Enregistrer')
+    await tab('Réglages'); await p.locator('main .line', { hasText: 'Monsieur' }).click(); await fill('Nom', 'Koffi'); await send('Enregistrer')
+    await tab('Comptes'); await p.locator('.line', { hasText: 'Banque' }).click(); await dlg().getByRole('button', { name: 'Modifier' }).click(); await fill('Nom du compte', 'Banque du foyer'); await send('Enregistrer')
+    const pages = c11.pages(); assert.equal(pages.length, 1); await p.close(); p = await c11.newPage(); watch(p); await p.goto(url); await onDevice(p); await unlock()
+    assert(flat(await line('Santé').innerText()).includes('80 000 FCFA')); assert.equal(await p.getByLabel('Compte utilisé').evaluate((e) => e.selectedOptions[0].text), 'Caisse'); assert.equal(await p.getByRole('button', { name: 'Par poste' }).getAttribute('aria-pressed'), 'true'); assert.equal(await p.getByRole('button', { name: '12 mois' }).getAttribute('aria-pressed'), 'true')
+    await p.getByText('Notes du mois').click(); assert.equal(await p.locator('.dknote textarea').inputValue(), 'Vaccins en janvier'); await tab('Catégories'); await has('Sorties'); await tab('Réglages'); await has('Koffi'); assert.equal(await solde('Banque du foyer'), '900 000 FCFA')
+  })
+  await test('Graphique « Rythme » : mois à venir, tableau puis graphique, sans écran vide', async () => {
+    await tab('Mon mois'); await p.getByRole('button', { name: 'Rythme' }).click(); await p.locator('.explorer svg[role=img]').waitFor(); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByText('Ce mois n’a pas commencé').waitFor(); await p.reload(); await onDevice(p).catch(() => {}); await unlock()
+    await p.getByRole('button', { name: 'Voir le tableau' }).click(); await p.locator('.explorer tbody tr').first().waitFor(); await p.getByRole('button', { name: 'Voir le graphique' }).click(); await p.locator('.explorer svg[role=img]').waitFor()
+  })
+  await test('Mois suivant déjà préparé : la modification s’y reporte ; Santé retirée, elle ne revient pas', async () => {
+    await tab('Budget'); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByRole('button', { name: 'Préparer' }).click(); assert.equal(flat(await dlg().getByLabel('Santé (FCFA)').inputValue()), '80 000'); await send('Accepter ce budget'); await p.getByRole('button', { name: 'Mois précédent' }).click()
+    await p.getByRole('button', { name: 'Réviser' }).click(); await dlg().getByLabel(/mois suivants déjà préparés/).waitFor(); await fill('Santé', '70000'); await send('Réviser'); await p.getByRole('button', { name: 'Mois suivant' }).click(); await has('Santé 0 FCFA / 70 000 FCFA')
+    await p.getByRole('button', { name: 'Mois précédent' }).click(); await p.getByRole('button', { name: 'Réviser' }).click(); await dlg().getByRole('button', { name: 'Retirer Santé' }).click(); await send('Réviser'); await p.reload(); await onDevice(p).catch(() => {}); await unlock(); await p.waitForTimeout(500); assert(!(await main()).includes('Santé'), await main()); await c11.close()
+  })
+  // OLD : page construite de la version 4.0, pour vérifier la reprise d'un budget existant.
+  if (process.env.OLD) await test('Budget créé avec la version précédente : Santé ajoutée une seule fois, avec un message', async () => {
+    const c = await browser.newContext(); await c.clock.install({ time: new Date('2026-12-25T10:00:00Z') }); let old = true
+    await c.route(url, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(old ? process.env.OLD : path.join(root, 'index.html')) })); p = await c.newPage(); watch(p); await p.goto(url); await onDevice(p); await create()
+    await p.getByRole('button', { name: /Créer un premier compte/ }).click(); await fill('Nom du compte', 'Banque'); await fill('Solde d’ouverture', '900000'); await fill('Date', '2026-10-01'); await send('Enregistrer'); await tab('Budget'); await p.getByRole('button', { name: 'Préparer' }).click(); await fill('Ajouter un poste', 'cat-alimentation'); await fill('Alimentation', '100000'); await send('Accepter ce budget')
+    old = false; await p.reload(); await onDevice(p); await unlock(); await p.locator('.demo.notes', { hasText: '65 000 FCFA par mois' }).waitFor(); assert((await hero()).includes('Budget 165 000 FCFA')); await p.reload(); await onDevice(p); await unlock(); await p.waitForTimeout(400); assert.equal(await p.locator('.demo.notes').count(), 0); assert((await hero()).includes('Budget 165 000 FCFA')); await c.close()
+  })
+  await test('Découverte : la perte est annoncée, un vrai budget reprend mes changements sans rien de fictif', async () => {
+    let c; [c, p] = await open(); await p.getByRole('button', { name: /Découvrir avec/ }).click(); await p.locator('.demo', { hasText: 'seront perdues' }).waitFor(); assert(flat(await line('Santé').innerText()).includes('payés')); await tab('Budget'); await p.getByRole('button', { name: 'Réviser' }).click(); await fill('Santé', '75000'); await send('Réviser')
+    await p.getByRole('button', { name: 'Créer mon budget' }).click(); await answer('Créer mon budget', 'fictifs'); await onDevice(p); await p.getByText('seront reprises').waitFor(); await create(); await tab('Budget'); await has('Santé 0 FCFA / 75 000 FCFA'); assert(!(await main()).includes('Loyer')); await tab('Comptes'); await has('Aucun compte'); await p.reload(); await onDevice(p); await unlock(); await tab('Budget'); await has('75 000 FCFA'); await c.close()
   })
   part = 0
   await test('Aucune erreur JavaScript ni violation de la politique de sécurité', async () => assert.deepEqual(problems, []))

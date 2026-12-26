@@ -4,6 +4,7 @@
  */
 import { checkDoc } from '../domain/check'
 import type { Doc } from '../domain/types'
+import { holdStorage } from './remember'
 import { deriveKey, newSalt, open, parseSealed, seal, type Sealed } from './crypto'
 
 interface Stored extends Sealed { rev: number; savedAt: string }
@@ -64,7 +65,8 @@ export interface Store {
 /** Mode découverte : tout reste en mémoire, rien n'est écrit sur l'appareil. */
 export class DemoSession implements Store {
   readonly demo = true
-  constructor(private doc: Doc) {}
+  readonly example: Doc
+  constructor(private doc: Doc) { this.example = doc }
   async save(doc: Doc) { this.doc = doc }
   async reload() { return this.doc }
   async changePassphrase(): Promise<void> { throw new Error('Indisponible avec les données d’exemple.') }
@@ -79,7 +81,7 @@ export class Session implements Store {
   static async create(passphrase: string, doc: Doc): Promise<Session> {
     const salt = newSalt(), key = await deriveKey(passphrase, salt)
     await write({ ...(await seal(doc, key, salt)), rev: 1, savedAt: new Date().toISOString() }, null, null)
-    void navigator.storage?.persist?.()
+    holdStorage()
     return new Session(key, salt, 1)
   }
   static async unlock(passphrase: string): Promise<{ session: Session; doc: Doc }> {
@@ -88,6 +90,7 @@ export class Session implements Store {
     const key = await deriveKey(passphrase, s.salt)
     let raw: unknown
     try { raw = await open(s, key) } catch { throw new PassphraseError('Phrase secrète incorrecte.') }
+    holdStorage()
     return { session: new Session(key, s.salt, s.rev), doc: checkDoc(raw) }
   }
   /** Ne rend la main qu'après écriture confirmée. `reason` force une copie de l'état précédent. */

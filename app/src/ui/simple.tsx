@@ -7,6 +7,7 @@ import { live } from '../domain/engine'
 import { lastQuick, payDay, quickExtra, quickPay, quickUndo, quickView, type QuickLine } from '../domain/quick'
 import { setSettings, type Clock } from '../domain/commands'
 import type { Doc, Errors } from '../domain/types'
+import { recall, remember } from '../services/remember'
 import { AmountInput } from './amount'
 import { ask as confirmed } from './ask'
 import { Assistant } from './assistant'
@@ -25,7 +26,8 @@ const stateOf = (l: QuickLine) => l.planned <= 0 ? 'Sans montant prévu' : l.lef
 export function Simple() {
   const { doc, month, today, mutate, toast, show, go, session } = useApp()
   const v = useMemo(() => quickView(doc, month, today), [doc, month, today]), f = (n: number) => format(n, v.currency), unit = LABEL[v.currency]
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Tout'), [account, setAccount] = useState(''), [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Tout'), [account, choose] = useState(() => (session.demo ? '' : recall('compte'))), [busy, setBusy] = useState(false)
+  const setAccount = (id: string) => { choose(id); if (!session.demo) remember('compte', id) }
   const [open, setOpen] = useState(''), [amount, setAmount] = useState(''), [date, setDate] = useState(payDay(month, today)), [error, setError] = useState('')
   // Changer de mois referme la ligne ouverte : sa date et son montant appartenaient au mois quitté.
   const [seen, setSeen] = useState(month)

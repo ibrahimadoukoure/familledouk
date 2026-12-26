@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
-import { LABEL, CURRENCIES } from './domain/money'
+import { format, LABEL, CURRENCIES } from './domain/money'
 import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
+import { addHealth, awaitsHealth, fromDemo, HEALTH_START } from './domain/start'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
 import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession } from './services/cloud'
-import { ConflictError, type Store } from './services/vault'
+import { ConflictError, DemoSession, type Store } from './services/vault'
 import { installable } from './services/install'
-import { Ask, dismiss } from './ui/ask'
+import { Ask, ask, dismiss } from './ui/ask'
 import { Devices } from './ui/devices'
 import { AddMenu } from './ui/forms'
 import { Gate } from './ui/gate'
@@ -37,12 +38,12 @@ const MONTHLY: View[] = ['simple', 'accueil', 'journal', 'revenus', 'charges', '
 installable()
 
 function Root() {
-  const [open, setOpen] = useState<{ session: Store; doc: Doc } | null>(null)
+  const [open, setOpen] = useState<{ session: Store; doc: Doc } | null>(null), [start, setStart] = useState<Doc | null>(null)
   const lock = useCallback(() => { dismiss(); setOpen((o) => { if (o?.session instanceof CloudSession) o.session.end(); return null }) }, [])
-  return <>{open ? <Main session={open.session} first={open.doc} lock={lock} /> : <Gate enter={setOpen} />}<Ask /></>
+  return <>{open ? <Main session={open.session} first={open.doc} lock={lock} begin={(d) => { setStart(d); setOpen(null) }} /> : <Gate start={start} enter={(x) => { setStart(null); setOpen(x) }} />}<Ask /></>
 }
 
-function Main({ session, first, lock }: { session: Store; first: Doc; lock: () => void }) {
+function Main({ session, first, lock, begin }: { session: Store; first: Doc; lock: () => void; begin: (doc: Doc) => void }) {
   const [doc, setDoc] = useState(first), [view, setView] = useState<View>('simple'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState<{ text: string; undo?: () => void } | null>(null)
   const [notes, setNotes] = useState<string[]>(() => (session instanceof CloudSession || session instanceof OfflineSession ? session.notes.splice(0) : [])), [waiting, setWaiting] = useState(session.waiting ?? 0)
   const toast: App['toast'] = useCallback((t, undo) => setText(undo ? { text: t, undo } : { text: t }), [])
@@ -91,6 +92,18 @@ function Main({ session, first, lock }: { session: Store; first: Doc; lock: () =
       return errorsOf(e)
     } finally { writing.current = false }
   }
+  // Santé : ajoutée une fois au budget existant, puis laissée au choix de l'utilisateur.
+  const awaited = !session.demo && !session.offline && awaitsHealth(doc)
+  useEffect(() => {
+    if (!awaited) return
+    let added = 0
+    void mutate((d, c) => { const r = addHealth(d, c); added = r.added; return r.doc }).then((e) => { if (!e && added) tell([`Santé : ${format(HEALTH_START, 'XOF')} par mois ajoutés aux dépenses prévues. Modifiez ou retirez ce montant dans Budget, votre choix sera gardé.`]) })
+  }, [awaited])
+  const adopt = async () => {
+    if (!(session instanceof DemoSession)) return
+    if (await ask('Créer votre vrai budget ? Il sera chiffré et conservé.\n\nVos noms, catégories, réglages et montants prévus modifiés sont repris. Les comptes, revenus et opérations de l’exemple ne le sont pas, car ils sont fictifs.', 'Créer mon budget'))
+      begin(fromDemo(current.current, session.example, { today, now: new Date().toISOString() }))
+  }
   const cloud = session instanceof CloudSession ? session : null
   const sync: App['sync'] = useCallback(async () => {
     if (!cloud) return []
@@ -127,19 +140,25 @@ function Main({ session, first, lock }: { session: Store; first: Doc; lock: () =
     <nav className="side" aria-label="Navigation principale"><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>
       {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => link(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
     <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
-      {session.demo && <div className="demo" role="note"><span><b>Données d’exemple.</b> Rien n’est enregistré.</span><button onClick={lock}>Quitter</button></div>}
+      {session.demo && <div className="demo" role="note"><span><b>Données d’exemple.</b> Vos modifications seront perdues en quittant.</span><span className="both"><button onClick={() => void adopt()}>Créer mon budget</button><button onClick={lock}>Quitter</button></span></div>}
       {session.offline && <div className="demo" role="note"><span><b>Hors connexion.</b> {waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} en attente, envoyée${waiting > 1 ? 's' : ''} quand vous vous reconnecterez.` : 'Vos saisies seront envoyées quand vous vous reconnecterez.'}</span><button onClick={lock}>Se reconnecter</button></div>}
       {notes.length > 0 && <div className="demo notes" role="alert"><span>{notes.map((n) => <span key={n}>{n}</span>)}</span><button onClick={() => setNotes([])}>Compris</button></div>}
       <main><div className="top"><h1>{TITLES[view]}</h1><div className="controls">
         {MONTHLY.includes(view) && <div className="date"><button className="icon" aria-label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></button><button className="now" aria-live="polite" title="Revenir au mois en cours" onClick={() => setMonth(monthOf(today))}>{showMonth(month)}</button><button className="icon" aria-label="Mois suivant" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></button></div>}
         <button className="cta add" onClick={add}><Plus />Ajouter</button></div></div>
         {cloud && <button className="dknet" onClick={() => setForm(<Devices />)}><MonitorSmartphone />{online || 'Connexion…'}{waiting > 0 && ` · ${waiting} en attente`} · Appareils</button>}
-        <Screen key={visit} /></main></div>
+        <Guard key={visit}><Screen /></Guard></main></div>
     <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => link(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => link(x))}
       <button className={BOTTOM.includes(view) ? '' : 'active'} onClick={() => setForm(<MenuSheet />)}><Menu /><span>Menu</span></button></nav>
     {form}
     <div className="toast" role="status" aria-live="polite">{text && <span>{text.text}{text.undo && <button onClick={() => { const u = text.undo!; setText(null); u() }}>Annuler</button>}</span>}</div>
   </Ctx.Provider>
+}
+/** Un écran en défaut ne bloque pas les autres, et rien n'est effacé. */
+class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false }
+  static getDerivedStateFromError() { return { broken: true } }
+  render() { return this.state.broken ? <section className="card" role="alert"><h2>Cet écran n’a pas pu s’afficher</h2><p>Vos données ne sont pas touchées. Ouvrez un autre écran du menu, ou rechargez la page.</p><button className="cta" onClick={() => location.reload()}>Recharger</button></section> : this.props.children }
 }
 function MenuSheet() {
   const { go, view, lock, session } = useApp()

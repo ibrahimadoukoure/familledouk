@@ -5,6 +5,7 @@
  * L'adresse du serveur est fixée à la construction (VITE_SYNC_URL) ; sans elle, ce mode n'est pas proposé.
  * Le code du serveur ne fait pas partie de ce dépôt : ce fichier ne garantit que le côté application.
  */
+import { holdStorage } from './remember'
 import { checkDoc } from '../domain/check'
 import { emptyDoc } from '../domain/defaults'
 import { merge } from '../domain/merge'
@@ -155,15 +156,15 @@ export class CloudSession implements Store {
   private queue: Promise<unknown> = Promise.resolve()
   private alone<T>(fn: () => Promise<T>): Promise<T> { const p = this.queue.then(fn, fn); this.queue = p.catch(() => {}); return p }
 
-  static async enter(l: Login, first: boolean): Promise<{ session: CloudSession; doc: Doc }> {
+  static async enter(l: Login, first: boolean, start: Doc = emptyDoc()): Promise<{ session: CloudSession; doc: Doc }> {
     const user = l.user.trim().toLowerCase(), state = await status()
     if (state.first !== first) throw new Error(MESSAGES.retry)
     const salt = first ? random() : state.salt, device = deviceId(), label = l.label.trim() || 'Appareil'
     const [key, proved] = await Promise.all([deriveKey(l.password, salt), proof(user, l.password, salt)])
     const r = await call({ action: first ? 'setup' : 'login', proof: proved, salt, device, label,
-      ...(first ? { code: await codeOf(l.code.trim()), blob: await lock({ data: emptyDoc() }, key, salt) } : l.recover ? { recover: true, code: await codeOf(l.code.trim()) } : {}) })
+      ...(first ? { code: await codeOf(l.code.trim()), blob: await lock({ data: start }, key, salt) } : l.recover ? { recover: true, code: await codeOf(l.code.trim()) } : {}) })
     const payload = await unlock(r.blob!, key)
-    localStorage.setItem('dk3-label', label)
+    localStorage.setItem('dk3-label', label); holdStorage()
     await quietly(keep(r.blob!, r.rev!, null))
     const session = new CloudSession(user, key, salt, r.token!, device, payload, r.rev!, !!r.owner, r.expiry!)
     await session.alone(() => session.resume())

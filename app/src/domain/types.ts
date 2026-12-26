@@ -101,6 +101,8 @@ export interface Settings {
   staleDays: number; alertDays: number; lockMinutes: number
   /** Verrouiller dès que l'application passe en arrière-plan. Absent : non. */
   lockOnHide?: boolean
+  /** La Santé a déjà été proposée au budget : elle ne sera plus ajoutée d'office. */
+  healthStart?: true
   /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
   coach?: { week: ISODate; done: string[] }
 }
