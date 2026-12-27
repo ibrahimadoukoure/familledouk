@@ -97,9 +97,9 @@ export const hasOfflineCopy = () => refused() ? Promise.resolve(false) : lastCop
 /* ---------- Sessions ---------- */
 const place = () => 'dk3-device:' + location.pathname.replace(/index.html$/, '')
 function deviceId() {
-  const known = localStorage.getItem(place())
-  if (known) return known
-  const id = random()
+  // L'application vivait dans « v2/ » : un appareil déjà autorisé garde son identité, sans occuper une seconde place.
+  const known = localStorage.getItem(place()) ?? localStorage.getItem(place() + 'v2/')
+  const id = known ?? random()
   localStorage.setItem(place(), id)
   return id
 }

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-EAmwyspbTAQa5Nlw46BHm96O1NUTvQ6HlVkPzY0rXLY='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b3538">
+<title>Anciennes données</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px 16px;font:17px/1.5 system-ui,sans-serif;background:#eef3f2;color:#0b3538}
+main,section{width:100%;max-width:440px;background:#fff;border-radius:18px;padding:24px}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:19px;margin:0 0 8px}p{margin:0 0 16px}
+a,button{display:block;width:100%;min-height:48px;padding:12px;border:0;border-radius:12px;background:#0b6b5a;color:#fff;font:600 17px system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.6}
+label{display:block;font-weight:600;margin-bottom:14px}
+input{display:block;width:100%;min-height:48px;margin-top:6px;padding:10px 12px;border:1px solid #6d8583;border-radius:12px;font:inherit}
+:focus-visible{outline:3px solid #c98a1b;outline-offset:2px}
+#say{margin:14px 0 0}#say:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Données de l’ancienne application</h1>
+<p>Cette page sert seulement à les récupérer.</p>
+<a href="./">Ouvrir l’application</a>
+</main>
+<section id="old" hidden>
+<h2>Des données de l’ancienne application sont encore sur cet appareil</h2>
+<p>Elles ne sont pas effacées. Pour les reprendre, créez un fichier de sauvegarde chiffré avec l’ancien mot de passe. Tout se passe sur cet appareil.</p>
+<form id="form">
+<label>Ancien mot de passe<input id="pass" type="password" autocomplete="current-password" required></label>
+<button id="go">Créer le fichier de sauvegarde</button>
+<p id="say" role="status"></p>
+</form>
+</section>
+<script>
+'use strict';
+const KEY = 'budget-local-v2:' + location.pathname.replace(/[^/]*$/, '');
+const $ = (id) => document.getElementById(id);
+const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s) };
+const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const derive = async (pass, salt) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 },
+  await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+/* Lecture seule : cette page n'efface et ne modifie jamais les donnees gardees dans le navigateur. */
+let kept = null;
+try { kept = localStorage.getItem(KEY) } catch { /* stockage refuse */ }
+if (kept) $('old').hidden = false;
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pass = $('pass').value, say = $('say'), go = $('go');
+  if (go.disabled || !pass) return;
+  go.disabled = true; say.textContent = 'Lecture en cours…';
+  let data;
+  try {
+    const v = JSON.parse(kept);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(v.iv) }, await derive(pass, bytes(v.salt)), bytes(v.cipher));
+    data = JSON.parse(new TextDecoder().decode(plain)).data;
+    if (!data || !Array.isArray(data.ops)) throw new Error();
+  } catch { say.textContent = 'Mot de passe incorrect, ou données illisibles. Rien n’a été modifié.'; go.disabled = false; return }
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), date = new Date().toISOString();
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), new TextEncoder().encode(JSON.stringify({ type: 'budget-famille-v1', date, data })));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ format: 'DK1', salt: b64(salt), iv: b64(iv), cipher: b64(new Uint8Array(cipher)) })], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'Budget-' + date.slice(0, 10) + '.dk'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    $('pass').value = ''; say.textContent = 'Fichier créé : gardez-le, il s’ouvre avec ce même mot de passe. Attention : le restaurer dans la nouvelle application remplace tout le budget qui y est ouvert. Exportez d’abord une sauvegarde de celui-ci.';
+  } catch { say.textContent = 'Le fichier n’a pas pu être créé. Rien n’a été modifié.' }
+  go.disabled = false;
+});
+</script>
+</body>
+</html>

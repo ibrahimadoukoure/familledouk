@@ -50,6 +50,6 @@ const receipts = (inside: boolean): Plugin => ({
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [react(), viteSingleFile(), receipts(process.env.LECTURE === 'integree'), csp(loadEnv(mode, process.cwd(), 'VITE_').VITE_SYNC_URL ?? '')],
-  build: { outDir: '../v2', emptyOutDir: true, target: 'es2022' },
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   test: { include: ['tests/unit/**/*.test.ts'] },
 }))

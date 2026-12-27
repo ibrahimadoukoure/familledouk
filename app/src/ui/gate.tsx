@@ -16,6 +16,9 @@ import type { Errors } from '../domain/types'
 const HAS = 'Un budget existe déjà. Ouvrez-le pour y faire vos modifications : elles y seront conservées. Celles de l’exemple n’y sont pas ajoutées.'
 type Enter = (x: { session: Store; doc: Doc }) => void
 /** `start` : budget préparé depuis la découverte, utilisé seulement si l'on crée un nouveau budget. */
+/** Données de la version 1 restées dans ce navigateur : la page qui les récupère reste proposée. */
+const oldData = () => { try { return localStorage.getItem('budget-local-v2:' + location.pathname.replace(/[^/]*$/, '')) !== null } catch { return false } }
+
 export function Gate({ enter, start }: { enter: Enter; start: Doc | null }) {
   const [shared, setShared] = useState<boolean | null>(shareable && location.protocol !== 'file:' ? null : false)
   /** Un budget déjà tenu sur cet appareil reste proposé en premier, tant que le partage n'y a jamais servi. */
@@ -27,6 +30,7 @@ export function Gate({ enter, start }: { enter: Enter; start: Doc | null }) {
       <div className="try"><button className="soft wide" onClick={() => { const doc = demoDoc(todayIn('Africa/Abidjan')); enter({ session: new DemoSession(doc), doc }) }}>Découvrir avec des données d’exemple</button>
         <p>Foyer fictif : vos modifications n’y sont pas conservées et votre budget n’est pas touché.</p></div></section>
     {shareable && shared !== null && <button className="soft quiet" onClick={() => setShared(!shared)}>{shared ? 'Ouvrir le budget gardé sur cet appareil' : 'Ouvrir le budget partagé du foyer'}</button>}
+    {oldData() && <p><a href="ancien.html">Récupérer les données de l’ancienne application</a></p>}
     <p className="version">{APP}, {VERSION}</p></main>
 }
 

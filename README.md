@@ -4,8 +4,10 @@ Application de gestion financière familiale en FCFA (XOF) et en dollars canadie
 
 | Emplacement | Contenu |
 |---|---|
-| `index.html` | Page de renvoi qui remplace la version 1 ; elle rend aussi, dans un fichier chiffré, les données de la version 1 restées sur un appareil |
-| `v2/` | Version 4.4 construite : `index.html` est l'application ; `lecture-*.bin` est le module de lecture des reçus ; les autres fichiers servent à l'installation et au mode hors connexion |
+| `index.html` | **L'application** (version 4.4), à l'adresse `https://ibrahimadoukoure.github.io/familledouk`. Cette adresse ne doit jamais changer |
+| `lecture-*.bin`, `sw.js`, `manifest.webmanifest`, `icone-*.png` | Lecture des reçus, installation, hors connexion |
+| `ancien.html` | Récupération des données de la version 1 |
+| `v2/` | Renvoi vers l'adresse ci-dessus, pour les anciens liens et icônes |
 | `app/` | Code source et tests de la version 2 |
 | `docs/` | Architecture et journal de développement |
 
@@ -19,7 +21,7 @@ Node 22 ou plus récent, depuis `app/` :
 npm ci
 npm run dev      # développement
 npm test         # tests unitaires
-npm run build    # vérifie les types et produit ../v2/index.html
+npm run build    # vérifie les types et produit la page à la racine
 npm run e2e      # PART=1 à PART=7 permettent de lancer les sept parties en parallèle
                  # parcours navigateur sur le fichier construit (Playwright et Chromium requis)
 ```
@@ -32,4 +34,4 @@ npm run e2e      # PART=1 à PART=7 permettent de lancer les sept parties en par
 
 L'adresse du serveur de synchronisation est lue dans `app/.env.production` à la construction et devient lisible dans la page. Sans adresse (`VITE_SYNC_URL= npm run build`), l'application est entièrement locale et la page interdit toute connexion. Le serveur ne fait pas partie de ce dépôt. `tests/e2e/partage.cjs` vérifie ce mode avec un serveur fictif ; `ROOT` désigne le dossier construit.
 
-`v2/` est généré : modifier `app/src`, puis relancer `npm run build` avant de committer.
+La racine est générée : modifier `app/src` ou `app/public`, puis relancer `npm run build` avant de committer. L'adresse du site ne change jamais : toute mise à jour remplace les fichiers en place.
