@@ -8,6 +8,7 @@ import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
 import { fromDemo } from './domain/start'
 import { awaitsUpkeep, upkeep } from './domain/upkeep'
+import { syncSavings } from './domain/pots'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
 import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession } from './services/cloud'
@@ -95,7 +96,8 @@ function Main({ session, first, lock, begin }: { session: Store; first: Doc; loc
     if (writing.current) return { _: 'Un enregistrement est déjà en cours.' }
     writing.current = true
     try {
-      const from = current.current, next = fn(from, { today: todayIn(current.current.settings.timezone), now: new Date().toISOString() })
+      const from = current.current, clock = { today: todayIn(from.settings.timezone), now: new Date().toISOString() }, wanted = fn(from, clock)
+      const next = wanted === from ? from : syncSavings(wanted, clock)
       if (next !== from) {
         const kept = (await session.save(next, snapshot, from)) ?? next
         current.current = kept; setDoc(kept); setWaiting(session.waiting ?? 0)

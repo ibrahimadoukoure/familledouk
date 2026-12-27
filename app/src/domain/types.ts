@@ -82,6 +82,8 @@ export interface Transfer extends Base {
   /** Montant arrivé sur le compte destinataire, dans sa devise. */
   received: number
   rateDate?: ISODate; rateSource: string; note: string
+  /** Clôture d'un mois : postes dont le reste a été mis dans la Cagnotte. */
+  released?: string[]
 }
 
 /** Écart constaté au rapprochement : ni revenu ni dépense, toujours motivé. */
@@ -114,6 +116,8 @@ export interface Settings {
   healthStart?: true
   /** Les noms de départ des deux adultes sont en place : ils ne seront plus changés d'office. */
   namesStart?: true
+  /** Salaire mis à l'épargne dès sa réception, à partir de `since`. */
+  autoSave?: { memberId: string; accountId: string; since: ISODate }
   /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
   coach?: { week: ISODate; done: string[] }
 }

@@ -45,8 +45,10 @@ export function proposeBudget(doc: Doc, month: Month, currency: Currency, carryO
   }
   const amounts = new Map<string, number>()
   const left = previous && carryOver && previous.month === addMonths(month, -1) ? budgetView(doc, previous).rows : []
+  // Un reste déjà mis dans la Cagnotte à la clôture n'est pas reporté une seconde fois.
+  const closed = new Set(currency === 'XOF' && previous ? doc.transfers.find((t) => t.id === 'cloture-' + previous.month && !t.deletedAt)?.released : [])
   for (const l of previous?.lines ?? [])
-    amounts.set(l.categoryId, l.revised + Math.max(0, left.find((r) => r.categoryId === l.categoryId)?.left ?? 0))
+    amounts.set(l.categoryId, l.revised + Math.max(0, (closed.has(l.categoryId) ? 0 : left.find((r) => r.categoryId === l.categoryId)?.left ?? 0)))
   for (const [id, total] of plan) {
     // Une enveloppe baissée ou retirée le reste, sauf charge modifiée depuis ou plus lourde ce mois-ci.
     const since = !previous || total > due(previous.month, id) || doc.recurring.some((r) => r.categoryId === id && !r.deletedAt && !r.archived && r.currency === currency && (r.createdAt >= previous.updatedAt || r.history.some((h) => h.at >= previous.updatedAt && !!h.before && 'amount' in h.before)))
