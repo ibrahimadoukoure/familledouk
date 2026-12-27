@@ -18,7 +18,9 @@ const lock = async (value, pass) => { const salt = crypto.getRandomValues(new Ui
   const app = `http://localhost:${server.address().port}/familledouk/`, url = app + 'ancien.html', browser = await chromium.launch(), problems = []
   const open = async () => { const c = await browser.newContext({ viewport: { width: 360, height: 740 }, acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => m.type() === 'error' && problems.push(m.text())); await p.goto(url); return p }
   // Les anciennes adresses en « v2/ » ramènent à l'adresse courte.
-  { const q = await open(); await q.goto(app + 'v2/'); await q.waitForURL(app); await q.context().close(); console.log('RÉUSSI | l’adresse v2/ renvoie à l’adresse courte') }
+  { const q = await open(); await q.goto(app + 'v2/'); await q.waitForURL(app); await q.context().close(); console.log('RÉUSSI | l’adresse v2/ renvoie à l’adresse courte')
+    const r = await open(); await r.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); await r.goto(app + 'v2/'); await r.waitForSelector('.dkgate')
+    if (!r.url().endsWith('/v2/')) throw new Error('icône installée déplacée'); await r.context().close(); console.log('RÉUSSI | une icône installée sur v2/ reste sur place') }
   // Appareil sans anciennes données : un seul bouton, vers l'application.
   let p = await open(); assert.equal(await p.locator('#old').isVisible(), false); await p.getByRole('link', { name: 'Ouvrir l’application' }).click(); await p.waitForURL(app); console.log('RÉUSSI | sans anciennes données : renvoi vers l’application')
   // Appareil avec un ancien budget.

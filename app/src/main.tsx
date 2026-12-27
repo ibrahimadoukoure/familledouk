@@ -28,6 +28,10 @@ import { Simple } from './ui/simple'
 import { APP, Ctx, errorsOf, useApp, type App, type View } from './ui/state'
 import { Accounts, BudgetScreen, Charges, Journal, Reports } from './ui/views'
 
+/* Ancienne adresse « v2/ » : le navigateur est ramené à l'adresse courte. Une icône déjà installée reste sur place,
+   car en sortir ouvrirait un autre espace de stockage sur certains téléphones (iPhone notamment). */
+if (/\/v2\/(index\.html)?$/.test(location.pathname) && !matchMedia('(display-mode: standalone)').matches && !(navigator as { standalone?: boolean }).standalone) location.replace('../')
+
 const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
   { group: 'Au quotidien', items: [['simple', 'Mon mois', ListChecks], ['accueil', 'Vue détaillée', House], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
   { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['projets', 'Épargne et projets', Target], ['bilan', 'Bilan', ChartColumn], ['vie', 'Coût de la vie', Globe]] },
