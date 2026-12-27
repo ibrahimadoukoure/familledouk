@@ -88,6 +88,24 @@ export const availableFor = (doc: Doc, accountId: string, month: Month, today: I
   return a ? Math.max(0, Math.min(balance(doc, a, payDay(month, today)), balance(doc, a, today))) : 0
 }
 
+/** Ce que la clôture proposerait de mettre dans la Cagnotte, ou 0. Un mois sans budget propre ou sans dépense n'a rien à clôturer. */
+export function awaitingClosure(doc: Doc, month: Month, today: ISODate): number {
+  if (closureOf(doc, month) || !live(doc.budgets).some((b) => b.month === month && b.currency === 'XOF')) return 0
+  const c = closureView(doc, month, today)
+  if (c.currency !== 'XOF' || !quickView(doc, month, today).spent) return 0
+  const best = Math.max(0, ...c.accounts.map((a) => availableFor(doc, a.id, month, today)))
+  return Math.max(0, Math.min(c.rests.filter((r) => !r.keep).reduce((n, r) => n + r.left, 0) - c.over, best))
+}
+
+/** Revenus du mois hors salaire épargné, face aux dépenses prévues ou déjà plus élevées. Null sans épargne automatique ni budget. */
+export function coverage(doc: Doc, month: Month, today: ISODate): { funds: number; needs: number; left: number } | null {
+  const rule = doc.settings.autoSave, v = quickView(doc, month, today)
+  if (!rule || v.currency !== 'XOF' || !v.budget) return null
+  const s = v.salaries.find((l) => l.memberId === rule.memberId), funds = Math.max(0, v.income - (s ? (s.settled ? s.paid : Math.max(s.planned, s.paid)) : 0))
+  const needs = v.lines.reduce((n, l) => n + (l.settled ? l.paid : Math.max(l.planned, l.paid)), 0) + v.outside.reduce((n, o) => n + o.actual, 0)
+  return { funds, needs, left: funds - needs }
+}
+
 export function closeMonth(doc: Doc, x: { month: Month; fromId: string; amount: number; released: string[] }, clock: Clock): Doc {
   if (x.month > monthOf(clock.today)) throw new InvalidError({ _: 'Ce mois n’a pas encore commencé.' })
   if (closureOf(doc, x.month)) throw new InvalidError({ _: 'Ce mois est déjà clôturé.' })

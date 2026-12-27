@@ -1,5 +1,19 @@
 # Journal de développement
 
+## 27 décembre 2026 : version 4.6, liste collée et total hors prévision
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Suivre les deux salaires et les dépenses mensuelles | « Coller ma liste » (Mon mois) : la liste écrite est lue, chaque montant est montré face à celui déjà enregistré, l'utilisateur coche puis enregistre. Un poste absent de la liste ne change pas | TERMINÉE ET TESTÉE |
+| Compter les dépassements avec les dépenses non prévues | Un seul total, avec les deux détails dessous. Une dépense non prévue qui fait déborder son enveloppe n'est comptée qu'une fois | TERMINÉE ET TESTÉE |
+| Payer le mois avec le salaire de Madame | Dépenses du mois comparées aux revenus hors salaire épargné | TERMINÉE ET TESTÉE |
+| Verser le budget non utilisé dans un compte séparé | Le mois passé non clôturé est proposé à la clôture sur le mois en cours | TERMINÉE ET TESTÉE |
+| Conserver les données prévisionnelles | Coffre fictif créé par les pages 4.3 et 4.5 puis ouvert par la 4.6 : comptes, budgets à venir, salaires, charges, objectifs, opérations et réglages identiques | TERMINÉE ET TESTÉE |
+
+Défaut corrigé, présent dans la 4.5 : dans « Montant réel », une frappe très rapide juste après l'arrivée dans la case (clavier, touche Tab) pouvait se mêler au montant proposé. Le montant proposé est maintenant affiché et sélectionné avant toute frappe.
+
+Tests : 198 unitaires, 88 parcours, 16 à deux appareils avec serveur fictif. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel, vrais tickets.
+
 ## 27 décembre 2026 : version 4.5, montant réel et reçus rangés seuls
 
 | Demande | Résultat | Statut |

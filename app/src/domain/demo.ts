@@ -22,7 +22,7 @@ export function demoDoc(today: ISODate): Doc {
   const rec = (id: string, kind: 'depense' | 'revenu', title: string, categoryId: string, amount: number, day: string, memberId: string, o: Partial<Draft<RecordOf<'recurring'>>> = {}) =>
     put('recurring', { id, kind, title, categoryId, amount, currency: 'XOF', memberId, accountId: 'd-banque', method: 'Virement', frequency: 'mensuel', every: 1, unit: 'mois',
       start: `${first}-${day}`, nature: 'fixe', obligatory: kind === 'depense', skipped: [], archived: false, note: '', ...o })
-  rec('d-s1', 'revenu', 'Salaire de Monsieur', 'rev-1', 650_000, '02', 'mem-1'); rec('d-s2', 'revenu', 'Salaire de Madame', 'rev-1', 480_000, '03', 'mem-2')
+  rec('d-s1', 'revenu', 'Salaire de Monsieur', 'rev-1', 620_000, '02', 'mem-1'); rec('d-s2', 'revenu', 'Salaire de Madame', 'rev-1', 480_000, '03', 'mem-2')
   rec('d-loyer', 'depense', 'Loyer', 'cat-logement', 220_000, '05', 'mem-commun'); rec('d-cie', 'depense', 'CIE', 'cat-electricite', 35_000, '12', 'mem-commun', { method: 'Orange Money', accountId: 'd-momo' })
   rec('d-aide', 'depense', 'Aide-ménagère', 'cat-menage', 60_000, '28', 'mem-commun', { method: 'Espèces' }); rec('d-net', 'depense', 'Internet', 'cat-internet', 25_000, '15', 'mem-commun')
 

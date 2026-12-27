@@ -1,10 +1,11 @@
 /** « Mon mois » : l'essentiel à cocher, à noter et à demander, sans quitter l'écran. */
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { Camera, Check, ChevronRight, Plus } from 'lucide-react'
 import { format, LABEL, parseAmount, toInput } from '../domain/money'
 import { lastDay, monthOf, showDate, showMonth } from '../domain/dates'
 import { live } from '../domain/engine'
-import { isBill, isDone, lastQuick, openLeft, payDay, quickExtra, quickPay, quickReal, quickUndo, quickView, type QuickLine } from '../domain/quick'
+import { beyondPlan, isBill, isDone, lastQuick, openLeft, payDay, quickExtra, quickPay, quickReal, quickUndo, quickView, type QuickLine } from '../domain/quick'
 import { setSettings, type Clock } from '../domain/commands'
 import type { Doc, Errors } from '../domain/types'
 import { canRead } from '../services/ocr'
@@ -23,6 +24,7 @@ import { Steps } from './home'
 import { CategoryIcon } from './icons'
 import { categoryOptions } from './kit'
 import { SalaryForm } from './setup'
+import { PasteList } from './pastelist'
 import { useApp, type View } from './state'
 
 const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
@@ -33,6 +35,8 @@ const once = (l: QuickLine) => isBill(l) || (l.fixed && l.id !== 'cat-loisirs')
 export function Simple() {
   const { doc, month, today, mutate, toast, show, go, session } = useApp()
   const v = useMemo(() => quickView(doc, month, today), [doc, month, today]), f = (n: number) => format(n, v.currency), unit = LABEL[v.currency]
+  /** Le relâchement du clic place le curseur et défait la sélection : elle est refaite une fois, tant que rien n'est tapé. */
+  const fresh = useRef(false)
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Tout'), [account, choose] = useState(() => (session.demo ? '' : recall('compte'))), [busy, setBusy] = useState(false)
   const setAccount = (id: string) => { choose(id); if (!session.demo) remember('compte', id) }
   const [open, setOpen] = useState(''), [amount, setAmount] = useState(''), [date, setDate] = useState(payDay(month, today)), [error, setError] = useState(''), [total, setTotal] = useState(true), [final, setFinal] = useState(true)
@@ -61,11 +65,12 @@ export function Simple() {
     if (!last) { toast('Ce poste a été réglé depuis les opérations. Corrigez-le à cet endroit.'); return go('journal', { categoryId: l.categoryId, paidIn: month, ...(l.memberId ? { memberId: l.memberId } : {}) }) }
     if (await confirmed(`Annuler la saisie de ${f(last.amount)} pour ${l.name} ?`, 'Annuler la saisie', true)) void run((d, c) => quickUndo(d, l, month, c), `${l.name} : saisie annulée.`)
   }
-  /** Ouvre un poste : le montant proposé est déjà sélectionné, il suffit de taper par-dessus. */
+  /** Ouvre un poste : le montant proposé est affiché et sélectionné dans le même geste, avant toute frappe. Différer d'une image mêlait les premiers chiffres tapés au montant proposé. */
   const start = (l: QuickLine) => {
     const whole = once(l), n = whole ? (l.paid > 0 ? l.paid : l.left) : 0
-    setOpen(l.id); setTotal(whole || !l.paid); setFinal(whole); setAmount(n > 0 ? toInput(n, v.currency) : ''); setDate(payDay(month, today)); setError('')
-    requestAnimationFrame(() => { const el = document.getElementById('reel-' + l.id) as HTMLInputElement | null; el?.focus(); el?.select() })
+    flushSync(() => { setOpen(l.id); setTotal(whole || !l.paid); setFinal(whole); setAmount(n > 0 ? toInput(n, v.currency) : ''); setDate(payDay(month, today)); setError('') })
+    const el = document.getElementById('reel-' + l.id) as HTMLInputElement | null
+    el?.focus(); el?.select()
   }
   const toggle = (l: QuickLine) => { if (open === l.id) { setOpen(''); setAmount(''); setError('') } else start(l) }
   const submit = (l: QuickLine) => (e: FormEvent) => {
@@ -98,7 +103,7 @@ export function Simple() {
           <strong>{l.name}</strong>{l.planned > 0 && <span>Prévu {f(l.planned)}</span>}
           {l.planned > 0 && l.paid > 0 && !done && <i className="dkgauge" aria-hidden><i style={{ width: share + '%' }} /></i>}
           <small className={l.left < 0 && l.planned > 0 && l.kind === 'depense' ? 'error' : ''}>{status(l)}</small></button>
-        <span className="dkreal"><AmountInput id={'reel-' + l.id} aria-label={`Montant réel : ${l.name}`} aria-invalid={on && !!error} disabled={blocked} currency={v.currency} placeholder="Saisir" value={on ? amount : l.paid > 0 ? toInput(l.paid, v.currency) : ''} onFocus={() => { if (!on) start(l) }} set={(t) => { setAmount(t); setError('') }} /></span>
+        <span className="dkreal"><AmountInput id={'reel-' + l.id} aria-label={`Montant réel : ${l.name}`} aria-invalid={on && !!error} disabled={blocked} currency={v.currency} placeholder="Saisir" value={on ? amount : l.paid > 0 ? toInput(l.paid, v.currency) : ''} onFocus={() => { if (!on) { fresh.current = true; start(l) } }} onClick={(e) => { if (fresh.current) e.currentTarget.select(); fresh.current = false }} set={(t) => { fresh.current = false; setAmount(t); setError('') }} /></span>
       </div>
       {on && <div className="dkedit">
         {l.paid > 0 && <div className="dkpills" role="group" aria-label="Sens du montant saisi"><button type="button" aria-pressed={total} onClick={() => { setTotal(true); setAmount(toInput(l.paid, v.currency)) }}>Total du mois</button><button type="button" aria-pressed={!total} onClick={() => { setTotal(false); setAmount('') }}>{l.kind === 'revenu' ? 'Reçu en plus' : 'Dépense en plus'}</button></div>}
@@ -134,7 +139,7 @@ export function Simple() {
         {!v.salaries.length && !future && filter === 'Tout' && !live(doc.recurring).some((r) => r.kind === 'revenu') && <button className="dkshortcut" onClick={() => show(<SalaryForm />)}><span>Ajouter nos salaires fixes<small>Une seule fois : ils reviendront chaque mois.</small></span><ChevronRight /></button>}
         {!v.budget && <button className="cta wide" onClick={() => go('budget')}>Préparer mes enveloppes</button>}
         {!shown.length && !!v.budget && <p className="empty">{filter === 'À régler' ? 'Tout est couvert pour ce mois.' : 'Rien à afficher ici.'}</p>}
-        <div className="dkhelp"><p>Cochez si le montant prévu a été payé. S’il a été plus élevé ou plus faible, saisissez le montant réel dans la case, puis validez.</p><button className="soft" onClick={() => go('budget')}>Modifier le budget</button></div>
+        <div className="dkhelp"><p>Cochez si le montant prévu a été payé. S’il a été plus élevé ou plus faible, saisissez le montant réel dans la case, puis validez.</p><span className="actions"><button className="soft" onClick={() => go('budget')}>Modifier le budget</button>{month >= monthOf(today) && <button className="soft" onClick={() => show(<PasteList key={month} month={month} />)}>Coller ma liste</button>}</span></div>
         <Extra key={month} v={v} blocked={blocked} run={run} accountId={from?.id ?? ''} />
         <Closure key={'c' + month} />
         <Notes key={'n' + month} />
@@ -163,16 +168,16 @@ function Extra({ v, blocked, run, accountId }: { v: ReturnType<typeof quickView>
     const why = await run((d, c) => quickExtra(d, { month, amount: n, accountId, date: payDay(month, today), categoryId: id, reason: x.reason }, c), `${x.reason.trim()} : ${format(n, v.currency)} enregistrés.`)
     if (why) setError(why); else { setOn(false); setX({ reason: '', amount: '', categoryId: 'cat-imprevus' }) }
   }
-  const total = v.unplanned.reduce((s, u) => s + u.amount, 0)
-  const over = v.lines.filter((l) => l.kind === 'depense' && l.planned > 0 && l.left < 0)
+  const b = beyondPlan(doc, v), name = (id: string) => doc.categories.find((c) => c.id === id)?.name ?? ''
   return <section className="dkextra"><label className="check"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setError('') }} />Dépense non prévue</label>
     {on && <form onSubmit={send} noValidate>
       <label>Motif<input maxLength={100} placeholder="Ex. Réparation du frigo" value={x.reason} onChange={(e) => setX({ ...x, reason: e.target.value })} /></label>
       <label>Montant en {LABEL[v.currency]}<AmountInput currency={v.currency} value={x.amount} set={(amount) => setX((o) => ({ ...o, amount }))} /></label>
       <label>Catégorie<select value={id} onChange={(e) => setX({ ...x, categoryId: e.target.value })}>{categoryOptions(doc, 'depense')}</select></label>
       {error && <p role="alert" className="error">{error}</p>}<button className="cta" disabled={blocked}>Enregistrer la dépense</button></form>}
-    {over.length > 0 && <details open><summary>Au-delà du prévu : {format(over.reduce((s, l) => s - l.left, 0), v.currency)}</summary>{over.map((l) => <button className="dkshortcut" key={l.id} onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={l.categoryId} /><span>{l.name}</span><b>{format(-l.left, v.currency)}</b></button>)}</details>}
-    {v.unplanned.length > 0 && <details><summary>Non prévu ce mois : {format(total, v.currency)}</summary>{v.unplanned.map((u) => <button className="dkshortcut" key={u.id} onClick={() => go('journal', { categoryId: u.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={u.categoryId} /><span>{u.title}</span><b>{format(u.amount, v.currency)}</b></button>)}<small>Déjà inclus dans les dépenses du mois.</small></details>}</section>
+    {b.total > 0 && <p className="dkbeyond">Total non prévu ce mois, dépassements compris : <b>{format(b.total, v.currency)}</b></p>}
+    {b.over.length > 0 && <details open><summary>Au-delà du prévu : {format(b.excess, v.currency)}</summary>{b.over.map((o) => <button className="dkshortcut" key={o.categoryId} onClick={() => go('journal', { categoryId: o.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={o.categoryId} /><span>{name(o.categoryId)}</span><b>{format(o.amount, v.currency)}</b></button>)}</details>}
+    {v.unplanned.length > 0 && <details><summary>Dépenses non prévues : {format(b.extra, v.currency)}</summary>{v.unplanned.map((u) => <button className="dkshortcut" key={u.id} onClick={() => go('journal', { categoryId: u.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={u.categoryId} /><span>{u.title}</span><b>{format(u.amount, v.currency)}</b></button>)}<small>Déjà inclus dans les dépenses du mois.</small></details>}</section>
 }
 
 function Notes() {

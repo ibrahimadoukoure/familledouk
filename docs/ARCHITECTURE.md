@@ -165,6 +165,13 @@ Fusion champ par champ des opérations, virements, ajustements et comptes. Les p
 ### Appareil
 Un refus du serveur pose un repère local qui empêche l'ouverture hors connexion jusqu'à une nouvelle connexion acceptée. Les saisies en attente ne sont pas effacées. Ce repère ne protège pas contre une personne capable de modifier le stockage du navigateur : seul le mot de passe protège la copie.
 
+## Version 4.6
+
+- `domain/pastelist.ts` : `readList` lit une liste sans rien écrire et rend à part ce qu'elle ne comprend pas ; `applyList` n'enregistre que les lignes choisies. Un salaire déjà réglé change à partir du mois en cours (`changeAmount`), les mois déjà préparés suivent (`carryForward`).
+- `beyondPlan` (`domain/quick.ts`) : total hors prévision = dépenses non prévues + dépassements d'enveloppe, moins la part de ces dépassements déjà comptée comme non prévue + dépenses sans enveloppe.
+- `coverage` et `awaitingClosure` (`domain/pots.ts`) : lectures seules. La première compare les dépenses prévues, ou déjà plus élevées, aux revenus hors salaire épargné. La seconde propose le mois précédent à la clôture s'il a un budget, des dépenses et un reste.
+- Le montant proposé dans « Montant réel » s'affiche dans le geste même (`flushSync`) : ne pas le différer.
+
 ## Version 4.5
 
 - `quickReal` fixe le montant réel d'un poste, en total ou en plus. Un paiement marqué `final` termine le poste : son reste n'est plus réservé. La facture touchée est soldée à ce montant ; `billed` garde le montant d'origine, rétabli par une annulation. Une autre facture encore due empêche de tenir le poste pour terminé.

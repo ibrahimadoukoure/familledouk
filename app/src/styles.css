@@ -202,3 +202,6 @@ textarea.dkdossier{font-size:14px;line-height:1.5;background:#f6f9f7}.living>.sw
 .tick{pointer-events:none}
 .dkai .dkkept>b{display:flex;align-items:center}.dkkept>b svg{flex:none}
 @media(max-width:350px){.dkpills.dkjump{gap:5px}.dkpills.dkjump button{padding:0 2px;font-size:12px;gap:4px}.dkjump .dkscan svg{width:15px}.dkreal,.dkhead small{width:96px}.dkreal input{padding:10px 7px}}
+
+/* 4.6 : liste collée, total hors prévision */
+textarea#liste{width:100%;resize:vertical}.block .check small{display:block;font-size:13px;font-weight:400;margin-top:2px}.dkbeyond{margin:8px 0}@media(max-width:660px){.dkhelp{flex-wrap:wrap}}

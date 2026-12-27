@@ -113,6 +113,22 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   }
 }
 
+/**
+ * Tout ce que le mois n'avait pas prévu : dépassements d'enveloppe, dépenses sans enveloppe et dépenses non prévues.
+ * Une dépense non prévue qui fait déborder son enveloppe n'est comptée qu'une fois, comme non prévue.
+ */
+export function beyondPlan(doc: Doc, v: QuickView) {
+  const flagged = new Map<string, number>(), known = new Set(v.lines.map((l) => l.categoryId))
+  for (const u of v.unplanned) {
+    const parent = doc.categories.find((c) => c.id === u.categoryId)?.parentId, id = !known.has(u.categoryId) && parent && known.has(parent) ? parent : u.categoryId
+    flagged.set(id, (flagged.get(id) ?? 0) + u.amount)
+  }
+  const over = v.budget ? [...v.lines.map((l) => ({ id: l.categoryId, n: -l.left })), ...v.outside.map((o) => ({ id: o.categoryId, n: o.actual }))]
+    .map(({ id, n }) => ({ categoryId: id, amount: n - Math.max(0, flagged.get(id) ?? 0) })).filter((x) => x.amount > 0) : []
+  const extra = sum(v.unplanned.map((u) => u.amount)), excess = sum(over.map((o) => o.amount))
+  return { over, excess, extra, total: excess + extra }
+}
+
 /** Le poste suivi couvre-t-il cette opération ? Une sous-catégorie sans enveloppe propre suit sa catégorie mère. */
 function covers(doc: Doc, month: Month, currency: Currency, line: QuickLine) {
   const own = new Set(model(doc, month, currency)[0]?.lines.map((l) => l.categoryId))
