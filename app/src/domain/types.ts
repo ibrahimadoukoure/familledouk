@@ -46,6 +46,10 @@ export interface Payment {
   method: string
   /** Lot d'une saisie faite depuis « Mon mois » : permet de l'annuler d'un geste. `true` : ancien format. */
   quick?: string | true
+  /** Montant réel déclaré définitif : le poste est terminé pour ce mois, même s'il a coûté moins que prévu. */
+  final?: true
+  /** Montant de la facture avant qu'un paiement définitif plus faible ne la solde. Une annulation le rétablit. */
+  billed?: number
 }
 /** Dépense, facture ou revenu. Le statut n'est jamais stocké : il se déduit des paiements. */
 export interface Entry extends Base {

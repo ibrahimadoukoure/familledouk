@@ -44,6 +44,7 @@ export function checkDoc(input: unknown): Doc {
       && ids.categories.has(e.categoryId) && ids.members.has(e.memberId) && Array.isArray(e.payments), 'opération ' + e.title)
     for (const p of e.payments)
       ok(pos(p.amount) && pos(p.accountAmount) && isDate(p.date) && ids.accounts.has(p.accountId) && text(p.method)
+        && (p.final === undefined || p.final === true) && (p.billed === undefined || pos(p.billed))
         && (currencyOf(p.accountId) !== e.currency || p.amount === p.accountAmount), 'paiement de ' + e.title)
     ok(new Set(e.payments.map((p) => p.id)).size === e.payments.length, 'paiement en double : ' + e.title)
     if (e.refunds !== undefined) {

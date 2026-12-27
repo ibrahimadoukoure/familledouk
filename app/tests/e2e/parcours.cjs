@@ -277,6 +277,7 @@ async function test(name, fn) {
   const say = async (q) => { await p.getByLabel('Dépense ou question').fill(q); await p.locator('.dkai').getByRole('button', { name: 'Valider' }).click() }
   /** Intitulé, montant, date et poste proposés. */
   const seen = async () => { await review().waitFor(); return [await review().getByLabel('Intitulé').inputValue(), flat(await review().getByLabel('Montant en').inputValue()), await review().getByLabel('Date').inputValue(), await review().getByLabel('Poste').inputValue()] }
+  const valid = () => p.locator('.dkedit').getByRole('button', { name: 'Valider' }).click()
   const line = (n) => p.locator('.dkline', { hasText: n }).first(), toast = async (t) => { await p.locator('.toast', { hasText: t }).waitFor() }
   const hero = async () => flat(await p.locator('.dkhero').innerText())
   await test('Mon mois : préparation d’un foyer fictif', async () => {
@@ -292,8 +293,16 @@ async function test(name, fn) {
     await tab('Mon mois'); await line('Électricité').getByRole('checkbox').click(); await answer('Annuler la saisie', '35 000 FCFA pour Électricité'); await toast('saisie annulée'); assert.equal(await solde('Banque'), '300 000 FCFA'); await tab('Charges'); assert.equal(await p.locator('.bill', { hasText: 'CIE décembre' }).getByRole('button', { name: 'Payer', exact: true }).count(), 1); await tab('Mon mois')
   })
   await test('Mon mois : « 15.000 » vaut quinze mille, « 1500,75 » est refusé, la date se choisit', async () => {
-    await line('Alimentation').locator('.dkname').click(); const f = p.locator('.dkedit'); await f.locator('input').first().fill('1500,75'); await f.getByRole('button', { name: 'Payer' }).click(); await f.getByText('sans décimale').waitFor()
-    await f.locator('input').first().fill('15.000'); await f.locator('input[type=date]').fill('2026-12-10'); await f.getByRole('button', { name: 'Payer' }).click(); await toast('Alimentation : 15 000 FCFA'); assert(flat(await line('Alimentation').innerText()).includes('85 000 FCFA')); await tab('Journal'); await has('10 décembre'); await tab('Mon mois')
+    await line('Alimentation').locator('.dkname').click(); const f = p.locator('.dkedit'), box = p.getByLabel('Montant réel : Alimentation'); await box.fill('1500,75'); await valid(); await f.getByText('sans décimale').waitFor()
+    await box.fill('15.000'); await f.locator('input[type=date]').fill('2026-12-10'); await valid(); await toast('Alimentation : 15 000 FCFA'); assert(flat(await line('Alimentation').innerText()).includes('85 000 FCFA')); await tab('Journal'); await has('10 décembre'); await tab('Mon mois')
+  })
+  await test('Case « Montant réel » : moins, plus, correction et annulation', async () => {
+    const box = p.getByLabel('Montant réel : Électricité'), edit = p.locator('.dkedit'), before = await hero()
+    await box.click(); await p.waitForFunction(() => document.activeElement?.selectionEnd > 0 || document.activeElement?.value === ''); await box.fill('31000'); await edit.getByText('4 000 FCFA de moins que prévu').waitFor(); assert(await edit.getByLabel('C’est tout pour ce mois').isChecked()); await shot('17-montant-reel'); await valid(); await toast('Électricité : 31 000 FCFA dépensés, poste terminé')
+    let t = flat(await line('Électricité').innerText()); assert(t.includes('Terminé, 4 000 FCFA de moins que prévu'), t); assert.equal(await line('Électricité').getByRole('checkbox').getAttribute('aria-checked'), 'true'); assert.equal(flat(await box.inputValue()), '31 000')
+    await tab('Charges'); assert.equal(await p.locator('.bill', { hasText: 'CIE décembre' }).getByRole('button', { name: 'Payer', exact: true }).count(), 0); await tab('Mon mois')
+    await box.click(); await box.fill('38000'); await edit.getByText('3 000 FCFA de plus que prévu').waitFor(); await valid(); await toast('Électricité : 38 000 FCFA'); t = flat(await line('Électricité').innerText()); assert(t.includes('3 000 FCFA de plus que prévu'), t); assert(flat(await p.locator('#cocher').innerText()).includes('Au-delà du prévu : 3 000 FCFA'))
+    await box.click(); await box.fill('0'); await valid(); await p.locator('.dkedit').waitFor({ state: 'detached' }); assert.equal(await hero(), before); await tab('Charges'); assert.equal(await p.locator('.bill', { hasText: 'CIE décembre' }).getByRole('button', { name: 'Payer', exact: true }).count(), 1); await tab('Mon mois')
   })
   await test('Mon mois : salaire coché, solde et prévision exacts, filtres', async () => {
     await line('Monsieur').getByRole('checkbox').click(); await toast('600 000 FCFA reçus'); const h = await hero(); assert(h.includes('585 000 FCFA') && h.includes('465 000 FCFA'), h)
@@ -394,11 +403,21 @@ async function test(name, fn) {
     const mic = p.getByRole('button', { name: 'Dicter' }); await mic.click(); await answer('Annuler', 'son propre service'); assert.equal(await p.evaluate(() => window.dictee ?? 0), 0)
     await mic.click(); await answer('Autoriser'); assert.deepEqual(await seen(), ['Taxi', '2 500', D25, 'cat-transport']); await review().getByRole('button', { name: 'Annuler' }).click(); await mic.click(); await review().waitFor(); assert.equal(await p.locator('dialog.ask').count(), 0); await review().getByRole('button', { name: 'Annuler' }).click()
   })
-  await test('Reçu photographié : lu sur l’appareil, rien ne sort, montant et date proposés', async () => {
+  await test('Reçu photographié : lu sur l’appareil, rangé seul, réparti, corrigé ou annulé ; le doute attend', async () => {
     const out = []; p.on('request', (q) => !q.url().startsWith(url) && !/^(blob|data):/.test(q.url()) && out.push(q.url()))
-    const photo = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 760; c.height = 620; const x = c.getContext('2d'); x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 760, 620); x.fillStyle = '#222'; x.font = '28px monospace'; x.rotate(0.012); ['PHARMACIE DU JARDIN', 'Abidjan', 'Ticket 004512', '20/12/2026 18:42', '', 'SIROP TOUX           3 400', 'PARACETAMOL          1 250', 'TOTAL A PAYER  4 650 FCFA', 'ESPECES             10 000', 'MONNAIE RENDUE       5 350'].forEach((t, i) => x.fillText(t, 50, 70 + i * 52)); return c.toDataURL('image/png').split(',')[1] })
-    await p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'recu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') }); await review().waitFor({ timeout: 30000 })
-    assert.deepEqual(await seen(), ['Pharmacie du jardin', '4 650', '2026-12-20', 'cat-pharmacie']); await shot('16-recu'); await keep(); await toast('Pharmacie : 4 650 FCFA'); assert.equal(await p.locator('.dkphoto').count(), 0); assert.deepEqual(out, [])
+    const photo = (rows) => p.evaluate((rows) => { const c = document.createElement('canvas'); c.width = 760; c.height = 90 + rows.length * 52; const x = c.getContext('2d'); x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 760, c.height); x.fillStyle = '#222'; x.font = '28px monospace'; x.rotate(0.012); rows.forEach((t, i) => x.fillText(t, 50, 70 + i * 52)); return c.toDataURL('image/png').split(',')[1] }, rows)
+    const give = async (rows) => p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'recu.png', mimeType: 'image/png', buffer: Buffer.from(await photo(rows), 'base64') })
+    const PHARMA = ['PHARMACIE DU JARDIN', 'Abidjan', 'Ticket 004512', '20/12/2026 18:42', '', 'SIROP TOUX           3 400', 'PARACETAMOL          1 250', 'TOTAL A PAYER  4 650 FCFA', 'ESPECES             10 000', 'MONNAIE RENDUE       5 350'], kept = p.locator('.dkkept')
+    // Rangement automatique, puis correction : la dépense est remplacée, pas ajoutée.
+    await give(PHARMA); await kept.waitFor({ timeout: 30000 }); assert(flat(await kept.innerText()).includes('Pharmacie : 4 650 FCFA Pharmacie du jardin · 20/12/2026'), flat(await kept.innerText())); await shot('16-recu'); assert((await hero()).includes('Dépenses 22 150 FCFA'), await hero())
+    await kept.getByRole('button', { name: 'Corriger' }).click(); assert.deepEqual(await seen(), ['Pharmacie du jardin', '4 650', '2026-12-20', 'cat-pharmacie']); await review().getByLabel('Montant en').fill('4600'); await keep(); await toast('Pharmacie : 4 600 FCFA corrigés'); assert((await hero()).includes('Dépenses 22 100 FCFA')); assert.equal(await p.locator('.dkphoto').count(), 0)
+    // Le même reçu une seconde fois, puis un poste inconnu : rien n'est enregistré seul.
+    await p.getByText('Poste non reconnu').waitFor({ state: 'detached' }); await give(['ETS ZOGBO ET FILS', '21/12/2026', 'TOTAL A PAYER  5 000 FCFA']); await review().waitFor({ timeout: 30000 }); assert(flat(await review().innerText()).includes('Non enregistré seul')); await review().getByRole('button', { name: 'Annuler' }).click(); assert((await hero()).includes('Dépenses 22 100 FCFA'))
+    // Ticket mélangé : deux postes, chacun annulable.
+    await give(['SUPERETTE LES PALMIERS', '22/12/2026', '', 'RIZ PARFUME          4 750', 'POULET               9 950', 'DOLIPRANE            1 200', 'TOTAL A PAYER 15 900 FCFA', 'ESPECES             20 000', 'MONNAIE RENDUE       4 100']); await kept.waitFor({ timeout: 30000 }); let t = flat(await kept.innerText()); assert(t.includes('Alimentation : 14 700 FCFA') && t.includes('Pharmacie : 1 200 FCFA'), t); await shot('16-reparti')
+    await kept.getByRole('button', { name: 'Annuler' }).last().click(); await answer('Annuler la saisie', '1 200 FCFA pour Pharmacie'); await toast('saisie annulée'); assert((await hero()).includes('Dépenses 36 800 FCFA'), await hero()); await kept.getByRole('button', { name: 'C’est bon' }).click(); assert.equal(await p.locator('.dkphoto').count(), 0)
+    // Case décochée : tout attend une validation, et le choix est gardé.
+    await p.getByLabel('Ranger seuls les reçus bien lus').uncheck(); await give(PHARMA); await review().waitFor({ timeout: 30000 }); assert.deepEqual(await seen(), ['Pharmacie du jardin', '4 650', '2026-12-20', 'cat-pharmacie']); await keep(); await toast('Pharmacie : 4 650 FCFA'); assert.equal(await p.evaluate(() => localStorage.getItem('douk-choix-recus')), 'manuel'); await p.getByLabel('Ranger seuls les reçus bien lus').check(); assert.deepEqual(out, [])
     await p.getByLabel('Choisir la photo d’un reçu').setInputFiles({ name: 'texte.png', mimeType: 'image/png', buffer: Buffer.from('ceci n’est pas une image') }); await p.getByText('n’est pas une image lisible').waitFor()
   })
   await test('Question complexe : dossier relu avant copie, sans intitulé ni compte ; question ajoutée seulement sur demande', async () => {

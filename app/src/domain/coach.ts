@@ -43,7 +43,7 @@ export function coach(doc: Doc, today: ISODate): Coach {
     add({ id: 'depasse:' + over.id, tone: 'alerte', view: 'budget', categoryId: over.id, title: `${over.name} dépasse son enveloppe de ${f(-over.left)}`,
       why: `${f(over.paid)} payés pour ${f(over.planned)} prévus. ${donor ? `Il reste ${f(donor.left)} dans « ${donor.name} » : vous pouvez y prendre ${f(Math.min(donor.left, -over.left))} en révisant le budget.` : 'Aucune autre enveloppe n’a de marge suffisante : le dépassement réduit votre fin de mois.'}` })
   }
-  const fast = flexible.filter((l) => l.left > 0 && day >= 4 && left > 1 && l.paid / l.planned > passed + 0.15).sort((a, b) => b.paid / b.planned - a.paid / a.planned)[0]
+  const fast = flexible.filter((l) => !l.settled && l.left > 0 && day >= 4 && left > 1 && l.paid / l.planned > passed + 0.15).sort((a, b) => b.paid / b.planned - a.paid / a.planned)[0]
   if (fast) add({ id: 'rythme:' + fast.id, tone: 'action', view: 'journal', categoryId: fast.id, title: left > 7 ? `Limitez ${fast.name} à ${f(Math.floor((fast.left * 7) / left))} par semaine` : `Gardez ${fast.name} sous ${f(fast.left)} jusqu’au ${showDate(end)}`,
     why: `${Math.round((fast.paid * 100) / fast.planned)} % de l’enveloppe est utilisé alors que ${Math.round(passed * 100)} % du mois est passé. Il reste ${f(fast.left)} pour ${left} jours.` })
   // 3. Fin de mois au rythme réel.

@@ -14,6 +14,8 @@ app/src/domain/    calculs et règles, sans interface ni stockage
   check.ts         contrôle d'intégrité à l'ouverture et à la restauration
   legacy.ts        reprise des sauvegardes de la version 1
   quick.ts         « Mon mois » : cocher un poste, dépense non prévue, annulation
+  receipt.ts       lecture du texte d'un reçu : total, date, articles, moyen de paiement
+  scan.ts          reçu vers dépenses : poste, répartition, raisons d'attendre une validation
   series.ts        séries des graphiques
   assistant.ts     réponses et saisie guidée, par règles locales, sans service d'IA
   journal.ts, csv.ts
@@ -162,3 +164,8 @@ Fusion champ par champ des opérations, virements, ajustements et comptes. Les p
 
 ### Appareil
 Un refus du serveur pose un repère local qui empêche l'ouverture hors connexion jusqu'à une nouvelle connexion acceptée. Les saisies en attente ne sont pas effacées. Ce repère ne protège pas contre une personne capable de modifier le stockage du navigateur : seul le mot de passe protège la copie.
+
+## Version 4.5
+
+- `quickReal` fixe le montant réel d'un poste, en total ou en plus. Un paiement marqué `final` termine le poste : son reste n'est plus réservé. La facture touchée est soldée à ce montant ; `billed` garde le montant d'origine, rétabli par une annulation. Une autre facture encore due empêche de tenir le poste pour terminé.
+- `planReceipt` nomme chaque doute (`doubts`). Liste vide : le reçu est enregistré seul, chaque part avec sa marque `quick`. `savePart` remplace une part en une seule écriture.

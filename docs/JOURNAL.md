@@ -1,5 +1,19 @@
 # Journal de développement
 
+## 27 décembre 2026 : version 4.5, montant réel et reçus rangés seuls
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Saisir et valider une dépense plus élevée ou plus faible que prévu | Case « Montant réel » sur chaque ligne de « Mon mois », écart affiché avant validation, « C'est tout pour ce mois » pour terminer un poste moins cher, correction du total déjà validé | TERMINÉE ET TESTÉE |
+| Une photo de reçu range la dépense dans son poste | Enregistrement automatique si total, poste, compte et date sont sûrs ; sinon la saisie attend, avec la raison. Le total doit être confirmé par le ticket (articles, espèces moins monnaie, total répété) ou par une seconde lecture de l'image. Ticket mélangé réparti si la somme des articles égale le total | TERMINÉE ET TESTÉE sur images fabriquées ; vrais tickets NON TESTÉS |
+| Évolutif et contrôlable | Une correction sert d'exemple pour les reçus suivants ; Corriger et Annuler par poste ; case pour revenir à la validation systématique | TERMINÉE ET TESTÉE |
+
+Essai de lecture sur 144 tickets fabriqués (trois polices, flou, inclinaison) : 107 rangés seuls, tous au bon montant ; 37 en attente. Avant la règle de confirmation, un montant faux sur 72 avait été rangé.
+
+Tests : 187 unitaires, 85 parcours, 16 à deux appareils avec serveur fictif.
+
+La lecture reste locale (Tesseract et classement par ressemblance) : aucun service d'IA externe, aucune photo envoyée. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 27 décembre 2026 : adresse courte
 
 Demande : l'application reste à `https://ibrahimadoukoure.github.io/familledouk`, sans rien ajouter, quelles que soient les modifications. La construction est placée à la racine ; `v2/` garde une copie pour les icônes installées et renvoie les navigateurs à la racine ; la récupération de la version 1 passe dans `ancien.html`. L'identité d'appareil du budget partagé est reprise de l'ancien chemin. TERMINÉE ET TESTÉE en navigateur émulé.
