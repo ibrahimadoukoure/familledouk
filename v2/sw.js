@@ -6,7 +6,11 @@ self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return
-  const key = e.request.mode === 'navigate' ? './' : e.request
+  const page = e.request.mode === 'navigate'
+  // Les autres pages du dossier ne doivent pas remplacer la copie de l'application.
+  const app = new URL('./', self.location).pathname
+  if (page && ![app, app + 'index.html'].includes(new URL(e.request.url).pathname)) return
+  const key = page ? './' : e.request
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))) }
     return r

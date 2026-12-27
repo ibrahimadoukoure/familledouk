@@ -7,7 +7,7 @@ Application de gestion financière familiale en FCFA (XOF) et en dollars canadie
 | `index.html` | **L'application** (version 4.4), à l'adresse `https://ibrahimadoukoure.github.io/familledouk`. Cette adresse ne doit jamais changer |
 | `lecture-*.bin`, `sw.js`, `manifest.webmanifest`, `icone-*.png` | Lecture des reçus, installation, hors connexion |
 | `ancien.html` | Récupération des données de la version 1 |
-| `v2/` | Renvoi vers l'adresse ci-dessus, pour les anciens liens et icônes |
+| `v2/` | Copie de l'application pour les icônes installées avant l'adresse courte ; dans un navigateur, elle renvoie à l'adresse ci-dessus |
 | `app/` | Code source et tests de la version 2 |
 | `docs/` | Architecture et journal de développement |
 
