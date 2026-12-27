@@ -6,7 +6,7 @@ import { format, sum, type Currency } from './money'
 import { addMonths, daysBetween, lastDay, monthOf, type ISODate } from './dates'
 import { findBudget } from './budget'
 import { flows, type Flow } from './engine'
-import { quickView } from './quick'
+import { openLeft, quickView } from './quick'
 import { dues } from './commitments'
 import type { Doc } from './types'
 
@@ -65,7 +65,7 @@ export function monthEnd(doc: Doc, today: ISODate): ForecastResult {
   const mean = (k: 'before' | 'after') => Math.max(0, past.reduce((n, p) => n + p[k], 0) / past.length), profile = past.length >= 2
   // Dû et prévu, retards compris, puis complété par les enveloppes fixes que rien n'annonce encore.
   const owed = dues(doc, month, today, currency), late = sum(owed.filter((d) => d.date < today).map((d) => d.amount))
-  const extra = v.lines.filter((l) => l.fixed).map((l) => Math.max(0, l.left - (l.due ?? 0)))
+  const extra = v.lines.filter((l) => l.fixed).map((l) => Math.max(0, openLeft(l) - (l.due ?? 0)))
   const committed = sum([...owed.map((d) => d.amount), ...extra]), sure = v.spent + committed
   if (!profile && rest > 0 && (elapsed < MIN_DAYS || mine.length < MIN_PURCHASES))
     return { ok: false, spent: v.spent, committed, late, why: `Il faut deux mois passés comptant chacun au moins ${MIN_PURCHASES} dépenses courantes, ou au moins ${MIN_PURCHASES} dépenses courantes sur ${MIN_DAYS} jours ce mois-ci, pour mesurer votre rythme.` }
