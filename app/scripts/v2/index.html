@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Douk Family</title>
+</head>
+<body>
+<p>Ouverture de Douk Family… <a href="../">Ouvrir l’application</a></p>
+<script>
+/* Aucune version de l'application ici. Un navigateur est ramené à l'adresse courte. Une icône installée sur cette ancienne adresse
+   reste sur place, car en sortir ouvrirait un autre espace de stockage sur certains téléphones : elle charge la page courante. */
+if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) location.replace('../' + location.hash)
+else fetch('../index.html').then(function (r) { if (!r.ok) throw new Error(); return r.text() }).then(function (page) {
+  document.open(); document.write(page.replace('<head>', '<head><base href="../">')); document.close()
+}).catch(function () { document.querySelector('p').textContent = 'Connexion impossible. Vérifiez Internet, puis rouvrez l’application.' })
+</script>
+</body>
+</html>

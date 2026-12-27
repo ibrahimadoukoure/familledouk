@@ -1,0 +1,146 @@
+import type { Currency } from './money'
+import type { ISODate, Month } from './dates'
+
+export interface HistoryItem {
+  at: string
+  action: 'création' | 'modification' | 'suppression' | 'autre version écartée' | 'écartée : déjà saisie sur un autre appareil' | 'restauration' | 'saisies réunies' | 'désaccord tranché' | 'rétabli après une ancienne version'
+  /** Valeurs précédentes des champs modifiés. */
+  before?: Record<string, unknown>
+}
+export interface Base {
+  id: string
+  createdAt: string
+  updatedAt: string
+  /** Suppression réversible : la fiche sort de tous les calculs mais reste dans la corbeille. */
+  deletedAt?: string
+  history: HistoryItem[]
+  /** Autre version saisie sur un second appareil, à départager par le foyer. Seule la fiche elle-même entre dans les calculs. */
+  dispute?: Dispute
+}
+
+/** Champs de l'autre version, `deletedAt` compris si elle avait été supprimée. */
+export interface Dispute { at: string; other: Record<string, unknown> }
+
+export interface Member extends Base { name: string; common: boolean }
+
+export type AccountType = 'banque' | 'especes' | 'mobile' | 'epargne' | 'placement'
+export interface Account extends Base {
+  name: string; type: AccountType; currency: Currency
+  opening: number; openingDate: ISODate; ownerId: string; archived: boolean
+}
+
+export type Nature = 'fixe' | 'variable'
+export interface Category extends Base {
+  name: string; kind: 'depense' | 'revenu'; parentId?: string
+  nature: Nature; obligatory: boolean; archived: boolean
+  /** Nom d'une icône de ui/icons ; absent : icône proposée. */
+  icon?: string
+}
+
+export interface Payment {
+  id: string; date: ISODate; accountId: string
+  /** Part réglée, dans la devise de l'opération. */
+  amount: number
+  /** Montant réellement débité ou crédité, dans la devise du compte. Égal à `amount` si même devise. */
+  accountAmount: number
+  method: string
+  /** Lot d'une saisie faite depuis « Mon mois » : permet de l'annuler d'un geste. `true` : ancien format. */
+  quick?: string | true
+  /** Montant réel déclaré définitif : le poste est terminé pour ce mois, même s'il a coûté moins que prévu. */
+  final?: true
+  /** Montant de la facture avant qu'un paiement définitif plus faible ne la solde. Une annulation le rétablit. */
+  billed?: number
+}
+/** Dépense, facture ou revenu. Le statut n'est jamais stocké : il se déduit des paiements. */
+export interface Entry extends Base {
+  kind: 'depense' | 'revenu'; title: string; amount: number; currency: Currency
+  categoryId: string; memberId: string; date: ISODate; due?: ISODate
+  nature: Nature; obligatory: boolean; unplanned: boolean
+  payments: Payment[]; note: string
+  /** Sommes rendues sur cette dépense (mutuelle, proche, commerçant). Elles la réduisent à leur date ; ce ne sont pas des revenus. */
+  refunds?: Payment[]
+  recurringId?: string; occurrence?: ISODate; expected?: number
+  /** Lot qui a créé la fiche, si elle vient de « Mon mois ». */
+  quick?: string | true
+}
+
+export type Frequency = 'hebdo' | 'mensuel' | 'trimestriel' | 'annuel' | 'perso'
+export interface Recurring extends Base {
+  kind: 'depense' | 'revenu'; title: string; amount: number; currency: Currency
+  categoryId: string; memberId: string; accountId: string; method: string
+  frequency: Frequency; every: number; unit: 'jours' | 'mois'
+  start: ISODate; end?: ISODate; nature: Nature; obligatory: boolean
+  skipped: ISODate[]; archived: boolean; note: string
+  /** Revenu compté comme reçu sans confirmation, pour les échéances à partir de cette date. Absent : à confirmer. */
+  auto?: ISODate
+  /** Anciens montants : chacun vaut pour les échéances antérieures à `until`. Trié par date. */
+  former?: { until: ISODate; amount: number }[]
+}
+
+export interface Transfer extends Base {
+  fromId: string; toId: string; date: ISODate
+  /** Montant quittant le compte source, hors frais, dans sa devise. */
+  sent: number
+  /** Frais débités en plus du compte source, dans sa devise. */
+  fees: number
+  /** Montant arrivé sur le compte destinataire, dans sa devise. */
+  received: number
+  rateDate?: ISODate; rateSource: string; note: string
+  /** Clôture d'un mois : postes dont le reste a été mis dans la Cagnotte. */
+  released?: string[]
+}
+
+/** Écart constaté au rapprochement : ni revenu ni dépense, toujours motivé. */
+export interface Adjustment extends Base { accountId: string; date: ISODate; amount: number; reason: string }
+
+export interface BudgetLine { categoryId: string; initial: number; revised: number }
+export interface Budget extends Base {
+  month: Month; currency: Currency
+  income: { initial: number; revised: number }
+  lines: BudgetLine[]
+  /** Postes déclarés non utilisés ce mois-ci. */
+  unused?: string[]
+}
+
+export interface Goal extends Base {
+  name: string; kind: 'projet' | 'placement'; accountId: string
+  target: number; end?: Month; priority: 'haute' | 'normale' | 'basse'; note: string; archived: boolean
+}
+
+export interface Rate extends Base { date: ISODate; xofPerCad: string; source: string }
+
+export interface Settings {
+  displayCurrency: Currency
+  country: 'CI' | 'CA'
+  timezone: string
+  /** « historique » : taux connu à la date de chaque opération ; « rapport » : dernier taux connu. */
+  valuation: 'historique' | 'rapport'
+  staleDays: number; alertDays: number; lockMinutes: number
+  /** Verrouiller dès que l'application passe en arrière-plan. Absent : non. */
+  lockOnHide?: boolean
+  /** La Santé a déjà été proposée au budget : elle ne sera plus ajoutée d'office. */
+  healthStart?: true
+  /** Les noms de départ des deux adultes sont en place : ils ne seront plus changés d'office. */
+  namesStart?: true
+  /** Salaire mis à l'épargne dès sa réception, à partir de `since`. */
+  autoSave?: { memberId: string; accountId: string; since: ISODate }
+  /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
+  coach?: { week: ISODate; done: string[] }
+}
+
+export interface Doc {
+  schema: 1
+  members: Member[]; accounts: Account[]; categories: Category[]; entries: Entry[]
+  recurring: Recurring[]; transfers: Transfer[]; adjustments: Adjustment[]
+  budgets: Budget[]; goals: Goal[]; rates: Rate[]
+  settings: Settings
+  /** Notes libres par mois. Aucun effet sur les calculs. */
+  monthNotes?: Record<Month, string>
+  /** Repère laissé par une version intermédiaire ; conservé tel quel, sans effet. */
+  healthV1?: boolean
+}
+export type Collections = Omit<Doc, 'schema' | 'settings' | 'monthNotes' | 'healthV1'>
+export type CollectionName = keyof Collections
+export type RecordOf<K extends CollectionName> = Collections[K][number]
+export type Draft<T> = Omit<T, keyof Base> & { id?: string }
+export type Errors = Record<string, string>

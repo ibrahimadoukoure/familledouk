@@ -1,0 +1,245 @@
+# Journal de développement
+
+## 27 décembre 2026 : version 4.7, salaires permanents, dépense non utilisée, catégories sur les photos
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Deux salaires permanents chaque mois | Réglés une fois, comptés comme reçus le jour de la paie par défaut ; bloc « Revenus permanents » sur « Mon mois », avec activation d'un geste pour des salaires déjà réglés | TERMINÉE ET TESTÉE |
+| Case « Non utilisée » | Sur chaque dépense prévue et non payée. Le montant n'est plus réservé, l'échéance n'est plus attendue, le reste va à la Cagnotte à la clôture. Réversible | TERMINÉE ET TESTÉE |
+| Corriger une charge existante | « Coller ma liste » retrouve une charge par son intitulé ; la facture à venir et l'enveloppe changent ensemble | TERMINÉE ET TESTÉE |
+| Distinguer les catégories sur une photo | Chaque article montre sa catégorie, modifiable ; liste de dépenses photographiée acceptée ; tout doute attend une validation | TERMINÉE ET TESTÉE sur images fabriquées ; vrais tickets NON TESTÉS |
+| Ne garder que la dernière version | Copie complète de `v2/` et page `ancien.html` retirées ; la récupération des données de la version 1 est dans l'écran d'entrée ; chaque construction retire les fichiers périmés | TERMINÉE ET TESTÉE |
+
+Règle modifiée : un article dont la catégorie n'a pas d'enveloppe n'est plus fondu dans les courses. Il est distingué, et le reçu attend une validation.
+
+L'historique Git antérieur à cette version a été effacé à la demande de l'utilisateur, après remise d'une copie privée.
+
+Non exécutés : vrais téléphones, Safari, Firefox, serveur réel, vrais tickets, photos manuscrites.
+
+## 27 décembre 2026 : version 4.6, liste collée et total hors prévision
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Suivre les deux salaires et les dépenses mensuelles | « Coller ma liste » (Mon mois) : la liste écrite est lue, chaque montant est montré face à celui déjà enregistré, l'utilisateur coche puis enregistre. Un poste absent de la liste ne change pas | TERMINÉE ET TESTÉE |
+| Compter les dépassements avec les dépenses non prévues | Un seul total, avec les deux détails dessous. Une dépense non prévue qui fait déborder son enveloppe n'est comptée qu'une fois | TERMINÉE ET TESTÉE |
+| Payer le mois avec le salaire de Madame | Dépenses du mois comparées aux revenus hors salaire épargné | TERMINÉE ET TESTÉE |
+| Verser le budget non utilisé dans un compte séparé | Le mois passé non clôturé est proposé à la clôture sur le mois en cours | TERMINÉE ET TESTÉE |
+| Conserver les données prévisionnelles | Coffre fictif créé par les pages 4.3 et 4.5 puis ouvert par la 4.6 : comptes, budgets à venir, salaires, charges, objectifs, opérations et réglages identiques | TERMINÉE ET TESTÉE |
+
+Défaut corrigé, présent dans la 4.5 : dans « Montant réel », une frappe très rapide juste après l'arrivée dans la case (clavier, touche Tab) pouvait se mêler au montant proposé. Le montant proposé est maintenant affiché et sélectionné avant toute frappe.
+
+Tests : 198 unitaires, 88 parcours, 16 à deux appareils avec serveur fictif. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel, vrais tickets.
+
+## 27 décembre 2026 : version 4.5, montant réel et reçus rangés seuls
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Saisir et valider une dépense plus élevée ou plus faible que prévu | Case « Montant réel » sur chaque ligne de « Mon mois », écart affiché avant validation, « C'est tout pour ce mois » pour terminer un poste moins cher, correction du total déjà validé | TERMINÉE ET TESTÉE |
+| Une photo de reçu range la dépense dans son poste | Enregistrement automatique si total, poste, compte et date sont sûrs ; sinon la saisie attend, avec la raison. Le total doit être confirmé par le ticket (articles, espèces moins monnaie, total répété) ou par une seconde lecture de l'image. Ticket mélangé réparti si la somme des articles égale le total | TERMINÉE ET TESTÉE sur images fabriquées ; vrais tickets NON TESTÉS |
+| Évolutif et contrôlable | Une correction sert d'exemple pour les reçus suivants ; Corriger et Annuler par poste ; case pour revenir à la validation systématique | TERMINÉE ET TESTÉE |
+
+Essai de lecture sur 144 tickets fabriqués (trois polices, flou, inclinaison) : 107 rangés seuls, tous au bon montant ; 37 en attente. Avant la règle de confirmation, un montant faux sur 72 avait été rangé.
+
+Tests : 187 unitaires, 85 parcours, 16 à deux appareils avec serveur fictif.
+
+La lecture reste locale (Tesseract et classement par ressemblance) : aucun service d'IA externe, aucune photo envoyée. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
+## 27 décembre 2026 : adresse courte
+
+Demande : l'application reste à `https://ibrahimadoukoure.github.io/familledouk`, sans rien ajouter, quelles que soient les modifications. La construction est placée à la racine ; `v2/` garde une copie pour les icônes installées et renvoie les navigateurs à la racine ; la récupération de la version 1 passe dans `ancien.html`. L'identité d'appareil du budget partagé est reprise de l'ancien chemin. TERMINÉE ET TESTÉE en navigateur émulé.
+
+## 27 décembre 2026 : version 4.4, salaire en épargne et Cagnotte
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Le salaire de Monsieur va à l'épargne, celui de Madame paie le courant | Activation d'un bouton sur « Mon mois » ; un virement par salaire reçu à partir du mois d'activation | TERMINÉE ET TESTÉE |
+| Clôturer un mois sans avoir tout dépensé | Les restes cochés, dépassements déduits, sont virés dans un compte « Cagnotte » ; le mois peut être rouvert | TERMINÉE ET TESTÉE |
+| Voir les dépassements avec le non prévu | Détail « Au-delà du prévu » sous la dépense non prévue | TERMINÉE |
+
+Tests : 171 unitaires, 84 parcours, 16 parcours à deux appareils avec serveur fictif. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
+## 26 décembre 2026 : page de la version 1 remplacée (F14)
+
+Accord explicite de l'utilisateur. La page racine renvoie vers l'application. Si l'appareil garde encore un budget de la version 1, elle propose d'en créer un fichier `.dk` chiffré, avec l'ancien mot de passe, que l'application sait restaurer. Elle n'efface et ne modifie rien dans le navigateur. L'historique du dépôt n'est pas réécrit : c'est une décision séparée.
+
+Test : `node app/tests/e2e/ancienne.cjs`. TERMINÉE ET TESTÉE.
+
+## 26 décembre 2026 : version 4.3, calendrier, salaires fixes et noms
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Passage automatique au nouveau mois | L'écran suit le calendrier, application ouverte ou retrouvée après une absence | TERMINÉE ET TESTÉE |
+| Salaires fixes chaque mois | Repris sans ressaisie, comptés dans le reste prévu ; réception automatique au choix de l'utilisateur, désactivée au départ | TERMINÉE ET TESTÉE |
+| Noms des deux adultes | Nouveaux budgets et budgets existants, une seule fois | TERMINÉE ET TESTÉE |
+| Adresse courte `/famillydouk` | Page de renvoi prête ; elle se place dans le dépôt du site principal | EN ATTENTE D'ACCÈS |
+
+Tests : 168 unitaires, 85 parcours, 16 parcours à deux appareils avec serveur fictif, essais croisés avec les pages 3.1, 4.0 et 4.1. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
+## 26 décembre 2026 : version 4.2, corrections après l'audit de la 4.1
+
+Demande : rapport d'audit, registre de contrôle et cahier J+15 fournis par l'utilisateur, sans message écrit. Lecture retenue : corriger la partie application du lot J+15, puis les points courts du lot J+30. Aucune mise en ligne n'est autorisée par le cahier.
+
+| Constat | Sujet | Résultat | Statut |
+|---|---|---|---|
+| F01 | Facture hors enveloppe ignorée par la simulation | Reproduit, corrigé : −180 000 au lieu de « Possible » | TERMINÉE ET TESTÉE |
+| F02 | Deux paiements simultanés sur une facture | Reproduit, corrigé : les deux restent (430 000) ; un dépassement ou un doublon possible demande un choix | TERMINÉE ET TESTÉE avec serveur fictif |
+| F03 | Échéance en retard absente de la projection | Reproduit, corrigé : 152 400 | TERMINÉE ET TESTÉE |
+| F04 | Appareil retiré, copie locale | L'application refuse désormais l'ouverture hors connexion dès que l'appareil a reçu le refus du serveur. Un appareil jamais reconnecté depuis son retrait ne peut pas le savoir | PARTIELLEMENT IMPLÉMENTÉE |
+| F05 | Remboursement effacé par une ancienne version | Corrigé côté 4.2 : le champ disparu est rétabli et signalé. Le refus des anciennes versions demande le serveur | PARTIELLEMENT IMPLÉMENTÉE |
+| F06 | Suppression contre modification | Reproduit, corrigé : la fiche reste active et les deux versions sont proposées | TERMINÉE ET TESTÉE avec serveur fictif |
+| F07 | Question sur l'épargne | Reproduit, corrigé | TERMINÉE ET TESTÉE |
+| F08 | Prévision à zéro sur données minces | Reproduit, corrigé : trois achats sur deux jours au moins par mois de référence | TERMINÉE ET TESTÉE |
+| F09 | Devises non converties dans le dossier | Reproduit, corrigé | TERMINÉE ET TESTÉE |
+| F10 | Question recopiée dans le dossier | Reproduit, corrigé : exclue sauf case cochée | TERMINÉE ET TESTÉE |
+| F11 | Remboursement antérieur au paiement | Reproduit, corrigé : refusé | TERMINÉE ET TESTÉE |
+| F12 | Nouveau tarif appliqué au passé | Reproduit, corrigé : date d'effet demandée | TERMINÉE ET TESTÉE |
+| F13 | Reste dû d'un mois clos | Reproduit, corrigé : montant à la clôture et montant à ce jour | TERMINÉE ET TESTÉE |
+| F14 | Page de la version 1 à la racine | Hors du périmètre autorisé : décision séparée de l'utilisateur, prise ensuite (voir plus haut) | TERMINÉE ET TESTÉE |
+| F15 | Sauvegarde peu visible | Date de la dernière sauvegarde dans « Mon mois » et Réglages, reprise expliquée à la création | TERMINÉE ET TESTÉE |
+| F16 | Message technique quand la place manque | Reproduit, corrigé : message clair, saisie conservée | TERMINÉE ET TESTÉE par panne simulée |
+| F17, F25 | Contrôles du serveur, code d'activation | Code du serveur non fourni | BLOQUÉE |
+| F18 | Coach avant la liste | Corrigé : premier poste visible sans défiler à 360 × 740 et 390 × 844 | TERMINÉE ET TESTÉE |
+| F19, F20 | Noms accessibles, tableau défilant | Corrigé : axe-core 4.14.1 ne signale plus d'écart de nom ni de région non atteignable à 360, 390 et 1 366 px | TERMINÉE ET TESTÉE ; lecteur d'écran NON TESTÉ |
+| F21 | Espaces irréguliers | Le montant compris est affiché après un collage | TERMINÉE ET TESTÉE |
+| F22, F26 | Comparaisons, achat sans prix, plafond par jour | Reproduit, corrigé | TERMINÉE ET TESTÉE |
+| F23 | Temps d'ouverture d'un gros historique | Non traité dans ce lot | NON COMMENCÉE |
+| F24 | Nombre de parcours non reproductible | Chaque parcours affiche son résultat nommé | TERMINÉE ET TESTÉE |
+| F27 | Nom de l'appareil et choix d'affichage en clair | Nom neutre conseillé, bouton d'effacement | TERMINÉE ET TESTÉE |
+| F28 | Capacité, envoi du document entier | Étape J+60 du cahier | NON COMMENCÉE |
+
+Règles de calcul modifiées : voir `docs/ARCHITECTURE.md`, « Version 4.2 ».
+
+Tests : 152 unitaires, 82 parcours, 16 parcours à deux appareils avec serveur fictif, tous réussis ; essais croisés avec les pages 3.1, 4.0 et 4.1, ancienne page ouverte en même temps comprise. Non exécuté : téléphones réels, Safari, Firefox, vrai micro, lecteur d'écran, serveur réel.
+
+## 26 décembre 2026 : version 4.1, Santé et modifications conservées
+
+| Point | Statut |
+|---|---|
+| Santé à 65 000 FCFA par mois dans les dépenses prévues, une seule fois, sans remplacer un montant saisi | TERMINÉE ET TESTÉE |
+| Enveloppe baissée ou retirée gardée le mois suivant, malgré la charge récurrente | TERMINÉE ET TESTÉE |
+| Changement de budget reporté, au choix, sur les mois suivants déjà préparés | TERMINÉE ET TESTÉE |
+| Compte utilisé, type et période du graphique retrouvés à la réouverture | TERMINÉE ET TESTÉE |
+| Découverte : perte des modifications annoncée ; vrai budget créé avec les noms, catégories, réglages et montants prévus changés | TERMINÉE ET TESTÉE |
+| Quitter la page pendant une saisie : confirmation du navigateur ; stockage durable demandé à chaque ouverture | TERMINÉE, effet réel dépendant du navigateur |
+
+Audit : chaque bouton de chaque écran touché, sur trois mois et dans les deux devises. Trois défauts corrigés :
+- écran vide après « Rythme » sur un mois à venir ou au retour du tableau ;
+- une question facultative posée au navigateur avant la dictée faisait planter Chromium ;
+- un écran en défaut masquait toute l'application : il affiche maintenant un message, et le menu reste utilisable.
+
+Tests : 123 unitaires sur 123 ; 82 parcours sur 82 ; 13 parcours à deux appareils sur 13 (serveur fictif) ; 5 essais croisés avec les versions 3.1 et 4.0 sur 5. Non exécuté : Safari, Firefox, téléphones réels, vrai micro, serveur réel.
+
+## 26 décembre 2026 : version 4.0, coach, prévision, reçus, dictée, coût de la vie
+
+| Point | Statut |
+|---|---|
+| Coach de la semaine, conseils chiffrés, suivi des conseils traités | TERMINÉE ET TESTÉE |
+| Prévision de fin de mois au rythme réel, avec fourchette et explication | TERMINÉE ET TESTÉE |
+| Lecture des reçus sur l'appareil | TERMINÉE ET TESTÉE dans Chromium sur des reçus fictifs ; vrais reçus et vrais téléphones NON TESTÉS |
+| Saisie vocale | TERMINÉE, testée avec une dictée simulée ; vrai micro NON TESTÉ |
+| Coût de la vie, Côte d'Ivoire et Canada, sources datées | TERMINÉE ET TESTÉE ; pour la Côte d'Ivoire, seul le repère de l'alimentation a pu être sourcé |
+| Assistant : plusieurs dépenses par phrase, questions suivies | TERMINÉE ET TESTÉE |
+| Question complexe : dossier anonyme à copier | TERMINÉE ET TESTÉE |
+| IA conversationnelle intégrée | NON COMMENCÉE : service payant et envoi de données à un tiers, accord requis |
+
+Tests : 114 unitaires sur 114 ; 75 parcours sur 75 ; 13 parcours à deux appareils sur 13 (serveur fictif) ; 4 essais croisés avec la page 3.1 publiée sur 4 ; 9 images de reçus fictifs, droites, inclinées ou ombrées, lues sans erreur de montant ni de date. Non exécuté : Safari, Firefox, téléphones réels, vrai micro, papier thermique, serveur réel.
+
+Défauts trouvés et corrigés pendant les essais : la colonne des prix d'un reçu pouvait être ignorée ; le suivi des conseils était refusé au contrôle des données dès le deuxième conseil traité ; « courses 85,25 » en FCFA était pris pour une question.
+
+## 26 décembre 2026 : version 3.2, recommandations de l'utilisateur après inspection
+
+| Point | Statut |
+|---|---|
+| Paiement dans une autre devise : dépenses calculées sur le montant réellement débité | TERMINÉE ET TESTÉE |
+| Mon mois : liste et saisie avant les graphiques, montants de l'autre devise signalés, ligne refermée au changement de mois | TERMINÉE ET TESTÉE |
+| Saisie hors ligne et fusion par fiche en mode partagé | TERMINÉE ET TESTÉE avec un serveur fictif ; serveur réel NON TESTÉ |
+| Fenêtres intégrées, annulation depuis le message, milliers à la frappe, réglages avec bouton et état | TERMINÉE ET TESTÉE |
+| Saisie rapide : plus d'apparence d'IA, précision conservée (« doliprane ») | TERMINÉE ET TESTÉE |
+| Budget supprimable (mois en cours ou à venir), poste suivi par défaut, survol distinct, page sans `sw.js` | TERMINÉE ET TESTÉE |
+| Remboursements liés à une dépense ; verrouillage en arrière-plan facultatif | TERMINÉE ET TESTÉE |
+| Historique : allègement à la demande, au-delà d'un an | TERMINÉE ET TESTÉE |
+| Compression gzip | PARTIELLEMENT IMPLÉMENTÉE : lecture seule, voir ARCHITECTURE |
+| Dérivations de clé simultanées ; calculs mémorisés | TERMINÉE ET TESTÉE |
+| Prêts, dettes et tontines | NON COMMENCÉE |
+
+Mesures : la dérivation PBKDF2 est déjà asynchrone et ne bloque pas l'écran (25 ms au plus sur un processeur ralenti quatre fois) ; un Web Worker n'apporterait rien. Budget fictif de 5 400 opérations : 2,9 Mo avant chiffrement.
+
+Tests : 90 unitaires sur 90 ; 68 parcours sur 68 ; 13 parcours à deux appareils sur 13 (serveur fictif) ; 4 essais croisés entre la page 3.1 publiée et la 3.2 sur 4. Non exécuté : Safari, Firefox, téléphones réels, lecteur d'écran, serveur réel.
+
+## 26 décembre 2026 : version 3.1, sources du taux CAD / FCFA
+
+L'écran « Devises et taux » et le formulaire de taux ouvrent la page CAD vers XOF de XE, d'OANDA et de Wise, sites choisis par l'utilisateur. Le site ouvert devient la source du taux, daté du jour ; la valeur se saisit ou se colle, ligne entière comprise, et un taux lu dans l'autre sens est refusé. L'application ne lit pas ces pages : XE interdit l'extraction de ses données, et les trois services de données exigent une clé, qui ne doit pas figurer dans une page publique.
+
+Tests : 62 unitaires sur 62, 54 parcours sur 54, 10 parcours du mode partagé sur 10 (serveur fictif).
+
+## 26 décembre 2026 : version 3.0, « Douk Family »
+
+L'utilisateur a fourni sa propre version améliorée et demandé un audit, un graphique impeccable et plus d'interactivité. Sa version sert de base : ses ajouts sont conservés, les défauts constatés sont corrigés.
+
+| Fonction | Statut |
+|---|---|
+| Mon mois : liste à cocher, montant partiel, date, dépense non prévue, annulation, notes | TERMINÉE ET TESTÉE |
+| Graphique « Évolution » : mois par mois, par poste, rythme du mois ; 3, 6 ou 12 mois ; accès aux opérations | TERMINÉE ET TESTÉE |
+| Assistant local par règles (pas une IA) | TERMINÉE ET TESTÉE |
+| Budget partagé entre appareils, récupération, consultation hors connexion | TERMINÉE ET TESTÉE avec un serveur fictif ; serveur réel NON TESTÉ |
+
+Corrections : « 15.000 » saisi en FCFA vaut 15 000 ; un montant FCFA à décimales est refusé avec un message ; pas de prévision affichée sans budget ; cocher un poste règle sa facture ouverte au lieu d'ajouter une dépense ; plusieurs salaires du mois sont additionnés ; un paiement d'un mois passé peut être daté ; aucune enveloppe n'est modifiée à l'ouverture ; installation et usage hors connexion rétablis.
+
+Tests : 59 unitaires sur 59 ; 53 parcours sur 53 (Chromium, téléphone et ordinateur émulés) ; 10 parcours du mode partagé sur 10 avec serveur fictif. Non exécuté : Safari, Firefox, téléphones réels, lecteur d'écran, serveur réel.
+
+Décision de l'utilisateur, 26 décembre 2026 : publier avec le budget partagé. La page de `v2/` contient donc l'adresse du serveur. Un budget déjà tenu sur un appareil y reste proposé en premier. L'essai entre deux appareils avec le serveur réel reste à faire.
+
+## 25 décembre 2026 : version 2.1, « Gestion Douk family »
+
+Refonte de l'interface demandée par l'utilisateur, qui jugeait la 2.0 trop proche de l'application d'origine : menu latéral et barre de téléphone, tableau de bord avec courbe et graphiques, écrans Salaires, Projets, Devises et Catégories, calendrier, saisie en série, mise en route, mode découverte, installation et usage hors connexion.
+
+| Fonction | Statut |
+|---|---|
+| Comptes, soldes d'ouverture, virements, rapprochement | TERMINÉE ET TESTÉE |
+| Dépenses, factures, paiements partiels, correction, corbeille | TERMINÉE ET TESTÉE |
+| Revenus encaissés et attendus, écran des salaires par personne | TERMINÉE ET TESTÉE |
+| Graphiques interactifs reliés aux opérations | TERMINÉE ET TESTÉE |
+| Mode découverte, mise en route guidée | TERMINÉE ET TESTÉE |
+| Ouverture et saisie hors connexion | TERMINÉE ET TESTÉE dans Chromium ; installation sur un vrai téléphone NON TESTÉE |
+| Catégories libres avec icône | TERMINÉE ET TESTÉE, choix d'icône non testé automatiquement |
+| Charges récurrentes et charges à payer | TERMINÉE ET TESTÉE, calendrier compris |
+| Budgets mensuels par catégorie, initial et révisé | TERMINÉE ET TESTÉE ; budgets par personne NON COMMENCÉS |
+| Devises, taux manuel daté, convertisseur, change avec frais | TERMINÉE ET TESTÉE ; taux automatique NON COMMENCÉ |
+| Contexte Côte d'Ivoire / Canada | TERMINÉE ET TESTÉE |
+| Sauvegarde, restauration, reprise des fichiers `.dk` | TERMINÉE ET TESTÉE |
+| Copies automatiques et retour arrière, changement de phrase secrète | TERMINÉE ET TESTÉE |
+| Tableau de bord, journal filtrable, export CSV | TERMINÉE ET TESTÉE ; filtres par compte et par dates non testés à l'écran |
+| Projets d'épargne, versements, simulation à trois scénarios | TERMINÉE ET TESTÉE |
+| Placements | PARTIELLEMENT IMPLÉMENTÉE : capital versé seulement, sans risques ni valeur de marché |
+| Bilans mensuel et annuel, impression | PARTIELLEMENT IMPLÉMENTÉE : sans Excel natif, impression non testée |
+| Dettes, import CSV/Excel, justificatifs, notifications, assistant IA | NON COMMENCÉE |
+| Synchronisation, comptes et droits individuels | NON COMMENCÉE, choix d'architecture à valider |
+
+## Tests exécutés
+
+- `npm test` : 45 réussis sur 45.
+- `npm run e2e` : 41 parcours réussis sur 41, Chromium, écrans émulés de 390 et 320 px et ordinateur de 1 360 px, y compris les tests d'acceptation A à J.
+- Non exécuté : Safari, Firefox, téléphones réels, lecteur d'écran.
+
+Le fichier `app/tests/fixtures/sauvegarde-v1-fictive.json` a été exporté par le vrai code de la version 1, avec une identité et des montants fictifs.
+
+## Décisions prises, réversibles
+
+1. La version 2 vit dans un dossier séparé ; la version 1 reste la page d'accueil.
+2. Stockage local chiffré d'abord ; la synchronisation viendra derrière la même interface.
+3. Un budget par devise, comme dans la version 1. La vue commune se fait par consolidation.
+4. Un projet est adossé à un compte d'épargne, pour que l'argent ne soit compté qu'une fois.
+5. À la reprise, les opérations sans compte de la version 1 sont placées sur un « Compte repris » par devise.
+6. Montants de budget réalisés à la date de paiement, et non à la date de facture.
+
+## Problèmes connus
+
+- Une saisie en cours est perdue si le verrouillage automatique survient (10 minutes par défaut, réglable).
+- Une saisie en cours est aussi perdue si l'application est fermée de force par le téléphone.
+- Un appareil retiré du foyer et resté hors connexion depuis garde l'accès à sa copie chiffrée : changer le mot de passe du foyer en cas de perte.
+- Une page 4.1 ou plus ancienne laissée ouverte sur un autre appareil garde l'ancienne règle de fusion : la recharger après une mise en ligne.
+- Sur téléphone, ouvrir le fichier HTML reçu ne garantit pas la conservation des données : il faut l'adresse du site.
+
+## Prochaine tâche
+
+Essayer le budget partagé avec le serveur réel, puis unité 2 : dettes, budgets par personne, import CSV.
