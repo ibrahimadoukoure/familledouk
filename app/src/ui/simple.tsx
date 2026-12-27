@@ -16,6 +16,8 @@ import { Devices } from './devices'
 import { Disputes } from './disputes'
 import { lastBackup } from './files'
 import { Explorer } from './explorer'
+import { Closure, Pots } from './pots'
+import { closureOf } from '../domain/pots'
 import { Steps } from './home'
 import { CategoryIcon } from './icons'
 import { categoryOptions } from './kit'
@@ -37,6 +39,7 @@ export function Simple() {
   if (seen !== month) { setSeen(month); setOpen(''); setAmount(''); setDate(payDay(month, today)); setError('') }
   if (!live(doc.accounts).length) return <Steps />
   const future = month > monthOf(today), from = v.accounts.find((a) => a.id === account) ?? v.accounts[0], blocked = busy || future || !from
+  const released = new Set(closureOf(doc, month)?.released)
   const covered = v.lines.filter((l) => l.planned > 0 && l.left <= 0).length, counted = v.lines.filter((l) => l.planned > 0).length
 
   /** Écrit, puis rend la première erreur. Un double appui ne passe pas deux fois. */
@@ -76,7 +79,7 @@ export function Simple() {
         <button className="dkname" aria-expanded={open === l.id} onClick={() => toggle(l)}>
           <span><strong>{l.name}</strong><b>{l.planned > 0 ? f(l.left > 0 ? l.left : l.planned) : 'Ajouter'}</b></span>
           {l.planned > 0 && l.paid > 0 && !done && <i className="dkgauge" aria-hidden><i style={{ width: share + '%' }} /></i>}
-          <small className={l.left < 0 && l.planned > 0 && l.kind === 'depense' ? 'error' : ''}>{l.paid > 0 && `${f(l.paid)} ${l.kind === 'revenu' ? 'reçus' : 'payés'} · `}{stateOf(l) ?? (l.kind === 'revenu' ? `${f(-l.left)} de plus que prévu` : `Dépassement de ${f(-l.left)}`)}</small></button>
+          <small className={l.left < 0 && l.planned > 0 && l.kind === 'depense' ? 'error' : ''}>{l.paid > 0 && `${f(l.paid)} ${l.kind === 'revenu' ? 'reçus' : 'payés'} · `}{released.has(l.categoryId) && l.left > 0 ? 'Non dépensé, passé à la Cagnotte' : stateOf(l) ?? (l.kind === 'revenu' ? `${f(-l.left)} de plus que prévu` : `Dépassement de ${f(-l.left)}`)}</small></button>
       </div>
       {open === l.id && <form className="dkedit" onSubmit={submit(l)} noValidate>
         <label>Montant en {unit}<AmountInput autoFocus currency={v.currency} value={amount} aria-invalid={!!error} onFocus={(e) => e.target.select()} set={(t) => { setAmount(t); setError('') }} /></label>
@@ -112,8 +115,10 @@ export function Simple() {
         {!shown.length && !!v.budget && <p className="empty">{filter === 'À régler' ? 'Tout est couvert pour ce mois.' : 'Rien à afficher ici.'}</p>}
         <div className="dkhelp"><p>Cochez pour enregistrer tout le reste. Touchez le nom pour saisir une partie ou une autre date.</p><button className="soft" onClick={() => go('budget')}>Modifier le budget</button></div>
         <Extra key={month} v={v} blocked={blocked} run={run} accountId={from?.id ?? ''} />
+        <Closure key={'c' + month} />
         <Notes key={'n' + month} />
       </section>
+        <Pots />
         <section className="dkpanel dkshort"><h2>Mes raccourcis</h2>{LINKS.map(([to, t]) => <button className="dkshortcut" key={to} onClick={() => go(to)}><span>{t}{to === 'reglages' && !session.demo && <small>{lastBackup() ? `Dernière sauvegarde le ${showDate(lastBackup()!)}` : 'Aucune sauvegarde exportée depuis cet appareil'}</small>}</span><ChevronRight /></button>)}
           {session.shared && <button className="dkshortcut" onClick={() => show(<Devices />)}>Mes appareils<ChevronRight /></button>}</section>
       </div>
@@ -138,12 +143,14 @@ function Extra({ v, blocked, run, accountId }: { v: ReturnType<typeof quickView>
     if (why) setError(why); else { setOn(false); setX({ reason: '', amount: '', categoryId: 'cat-imprevus' }) }
   }
   const total = v.unplanned.reduce((s, u) => s + u.amount, 0)
+  const over = v.lines.filter((l) => l.kind === 'depense' && l.planned > 0 && l.left < 0)
   return <section className="dkextra"><label className="check"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setError('') }} />Dépense non prévue</label>
     {on && <form onSubmit={send} noValidate>
       <label>Motif<input maxLength={100} placeholder="Ex. Réparation du frigo" value={x.reason} onChange={(e) => setX({ ...x, reason: e.target.value })} /></label>
       <label>Montant en {LABEL[v.currency]}<AmountInput currency={v.currency} value={x.amount} set={(amount) => setX((o) => ({ ...o, amount }))} /></label>
       <label>Catégorie<select value={id} onChange={(e) => setX({ ...x, categoryId: e.target.value })}>{categoryOptions(doc, 'depense')}</select></label>
       {error && <p role="alert" className="error">{error}</p>}<button className="cta" disabled={blocked}>Enregistrer la dépense</button></form>}
+    {over.length > 0 && <details open><summary>Au-delà du prévu : {format(over.reduce((s, l) => s - l.left, 0), v.currency)}</summary>{over.map((l) => <button className="dkshortcut" key={l.id} onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={l.categoryId} /><span>{l.name}</span><b>{format(-l.left, v.currency)}</b></button>)}</details>}
     {v.unplanned.length > 0 && <details><summary>Non prévu ce mois : {format(total, v.currency)}</summary>{v.unplanned.map((u) => <button className="dkshortcut" key={u.id} onClick={() => go('journal', { categoryId: u.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={u.categoryId} /><span>{u.title}</span><b>{format(u.amount, v.currency)}</b></button>)}<small>Déjà inclus dans les dépenses du mois.</small></details>}</section>
 }
 

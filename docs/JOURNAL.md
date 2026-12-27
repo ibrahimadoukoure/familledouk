@@ -1,5 +1,15 @@
 # Journal de développement
 
+## 27 décembre 2026 : version 4.4, salaire en épargne et Cagnotte
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Le salaire de Monsieur va à l'épargne, celui de Madame paie le courant | Activation d'un bouton sur « Mon mois » ; un virement par salaire reçu à partir du mois d'activation | TERMINÉE ET TESTÉE |
+| Clôturer un mois sans avoir tout dépensé | Les restes cochés, dépassements déduits, sont virés dans un compte « Cagnotte » ; le mois peut être rouvert | TERMINÉE ET TESTÉE |
+| Voir les dépassements avec le non prévu | Détail « Au-delà du prévu » sous la dépense non prévue | TERMINÉE |
+
+Tests : 171 unitaires, 84 parcours, 16 parcours à deux appareils avec serveur fictif. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 26 décembre 2026 : page de la version 1 remplacée (F14)
 
 Accord explicite de l'utilisateur. La page racine renvoie vers l'application. Si l'appareil garde encore un budget de la version 1, elle propose d'en créer un fichier `.dk` chiffré, avec l'ancien mot de passe, que l'application sait restaurer. Elle n'efface et ne modifie rien dans le navigateur. L'historique du dépôt n'est pas réécrit : c'est une décision séparée.

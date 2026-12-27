@@ -83,6 +83,7 @@ export function checkDoc(input: unknown): Doc {
     && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
   ok(s.healthStart === undefined || s.healthStart === true, 'départ de la santé')
   ok(s.namesStart === undefined || s.namesStart === true, 'noms de départ')
+  ok(s.autoSave === undefined || (text(s.autoSave.memberId, s.autoSave.accountId) && isDate(s.autoSave.since)), 'épargne automatique')
   ok(s.coach === undefined || (isDate(s.coach.week) && Array.isArray(s.coach.done) && s.coach.done.every((x: unknown) => text(x))), 'suivi du coach')
   try { new Date().toLocaleString('fr', { timeZone: s.timezone }) } catch { fail('fuseau horaire') }
   const notes = d.monthNotes ?? {}

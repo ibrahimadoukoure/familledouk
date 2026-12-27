@@ -128,6 +128,12 @@ tesseract.js et tesseract.js-core (Apache-2.0), données `@tesseract.js-data/fra
 - `services/remember.ts` : choix d'affichage propres à l'appareil, sans aucun montant.
 - `fromDemo` ne reprend de la découverte que des choix de l'utilisateur, jamais un compte, un revenu ou une opération fictifs.
 
+## Version 4.4
+
+- `domain/pots.ts` : `settings.autoSave` crée un virement par paiement de salaire (`ep-<paiement>`) ; la clôture est un virement `cloture-<mois>` vers `acc-cagnotte`, avec `released` (postes libérés). Identifiants fixes : deux appareils ne créent pas de doublon.
+- « Reste prévu » retire le salaire à épargner non encore reçu et ne réserve plus les postes libérés ; `proposeBudget` ne les reporte pas.
+- Schéma 1 inchangé, champs facultatifs.
+
 ## Version 4.3
 
 - **Mois courant** (`main.tsx`) : la date est relue toutes les 30 s et au retour sur l'application. Au changement de mois, l'écran suit, sauf pendant une saisie (il attend) ou si un autre mois a été ouvert exprès.
