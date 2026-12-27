@@ -1,5 +1,9 @@
 # Journal de développement
 
+## 27 décembre 2026 : adresse courte
+
+Demande : l'application reste à `https://ibrahimadoukoure.github.io/familledouk`, sans rien ajouter, quelles que soient les modifications. La construction est placée à la racine ; `v2/` renvoie à la racine ; la récupération de la version 1 passe dans `ancien.html`. L'identité d'appareil du budget partagé est reprise de l'ancien chemin. TERMINÉE ET TESTÉE en navigateur émulé.
+
 ## 27 décembre 2026 : version 4.4, salaire en épargne et Cagnotte
 
 | Demande | Résultat | Statut |

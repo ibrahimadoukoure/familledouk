@@ -6,7 +6,7 @@
  */
 const { chromium } = require('playwright')
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert')
-const root = process.env.ROOT ?? path.join(__dirname, '../../../v2'), shots = process.env.SHOTS
+const root = process.env.ROOT ?? path.join(__dirname, '../../dist'), shots = process.env.SHOTS
 const PASS = 'quatre mots fictifs ici', FILE = 'phrase du fichier fictive'
 const results = []
 let part = 1

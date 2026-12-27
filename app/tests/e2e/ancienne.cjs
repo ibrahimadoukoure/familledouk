@@ -9,21 +9,22 @@ const derive = async (pass, salt) => crypto.subtle.deriveKey({ name: 'PBKDF2', h
 const unlock = async (text, pass) => { const s = JSON.parse(text); return JSON.parse(Buffer.from(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: from(s.iv) }, await derive(pass, from(s.salt)), from(s.cipher))).toString()) }
 const lock = async (value, pass) => { const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); return JSON.stringify({ format: 'DK1', salt: b64(salt), iv: b64(iv), cipher: b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await derive(pass, salt), Buffer.from(JSON.stringify(value))))) }) }
 ;(async () => {
-  let page = path.join(root, 'index.html')
-  const server = http.createServer((q, r) => {
+    const server = http.createServer((q, r) => {
     if (q.url === '/api/sync') { r.setHeader('content-type', 'application/json'); return r.end('{"first":true}') }
-    const u = q.url.split('?')[0], f = ['/familledouk/', '/familledouk/index.html'].includes(u) ? page : u === '/familledouk/v2/' ? path.join(root, 'v2/index.html') : path.join(root, 'v2', path.basename(u))
+    const u = q.url.split('?')[0], f = path.join(root, u.replace('/familledouk/', '') + (u.endsWith('/') ? 'index.html' : ''))
     if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() }
     r.setHeader('content-type', f.endsWith('html') ? 'text/html; charset=utf-8' : f.endsWith('js') ? 'text/javascript' : 'application/octet-stream'); r.end(fs.readFileSync(f))
   }).listen(0)
-  const url = `http://localhost:${server.address().port}/familledouk/`, browser = await chromium.launch(), problems = []
+  const app = `http://localhost:${server.address().port}/familledouk/`, url = app + 'ancien.html', browser = await chromium.launch(), problems = []
   const open = async () => { const c = await browser.newContext({ viewport: { width: 360, height: 740 }, acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => m.type() === 'error' && problems.push(m.text())); await p.goto(url); return p }
+  // Les anciennes adresses en « v2/ » ramènent à l'adresse courte.
+  { const q = await open(); await q.goto(app + 'v2/'); await q.waitForURL(app); await q.context().close(); console.log('RÉUSSI | l’adresse v2/ renvoie à l’adresse courte') }
   // Appareil sans anciennes données : un seul bouton, vers l'application.
-  let p = await open(); assert.equal(await p.locator('#old').isVisible(), false); await p.getByRole('link', { name: 'Ouvrir l’application' }).click(); await p.waitForURL('**/v2/'); console.log('RÉUSSI | sans anciennes données : renvoi vers l’application')
+  let p = await open(); assert.equal(await p.locator('#old').isVisible(), false); await p.getByRole('link', { name: 'Ouvrir l’application' }).click(); await p.waitForURL(app); console.log('RÉUSSI | sans anciennes données : renvoi vers l’application')
   // Appareil avec un ancien budget.
   const old = (await unlock(fs.readFileSync(path.join(__dirname, '../fixtures/sauvegarde-v1-fictive.json'), 'utf8'), 'sauvegarde-fictive')).data
   const vault = await lock({ rev: 4, data: old, identity: { fictif: true } }, PASS)
-  p = await open(); await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, vault]); await p.goto(url + 'index.html'); await p.locator('#old').waitFor()
+  p = await open(); await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, vault]); await p.goto(url); await p.locator('#old').waitFor()
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/ancienne.png' })
   await p.getByLabel('Ancien mot de passe').fill('faux'); await p.locator('#go').click(); await p.getByText('Mot de passe incorrect').waitFor(); console.log('RÉUSSI | mauvais mot de passe refusé')
   await p.getByLabel('Ancien mot de passe').fill(PASS); const wait = p.waitForEvent('download'); await p.locator('#go').click(); const file = await (await wait).path(); await p.getByText('Fichier créé').waitFor()
