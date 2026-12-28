@@ -5,6 +5,7 @@ import { CURRENCIES, format, LABEL, sum } from '../domain/money'
 import { addDays, lastDay, monthOf, showDate } from '../domain/dates'
 import { breakdown, DEFINITIONS, dueOf, isStale, live, monthView, rateAt, refundedAmount, remaining, statusOf, type Consolidated, type MonthView } from '../domain/engine'
 import { budgetView, findBudget } from '../domain/budget'
+import { debtDues } from '../domain/debts'
 import type { Planned } from '../domain/recurring'
 import { save, type Clock } from '../domain/commands'
 import type { Doc, Entry } from '../domain/types'
@@ -57,6 +58,8 @@ export function alerts(doc: Doc, today: string, demo = false): { text: string; v
   const soon = live(doc.entries).filter((b) => b.kind === 'depense' && remaining(b) > 0 && dueOf(b) >= today && dueOf(b) <= limit).length + v.planned.filter((p) => p.recurring.kind === 'depense' && p.date >= today && p.date <= limit).length
   if (late) out.push({ text: `${late} charge${late > 1 ? 's' : ''} en retard ou à traiter`, view: 'charges', strong: true })
   if (soon) out.push({ text: `${soon} échéance${soon > 1 ? 's' : ''} dans les ${doc.settings.alertDays} jours`, view: 'charges', strong: false })
+  const owed = debtDues(doc, limit), overdue = owed.filter((x) => x.date < today).length
+  if (owed.length) out.push({ text: overdue ? `${overdue} échéance${overdue > 1 ? 's' : ''} de dette ou tontine en retard` : `${owed.length} échéance${owed.length > 1 ? 's' : ''} de dette ou tontine à venir`, view: 'dettes', strong: overdue > 0 })
   for (const c of CURRENCIES) {
     const b = findBudget(doc, monthOf(today), c)
     const over = b ? budgetView(doc, b).rows.filter((r) => r.left < 0).length : 0

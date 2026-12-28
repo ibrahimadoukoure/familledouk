@@ -73,6 +73,10 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     const set = async (p, v) => { await menu(p, 'Mon mois'); await p.getByRole('button', { name: 'Montant prévu : École du petit' }).click(); await p.getByLabel('Montant prévu en FCFA : École du petit').fill(v); await p.locator('.savebar.now').getByRole('button', { name: 'Enregistrer' }).click(); await p.waitForTimeout(400) }
     await set(now, '62000'); await tick(old); await tick(old); await spend(old, '800', 'Encore'); await ok(old); await tick(now); assert((await text(now, 'Budget')).includes('/ 62 000 FCFA')); await now.reload(); await login(now, PASS); await now.locator('.top').waitFor(); await now.waitForTimeout(300); assert((await text(now, 'Budget')).includes('/ 62 000 FCFA'), 'le choix de l’utilisateur doit rester')
   })
+  await test('Une dette saisie sur le téléphone à jour survit aux écritures de l’ancien', async () => {
+    await menu(now, 'Dettes'); await now.getByRole('button', { name: 'Nouvelle fiche' }).click(); await box(now).getByLabel('À qui').fill('Oncle fictif'); await box(now).getByLabel('Reste à rembourser').fill('90 000'); await box(now).getByRole('button', { name: 'Enregistrer', exact: true }).click(); await box(now).waitFor({ state: 'detached' }); await now.waitForTimeout(400)
+    await tick(old); await tick(old); await spend(old, '900', 'Toujours ancien'); await ok(old); await tick(now); assert((await ops(now)).includes('Toujours ancien')); await now.reload(); await login(now, PASS); await now.locator('.top').waitFor(); await now.waitForTimeout(300); await eye(now); assert((await text(now, 'Dettes')).includes('Reste 90 000 FCFA'))
+  })
   await test('Aucune erreur JavaScript', async () => assert.deepEqual(errors, []))
   for (const r of results) console.log(r.join(' | ')); console.log(results.filter((r) => r[0] === 'RÉUSSI').length + '/' + results.length + ' réussis'); await browser.close(); server.close()
 })()

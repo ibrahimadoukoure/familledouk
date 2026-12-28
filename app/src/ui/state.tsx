@@ -10,7 +10,7 @@ import type { Store } from '../services/vault'
 
 export const APP = 'Douk Family'
 
-export type View = 'tableau' | 'simple' | 'epargne' | 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'bilan' | 'vie' | 'devises' | 'categories' | 'reglages'
+export type View = 'tableau' | 'simple' | 'epargne' | 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'dettes' | 'bilan' | 'vie' | 'devises' | 'categories' | 'reglages'
 export interface App {
   doc: Doc; today: string; month: Month; view: View
   setMonth(m: Month): void

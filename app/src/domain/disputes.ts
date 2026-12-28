@@ -2,10 +2,10 @@
 import { format, sum, type Currency } from './money'
 import { showDate } from './dates'
 import { InvalidError, remove, save, type Clock } from './commands'
-import type { Base, CollectionName, Doc, Draft, Entry, Payment, RecordOf } from './types'
+import type { Base, CollectionName, DebtMove, Doc, Draft, Entry, Payment, RecordOf } from './types'
 
 /** Fiches dont une double version peut changer un solde. */
-export const DISPUTABLE = ['entries', 'transfers', 'adjustments', 'accounts'] as const satisfies CollectionName[]
+export const DISPUTABLE = ['entries', 'transfers', 'adjustments', 'accounts', 'debts'] as const satisfies CollectionName[]
 export type Disputable = (typeof DISPUTABLE)[number]
 export type Choice = 'mine' | 'other' | 'both'
 export interface OpenDispute { collection: Disputable; id: string; name: string; mine: string[]; other: string[]; both: string | null }
@@ -27,6 +27,7 @@ function describe(doc: Doc, collection: Disputable, r: Record<string, unknown>):
     }
     case 'transfers': return [`${account(r.fromId)?.name} vers ${account(r.toId)?.name}, le ${day(r.date)}`, `Envoyé ${f(r.sent, account(r.fromId)?.currency)}, reçu ${f(r.received, account(r.toId)?.currency)}${r.fees ? `, frais ${f(r.fees, account(r.fromId)?.currency)}` : ''}`]
     case 'adjustments': return [`${account(r.accountId)?.name}, le ${day(r.date)} : ${f(r.amount, account(r.accountId)?.currency)}`]
+    case 'debts': return [`${r.kind === 'tontine' ? 'Déjà cotisé' : 'Reste au départ'} ${f(r.amount, r.currency as Currency)}${r.share ? `, ${f(r.share, r.currency as Currency)} par échéance` : ''}`, ...(payments(r.payments) as DebtMove[]).map((p) => `${p.way === 'in' ? 'Reçu' : 'Versé'} ${f(p.amount, r.currency as Currency)} le ${day(p.date)}, ${account(p.accountId)?.name ?? 'compte inconnu'}`)]
     case 'accounts': return [`Solde d’ouverture ${f(r.opening, r.currency as Currency)} au ${day(r.openingDate)}`, ...(r.archived ? ['Compte archivé'] : [])]
   }
 }

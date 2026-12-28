@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LayoutDashboard, PiggyBank, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, HandCoins, House, LayoutDashboard, PiggyBank, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
 import { LABEL, CURRENCIES } from './domain/money'
@@ -11,13 +11,14 @@ import { awaitsUpkeep, upkeep } from './domain/upkeep'
 import { followSalaries } from './domain/savings'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
-import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession, ServerError, shareable, status } from './services/cloud'
+import { CloudSession, deviceLabel, LOCK_EVENT, OfflineError, OfflineSession, ServerError, shareable, status } from './services/cloud'
 import { ConflictError, DemoSession, leftover, type Store } from './services/vault'
 import { installable } from './services/install'
 import { reloadTo, useUpdate } from './services/update'
 import { Ask, ask, dismiss } from './ui/ask'
 import { watchTheme } from './services/theme'
 import { Dashboard } from './ui/dashboard'
+import { Debts } from './ui/debts'
 import { Devices } from './ui/devices'
 import { AddMenu } from './ui/forms'
 import { Gate } from './ui/gate'
@@ -36,13 +37,14 @@ import { APP, Ctx, errorsOf, useApp, type App, type View } from './ui/state'
 import { Accounts, BudgetScreen, Charges, Journal, Reports } from './ui/views'
 
 const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
-  { group: 'Au quotidien', items: [['tableau', 'Accueil', House], ['simple', 'Mon mois', ListChecks], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet], ['accueil', 'Vue détaillée', LayoutDashboard]] },
-  { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['epargne', 'Épargne', PiggyBank], ['projets', 'Projets et placements', Target], ['bilan', 'Bilan', ChartColumn], ['vie', 'Coût de la vie', Globe]] },
+  { group: 'Au quotidien', items: [['tableau', 'Accueil', House], ['simple', 'Mon mois', ListChecks], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
+  { group: 'Patrimoine', items: [['comptes', 'Comptes', Landmark], ['epargne', 'Épargne', PiggyBank], ['dettes', 'Dettes et tontines', HandCoins], ['projets', 'Projets et placements', Target]] },
+  { group: 'Analyse', items: [['bilan', 'Bilan', ChartColumn], ['accueil', 'Vue détaillée', LayoutDashboard], ['vie', 'Coût de la vie', Globe]] },
   { group: 'Configuration', items: [['devises', 'Devises et taux', Coins], ['categories', 'Catégories', Tags], ['reglages', 'Réglages', Settings2]] },
 ]
 const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['tableau', 'simple', 'epargne']
 const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View, string>
-const SCREENS: Record<View, () => React.ReactNode> = { tableau: Dashboard, simple: Simple, epargne: Savings, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
+const SCREENS: Record<View, () => React.ReactNode> = { tableau: Dashboard, simple: Simple, epargne: Savings, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, dettes: Debts, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
 const MONTHLY: View[] = ['tableau', 'simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
 installable()
 watchTheme()
@@ -111,7 +113,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
     if (writing.current) return { _: 'Un enregistrement est déjà en cours.' }
     writing.current = true
     try {
-      const from = current.current, clock = { today: todayIn(from.settings.timezone), now: new Date().toISOString() }, wanted = fn(from, clock)
+      const from = current.current, clock = { today: todayIn(from.settings.timezone), now: new Date().toISOString(), ...(session.shared || session.offline ? { by: deviceLabel() } : {}) }, wanted = fn(from, clock)
       const next = wanted === from ? from : followSalaries(from, wanted, clock)
       if (next !== from) {
         const kept = (await session.save(next, snapshot, from)) ?? next
@@ -216,7 +218,7 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
 }
 function MenuSheet() {
   const { go, view, lock, session } = useApp()
-  return <Sheet title="Menu" dirty={false}><div className="menu grid2 all">{ITEMS.filter(([v]) => !BOTTOM.includes(v)).map(([v, l, Icon]) => <button type="button" key={v} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><i aria-hidden><Icon /></i><b>{l}</b></button>)}
-    <button type="button" onClick={lock}><i aria-hidden><LockKeyhole /></i><b>{session.demo ? 'Quitter la découverte' : 'Verrouiller'}</b></button></div></Sheet>
+  return <Sheet title="Menu" dirty={false}>{NAV.map((g) => <section key={g.group} className="menugroup" aria-label={g.group}><h3>{g.group}</h3><div className="menu grid2 all">{g.items.filter(([v]) => !BOTTOM.includes(v)).map(([v, l, Icon]) => <button type="button" key={v} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><i aria-hidden><Icon /></i><b>{l}</b></button>)}
+    {g === NAV.at(-1) && <button type="button" onClick={lock}><i aria-hidden><LockKeyhole /></i><b>{session.demo ? 'Quitter la découverte' : 'Verrouiller'}</b></button>}</div></section>)}</Sheet>
 }
 createRoot(document.getElementById('app')!).render(<Root />)

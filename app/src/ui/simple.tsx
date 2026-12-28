@@ -36,6 +36,8 @@ const once = (l: QuickLine) => isBill(l) || (l.fixed && l.id !== 'cat-loisirs')
 export function Simple() {
   const { doc, month, today, mutate, toast, show, go, session, hidden } = useApp()
   const v = useMemo(() => quickView(doc, month, today), [doc, month, today]), f = (n: number) => format(n, v.currency), unit = LABEL[v.currency]
+  /** Sur téléphone, les graphiques restent pliés : l'écran sert d'abord à cocher. */
+  const [charts, setCharts] = useState(() => matchMedia('(min-width:881px)').matches)
   /** Le relâchement du clic place le curseur et défait la sélection : elle est refaite une fois, tant que rien n'est tapé. */
   const fresh = useRef(false)
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Tout'), [account, choose] = useState(() => (session.demo ? '' : recall('compte'))), [busy, setBusy] = useState(false)
@@ -132,7 +134,7 @@ export function Simple() {
         {counted > 0 && <i className="dkgauge" role="img" aria-label={`${covered} postes couverts sur ${counted}`}><i style={{ width: `${(covered * 100) / counted}%` }} /></i>}</div>
       <div className="dkprivate"><div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : <Secret>{f(v.forecast)}</Secret>}</b><span>Solde du mois <Secret>{f(v.balance)}</Secret></span></div><EyeButton /></div>
     </section>
-    <div className="dkpills dkjump">{canRead() && !future && <button className="dkscan" aria-label="Lire un reçu en photo" onClick={() => { document.getElementById('lire-recu')?.click(); document.getElementById('saisie')?.scrollIntoView() }}><Camera />Reçu</button>}{([['non-utilise', 'Non utilisé'], ['saisie', 'Assistant'], ...(month === monthOf(today) ? [['coach', 'Coach']] : []), ['graphique', 'Graphiques']] as [string, string][]).map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })}>{t}</button>)}</div>
+    <div className="dkpills dkjump">{canRead() && !future && <button className="dkscan" aria-label="Lire un reçu en photo" onClick={() => { document.getElementById('lire-recu')?.click(); document.getElementById('saisie')?.scrollIntoView() }}><Camera />Reçu</button>}{([['non-utilise', 'Non utilisé'], ['saisie', 'Assistant'], ...(month === monthOf(today) ? [['coach', 'Coach']] : []), ['graphique', 'Graphiques']] as [string, string][]).map(([id, t]) => <button key={id} onClick={() => { if (id === 'graphique') flushSync(() => setCharts(true)); document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }) }}>{t}</button>)}</div>
     {v.others.map((o) => <div className="note other" role="note" key={o.currency}><span>Aussi en {LABEL[o.currency]} : {[o.spent !== 0 && `${format(o.spent, o.currency)} de dépenses`, o.received !== 0 && `${hidden ? DOTS : format(o.received, o.currency)} de revenus`, o.planned > 0 && `${format(o.planned, o.currency)} de budget`].filter(Boolean).join(', ')}.</span>
       <span className="actions"><button className="soft" onClick={() => void mutate((d) => setSettings(d, { displayCurrency: o.currency }), `Totaux affichés en ${LABEL[o.currency]}. Vos opérations ne changent pas.`)}>Voir en {LABEL[o.currency]}</button><button className="soft" onClick={() => go('accueil')}>Vue détaillée</button></span></div>)}
     <div className="dkcols"><div>
@@ -156,7 +158,7 @@ export function Simple() {
         <CoachPanel />
       </div></div>
     {open && <SaveBar now><button className="cta" type="submit" form="ligne-ouverte" disabled={blocked}>Enregistrer</button></SaveBar>}
-    <div id="graphique"><Explorer /></div>
+    <details id="graphique" className="dkcharts" open={charts} onToggle={(e) => setCharts(e.currentTarget.open)}><summary><h2>Graphiques</h2></summary>{charts && <Explorer />}</details>
   </div>
 }
 

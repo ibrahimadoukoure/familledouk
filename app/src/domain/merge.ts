@@ -7,14 +7,15 @@
  */
 import { checkDoc } from './check'
 import { usage } from './commands'
+import { owedOn } from './debts'
 import { movements, paidAmount, refundedAmount } from './engine'
 import { showDate, showMonth } from './dates'
 import { LABEL } from './money'
 import { DISPUTABLE, type Disputable } from './disputes'
 import { changeAmount } from './recurring'
-import type { Base, Budget, CollectionName, Doc, Entry, HistoryItem, Payment, Rate, Recurring } from './types'
+import type { Base, Budget, CollectionName, Debt, Doc, Entry, HistoryItem, Payment, Rate, Recurring } from './types'
 
-const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'recurring', 'entries', 'transfers', 'adjustments', 'budgets', 'goals', 'rates']
+const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'recurring', 'entries', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts']
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** Contenu utile : ni l'historique ni les horodatages, qui changent sans que la fiche change. */
 const content = (x: Base | undefined) => { if (!x) return ''; const { history: _h, updatedAt: _u, createdAt: _c, ...r } = x; return JSON.stringify(Object.entries(r).sort(([a], [b]) => (a < b ? -1 : 1))) }
@@ -29,6 +30,7 @@ const nameOf = (x: Base) => { const y = x as { title?: string; name?: string; re
 const MONEY: Record<Disputable, string[]> = {
   entries: ['amount', 'currency', 'kind', 'payments', 'refunds'], transfers: ['fromId', 'toId', 'date', 'sent', 'fees', 'received'],
   adjustments: ['accountId', 'date', 'amount'], accounts: ['opening', 'openingDate', 'currency', 'type'],
+  debts: ['kind', 'currency', 'amount', 'share', 'every', 'first', 'rounds', 'turn'],
 }
 const keys = (l: HistoryItem[]) => new Set(l.map((h) => JSON.stringify(h)))
 /** Vrai si `y` contient toutes les étapes de `x`, et d'autres : `y` a été écrite à partir de `x`. */
@@ -69,6 +71,7 @@ function join(n: Disputable, o: Base | undefined, x: Base, y: Base, now: string)
   }
   const { id, createdAt } = y, kept = { ...out, id, createdAt, updatedAt, history: [...history, soft ? { at: now, action: 'autre version écartée', before: fieldsOf(first) } : { at: now, action: 'saisies réunies' }] } as Base
   if (n === 'entries') { const e = kept as Entry; if (paidAmount(e) > e.amount || refundedAmount(e) > paidAmount(e)) return undecided(last, first) }
+  if (n === 'debts' && (kept as Debt).kind !== 'tontine' && owedOn(kept as Debt) < 0) return undecided(last, first)
   return { kept, ...(soft ? { note: `« ${nameOf(kept)} » a été modifié sur deux appareils. La version la plus récente est gardée, l’autre figure dans son historique.` } : joined ? { note: `« ${nameOf(kept)} » : les paiements saisis sur deux appareils sont tous gardés.` } : {}) }
 }
 

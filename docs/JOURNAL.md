@@ -1,5 +1,25 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 7.0, dettes et tontines, relevé de compte, agenda, reprise d'un budget abîmé
+
+| Sujet | Résultat | Statut |
+|---|---|---|
+| Dettes, prêts accordés, tontines | Écran « Dettes et tontines » : reste dû, échéances, avance et retard, pot, annulation d'un mouvement. Patrimoine net en tête | TERMINÉE ET TESTÉE |
+| Budget abîmé | L'écran d'entrée propose la dernière copie saine et l'export du budget. Rien n'est effacé | TERMINÉE ET TESTÉE |
+| Relevé de compte en CSV | « Opérations », « Importer un relevé » : colonnes devinées et modifiables, lignes déjà saisies écartées, virements internes. Lecture sur l'appareil | TERMINÉE ET TESTÉE sur relevés fictifs ; vrai relevé bancaire NON TESTÉ |
+| Rappels hors de l'application | « Factures et échéances », « Agenda » : fichier `.ics` sur trois mois, sans montant par défaut | TERMINÉE ET TESTÉE jusqu'au fichier ; ouverture dans un vrai agenda : VÉRIFICATION MANUELLE NÉCESSAIRE |
+| Qui a modifié | L'historique d'une fiche indique l'appareil, en budget partagé | TERMINÉE ET TESTÉE |
+| Navigation | Menu du téléphone rangé en quatre groupes. Graphiques de « Mon mois » pliés sur téléphone | TERMINÉE ET TESTÉE |
+
+Règles de calcul ajoutées :
+- Emprunter n'est pas un revenu, rembourser n'est pas une dépense, cotiser non plus. Seuls les intérêts sont une dépense.
+- « Fin de mois estimée » et « Reste prévu » déduisent les échéances de dettes et de tontines du mois. Sans dette, aucun résultat existant ne change.
+- Un remboursement attendu d'un prêt accordé n'est jamais compté d'avance.
+
+Limites : une enveloppe de budget qui servait déjà à une dette ou à une tontine serait réservée deux fois, il faut alors retirer l'une des deux. Un appareil resté en 6.0 garde les dettes mais n'en tient pas compte dans ses soldes avant sa mise à jour.
+
+Tests : 270 unitaires, 102 parcours, 24 à plusieurs appareils et 6 entre une version 6.0 et une version 7.0 avec serveur fictif, 15 sur la mise à jour 6.0 vers 7.0, 14 sur le cahier de la 6.0, reprise de l'ancienne version. Les entrées 5.0 et 6.0 ci-dessous annoncent 103 parcours : le nombre exact est 102. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 28 décembre 2026 : version 6.0, nouveau design, espace d'épargne, salaires hors des cases, école corrigée par migration
 
 | Demande | Résultat | Statut |
@@ -217,7 +237,7 @@ Défauts trouvés et corrigés pendant les essais : la colonne des prix d'un re�
 | Historique : allègement à la demande, au-delà d'un an | TERMINÉE ET TESTÉE |
 | Compression gzip | PARTIELLEMENT IMPLÉMENTÉE : lecture seule, voir ARCHITECTURE |
 | Dérivations de clé simultanées ; calculs mémorisés | TERMINÉE ET TESTÉE |
-| Prêts, dettes et tontines | NON COMMENCÉE |
+| Prêts, dettes et tontines | Fait en 7.0 |
 
 Mesures : la dérivation PBKDF2 est déjà asynchrone et ne bloque pas l'écran (25 ms au plus sur un processeur ralenti quatre fois) ; un Web Worker n'apporterait rien. Budget fictif de 5 400 opérations : 2,9 Mo avant chiffrement.
 
@@ -269,7 +289,8 @@ Refonte de l'interface demandée par l'utilisateur, qui jugeait la 2.0 trop proc
 | Projets d'épargne, versements, simulation à trois scénarios | TERMINÉE ET TESTÉE |
 | Placements | PARTIELLEMENT IMPLÉMENTÉE : capital versé seulement, sans risques ni valeur de marché |
 | Bilans mensuel et annuel, impression | PARTIELLEMENT IMPLÉMENTÉE : sans Excel natif, impression non testée |
-| Dettes, import CSV/Excel, justificatifs, notifications, assistant IA | NON COMMENCÉE |
+| Dettes, import CSV, rappels par agenda | Faits en 7.0 |
+| Justificatifs conservés, notifications de l'application, assistant IA | NON COMMENCÉE |
 | Synchronisation, comptes et droits individuels | NON COMMENCÉE, choix d'architecture à valider |
 
 ## Tests exécutés

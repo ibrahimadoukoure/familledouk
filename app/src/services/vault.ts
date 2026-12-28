@@ -7,6 +7,38 @@ import type { Doc } from '../domain/types'
 import { holdStorage } from './remember'
 import { deriveKey, newSalt, open, parseSealed, seal, type Sealed } from './crypto'
 
+/**
+ * Le mot de passe est bon, mais une donnée ne passe plus le contrôle d'intégrité. Rien n'est effacé : l'écran d'entrée propose
+ * la dernière copie saine et l'export du budget tel quel, au lieu de fermer la porte.
+ */
+export class DamagedError extends Error {
+  constructor(why: string, readonly rescue: Rescue) { super(why) }
+}
+export interface Rescue {
+  /** Date et contenu de la dernière copie automatique saine. */
+  copy: { savedAt: string; doc: Doc } | null
+  /** Le budget illisible, chiffré avec le même mot de passe. */
+  raw(): Promise<string>
+  /** Repart de la copie saine. La version illisible est d'abord gardée parmi les copies. */
+  resume(): Promise<{ session: Store; doc: Doc }>
+}
+/** Contrôle le document lu. En cas de refus, cherche la copie saine la plus récente que ce mot de passe ouvre. */
+export async function checkOrRescue(raw: unknown, passphrase: string, copies: () => Promise<(Sealed & { savedAt: string })[]>, resume: (doc: Doc) => Promise<{ session: Store; doc: Doc }>): Promise<Doc> {
+  try { return checkDoc(raw) } catch (e) {
+    const keys = new Map<string, Promise<CryptoKey>>()
+    let copy: Rescue['copy'] = null
+    for (const s of await copies().catch(() => [])) {
+      try {
+        if (!keys.has(s.salt)) keys.set(s.salt, deriveKey(passphrase, s.salt))
+        const x = await open(s, await keys.get(s.salt)!)
+        copy = { savedAt: s.savedAt, doc: checkDoc((x as { data?: unknown })?.data ?? x) }
+        break
+      } catch { /* autre mot de passe ou même défaut : copie suivante */ }
+    }
+    throw new DamagedError(e instanceof Error ? e.message : 'Données illisibles', { copy, raw: () => makeBackup(raw as Doc, passphrase), resume: () => { if (!copy) throw new Error('Aucune copie saine.'); return resume(copy.doc) } })
+  }
+}
+
 interface Stored extends Sealed { rev: number; savedAt: string }
 export interface Snapshot extends Stored { id: number; reason: string }
 const KEEP = 12
@@ -99,7 +131,8 @@ export class Session implements Store {
     let raw: unknown
     try { raw = await open(s, key) } catch { throw new PassphraseError('Phrase secrète incorrecte.') }
     holdStorage()
-    return { session: new Session(key, s.salt, s.rev), doc: checkDoc(raw) }
+    const session = new Session(key, s.salt, s.rev)
+    return { session, doc: await checkOrRescue(raw, passphrase, snapshots, async (doc) => { await session.save(doc, 'Version illisible'); return { session, doc } }) }
   }
   /** Ne rend la main qu'après écriture confirmée. `reason` force une copie de l'état précédent. */
   async save(doc: Doc, reason: string | null = null): Promise<void> {

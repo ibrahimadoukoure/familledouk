@@ -5,13 +5,15 @@ import { paidAmount, refundedAmount } from './engine'
 import { parseRate } from './money'
 import type { Base, CollectionName, Doc } from './types'
 
-const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'entries', 'recurring', 'transfers', 'adjustments', 'budgets', 'goals', 'rates']
+const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'entries', 'recurring', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts']
 
 export function checkDoc(input: unknown): Doc {
   const fail = (why: string): never => { throw new Error('Données incohérentes : ' + why) }
   const ok = (cond: unknown, why: string) => { if (!cond) fail(why) }
-  const d = input as Doc
-  ok(d && typeof d === 'object' && d.schema === 1, 'version inconnue')
+  const given = input as Doc
+  ok(given && typeof given === 'object' && given.schema === 1, 'version inconnue')
+  // Un budget écrit avant la 7.0 n'a pas de liste de dettes.
+  const d: Doc = given.debts === undefined ? { ...given, debts: [] } : given
   const text = (...v: unknown[]) => v.every((x) => typeof x === 'string')
   const ids = {} as Record<CollectionName, Set<string>>
   for (const n of NAMES) {
@@ -79,6 +81,9 @@ export function checkDoc(input: unknown): Doc {
   }
   for (const g of d.goals) ok(text(g.name) && pos(g.target) && ids.accounts.has(g.accountId) && (g.end === undefined || isMonth(g.end)), 'objectif ' + g.name)
   for (const r of d.rates) ok(isDate(r.date) && parseRate(r.xofPerCad) === r.xofPerCad && text(r.source), 'taux du ' + r.date)
+  // Volontairement souple : une dette douteuse ne doit pas empêcher d'ouvrir tout le budget.
+  for (const x of d.debts) ok(text(x.name, x.note) && ['dette', 'pret', 'tontine'].includes(x.kind) && cur(x.currency) && nat(x.amount) && (x.share === undefined || (pos(x.share) && isDate(x.first))) && Array.isArray(x.payments)
+    && x.payments.every((p) => pos(p.amount) && pos(p.accountAmount) && isDate(p.date) && ids.accounts.has(p.accountId) && (p.way === 'in' || p.way === 'out')), 'dette ' + x.name)
   const s = d.settings
   ok(s && cur(s.displayCurrency) && text(s.timezone) && ['historique', 'rapport'].includes(s.valuation)
     && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
