@@ -38,7 +38,7 @@ export function dueIncomes(doc: Doc, today: ISODate): Planned[] {
   const auto = doc.recurring.filter((r) => r.auto && r.kind === 'revenu')
   if (!auto.length) return []
   const seen = new Set(doc.entries.filter((e) => e.recurringId).map((e) => e.recurringId + '|' + e.occurrence))
-  return auto.flatMap((r) => pending({ ...doc, recurring: [r] }, r.auto! > r.start ? r.auto! : r.start, today))
+  return auto.flatMap((r) => pending(doc, r.auto! > r.start ? r.auto! : r.start, today, [r]))
     .filter(({ recurring: r, date }) => !seen.has(r.id + '|' + date)
       && live(doc.accounts).some((a) => a.id === r.accountId && a.currency === r.currency && !a.archived && a.openingDate <= date)
       && !live(doc.entries).some((e) => e.kind === 'revenu' && !e.recurringId && e.categoryId === r.categoryId && e.memberId === r.memberId && e.currency === r.currency && monthOf(e.date) === monthOf(date)))

@@ -4,7 +4,7 @@
  */
 import { convert, sum, type Currency, type Money } from './money'
 import { addMonths, daysBetween, lastDay, monthOf, monthsBetween, type ISODate, type Month } from './dates'
-import { FEES_CATEGORY, LIQUID } from './defaults'
+import { FEES_CATEGORY, LIQUID, SALARY } from './defaults'
 import { debtDues, moveName } from './debts'
 import { pending, type Planned } from './recurring'
 import type { Account, Doc, Entry, Goal, Payment, Rate } from './types'
@@ -185,7 +185,7 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
 }
 
 /* ---------- Salaires ---------- */
-export const SALARY = 'rev-1'
+export { SALARY }
 /** Salaire d'une personne sur le mois : reçu, encore attendu, et les fiches ou échéances à encaisser. */
 export function salaryView(doc: Doc, v: MonthView, month: Month, memberId: string, today: ISODate) {
   const is = (x: { categoryId: string; memberId: string }) => x.memberId === memberId && (x.categoryId === SALARY || doc.categories.find((c) => c.id === x.categoryId)?.parentId === SALARY)
