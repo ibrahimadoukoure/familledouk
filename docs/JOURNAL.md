@@ -1,5 +1,17 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 7.1, bilan du mois face au budget total
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Voir à la clôture le reste total ou le dépassement | « Bilan » sur « Mon mois » : budget du mois, dépenses prévues, dépenses en plus, reste ou dépassement. Affiché avant et après la clôture | TERMINÉE ET TESTÉE |
+| Déduire aussi les dépenses non prévues du budget total | Chaque dépense payée est déduite une seule fois du total des enveloppes du mois | TERMINÉE ET TESTÉE |
+| Mois dépassé | Il pouvait seulement rester ouvert, car la clôture exigeait un versement dans la Cagnotte. Il se clôture maintenant sans versement, et peut être rouvert | TERMINÉE ET TESTÉE |
+
+Reste du budget = total des enveloppes − toutes les dépenses payées du mois. « Encore à régler » est une information : ce montant n'est pas retiré du reste. Un reste consommé par un dépassement n'est pas reporté au mois suivant quand le mois est clôturé. La marque de clôture sans versement est le champ facultatif `closed` du budget ; un appareil en 7.0 ouvre ce budget mais voit le mois encore ouvert.
+
+Tests : 277 unitaires, 103 parcours, 24 à plusieurs appareils et 6 entre 7.0 et 7.1 avec serveur fictif, 15 et 14 de mise à jour. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 28 décembre 2026 : version 7.0, dettes et tontines, relevé de compte, agenda, reprise d'un budget abîmé
 
 | Sujet | Résultat | Statut |

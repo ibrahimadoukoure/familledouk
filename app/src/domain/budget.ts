@@ -8,6 +8,14 @@ import type { Budget, Doc } from './types'
 export const findBudget = (doc: Doc, month: Month, currency: Currency): Budget | undefined =>
   live(doc.budgets).find((b) => b.month === month && b.currency === currency)
 
+/** Clôture d'un mois en FCFA : un virement vers la Cagnotte, ou une marque sur le budget quand rien n'y est versé. */
+export function closureOf(doc: Doc, month: Month): { received: number; released: string[] } | undefined {
+  const t = live(doc.transfers).find((x) => x.id === 'cloture-' + month)
+  if (t) return { received: t.received, released: t.released ?? [] }
+  const b = findBudget(doc, month, 'XOF')
+  return b?.closed && { received: 0, released: b.closed.released }
+}
+
 export interface BudgetRow { categoryId: string; initial: number; revised: number; actual: number; left: number }
 export interface BudgetView { rows: BudgetRow[]; outside: { categoryId: string; actual: number }[]; initial: number; revised: number; actual: number; left: number }
 
@@ -46,7 +54,7 @@ export function proposeBudget(doc: Doc, month: Month, currency: Currency, carryO
   const amounts = new Map<string, number>()
   const left = previous && carryOver && previous.month === addMonths(month, -1) ? budgetView(doc, previous).rows : []
   // Un reste déjà mis dans la Cagnotte à la clôture n'est pas reporté une seconde fois.
-  const closed = new Set(currency === 'XOF' && previous ? doc.transfers.find((t) => t.id === 'cloture-' + previous.month && !t.deletedAt)?.released : [])
+  const closed = new Set(currency === 'XOF' && previous ? closureOf(doc, previous.month)?.released : [])
   for (const l of previous?.lines ?? [])
     amounts.set(l.categoryId, l.revised + Math.max(0, (closed.has(l.categoryId) ? 0 : left.find((r) => r.categoryId === l.categoryId)?.left ?? 0)))
   for (const [id, total] of plan) {
@@ -66,6 +74,7 @@ export function reviseBudget(existing: Budget | undefined, month: Month, currenc
   return {
     ...(existing ? { id: existing.id } : {}), month, currency,
     ...(existing?.unused ? { unused: existing.unused.filter((id) => lines.some((l) => l.categoryId === id && l.amount > 0)) } : {}),
+    ...(existing?.closed ? { closed: existing.closed } : {}),
     income: { initial: existing ? existing.income.initial : income, revised: income },
     lines: [...lines.map((l) => ({
       categoryId: l.categoryId, revised: l.amount,

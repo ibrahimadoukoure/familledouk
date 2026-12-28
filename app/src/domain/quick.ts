@@ -6,7 +6,7 @@
 import { CURRENCIES, sum, type Currency } from './money'
 import { lastDay, monthOf, type ISODate, type Month } from './dates'
 import { LIQUID } from './defaults'
-import { budgetView, findBudget, reviseBudget } from './budget'
+import { budgetView, closureOf, findBudget, reviseBudget } from './budget'
 import { InvalidError, remove, save, type Clock } from './commands'
 import { dues, reserve, type Due } from './commitments'
 import { debtMonth } from './debts'
@@ -49,6 +49,8 @@ export interface QuickView {
   salaries: QuickLine[]; lines: QuickLine[]
   outside: { categoryId: string; actual: number }[]
   unplanned: { id: string; title: string; categoryId: string; amount: number }[]
+  /** Postes dont le reste a été libéré par la clôture. */
+  closed: string[]
   accounts: Account[]
   /** Mouvements du mois dans l'autre devise : ils ne sont pas dans les montants ci-dessus. */
   others: { currency: Currency; received: number; spent: number; planned: number }[]
@@ -107,7 +109,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
     ...live(doc.entries).filter((e) => e.kind === 'revenu' && e.currency === currency && monthOf(dueOf(e)) === month).map(remaining)])
   const income = Math.max(budget?.income.revised ?? 0, received + awaited)
   // Mois clôturé : les restes mis dans la Cagnotte ne sont plus réservés.
-  const released = new Set(currency === 'XOF' ? doc.transfers.find((t) => t.id === 'cloture-' + month && !t.deletedAt)?.released : [])
+  const released = new Set(currency === 'XOF' ? closureOf(doc, month)?.released : [])
   return {
     currency, received, spent, transfers, debts, balance: received - spent, income,
     forecast: budget ? income - spent - sum(lines.map((l) => (released.has(l.categoryId) ? l.due ?? 0 : openLeft(l)))) - owed.extra + transfers + debts : null,
@@ -115,7 +117,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
     budget: budget ? (own ? 'propre' : 'repris') : null, planned: view.revised, salaries, lines, outside: view.outside,
     unplanned: [...extra].map(([id, amount]) => ({ id, amount, title: entries.get(id)!.title, categoryId: entries.get(id)!.categoryId })),
     accounts: live(doc.accounts).filter((a) => !a.archived && liquid.has(a.id) && a.openingDate <= payDay(month, today)),
-    others,
+    closed: [...released], others,
   }
 }
 
@@ -133,6 +135,18 @@ export function beyondPlan(doc: Doc, v: QuickView) {
     .map(({ id, n }) => ({ categoryId: id, amount: n - Math.max(0, flagged.get(id) ?? 0) })).filter((x) => x.amount > 0) : []
   const extra = sum(v.unplanned.map((u) => u.amount)), excess = sum(over.map((o) => o.amount))
   return { over, excess, extra, total: excess + extra }
+}
+
+/**
+ * Bilan du mois face au budget total. Chaque dépense payée est comptée une seule fois, prévue ou non :
+ * budget − dépenses prévues − dépenses en plus = reste, ou dépassement s'il est négatif.
+ */
+export function monthBalance(doc: Doc, v: QuickView) {
+  const extra = beyondPlan(doc, v).total, released = new Set(v.closed)
+  // Ce que le reste doit encore couvrir : factures dues et charges fixes jamais payées.
+  // `reserved` porte déjà la part des factures qui dépasse leur enveloppe.
+  const awaited = v.reserved + sum(v.lines.map((l) => { const open = Math.max(0, l.left); return l.fixed && !l.paid && !l.settled && !released.has(l.categoryId) ? open : Math.min(l.due ?? 0, open) }))
+  return { budget: v.planned, planned: v.spent - extra, extra, spent: v.spent, left: v.planned - v.spent, awaited }
 }
 
 /** Le poste suivi couvre-t-il cette opération ? Une sous-catégorie sans enveloppe propre suit sa catégorie mère. */
@@ -175,7 +189,7 @@ export function envelopeOf(doc: Doc, id: string, month: Month, today: ISODate): 
 const BILLS = new Set(['logement', 'electricite', 'eau', 'internet', 'menage', 'assurances', 'abonnements'].map((x) => 'cat-' + x))
 export const isBill = (l: QuickLine) => l.kind === 'revenu' || !!l.due || BILLS.has(l.id)
 /** Le mois reprend les enveloppes du dernier budget dès la première saisie, comme annoncé à l'écran. */
-function adoptBudget(doc: Doc, month: Month, currency: Currency, clock: Clock): Doc {
+export function adoptBudget(doc: Doc, month: Month, currency: Currency, clock: Clock): Doc {
   const [budget, own] = model(doc, month, currency)
   if (!budget || own || month < monthOf(clock.today)) return doc
   return save(doc, 'budgets', reviseBudget(undefined, month, currency, budget.income.revised, budget.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised }))), clock)
@@ -185,7 +199,7 @@ export function setUnused(doc: Doc, categoryId: string, month: Month, on: boolea
   const currency = doc.settings.displayCurrency, next = adoptBudget(doc, month, currency, clock), b = findBudget(next, month, currency)
   const line = quickView(next, month, clock.today).lines.find((l) => l.categoryId === categoryId)
   if (!b || !line || line.planned <= 0) throw new InvalidError({ _: 'Ce poste n’a pas de montant prévu ce mois-ci.' })
-  if (doc.transfers.some((t) => t.id === 'cloture-' + month && !t.deletedAt)) throw new InvalidError({ _: 'Ce mois est clôturé. Rouvrez-le pour changer ce poste.' })
+  if (currency === 'XOF' && closureOf(doc, month)) throw new InvalidError({ _: 'Ce mois est clôturé. Rouvrez-le pour changer ce poste.' })
   if (on && line.paid > 0) throw new InvalidError({ _: 'Une dépense est déjà enregistrée pour ce poste. Annulez-la d’abord, ou saisissez le montant réel.' })
   const rest = (b.unused ?? []).filter((id) => id !== categoryId), done = save(next, 'budgets', { ...b, unused: on ? [...rest, categoryId] : rest }, clock)
   if (on && !quickView(done, month, clock.today).lines.find((l) => l.categoryId === categoryId)?.unused) throw new InvalidError({ _: 'Une facture de ce poste attend encore un paiement. Réglez-la ou supprimez-la dans « Factures et échéances ».' })

@@ -104,6 +104,8 @@ export interface Budget extends Base {
   lines: BudgetLine[]
   /** Postes déclarés non utilisés ce mois-ci. */
   unused?: string[]
+  /** Mois clôturé sans versement dans la Cagnotte, budget dépassé par exemple. `released` : restes qui ne sont plus réservés. */
+  closed?: { released: string[] }
 }
 
 export interface Goal extends Base {

@@ -76,7 +76,8 @@ export function checkDoc(input: unknown): Doc {
   const months = new Set<string>()
   for (const b of d.budgets) {
     ok(isMonth(b.month) && cur(b.currency) && nat(b.income?.initial) && nat(b.income?.revised) && Array.isArray(b.lines)
-      && b.lines.every((l) => ids.categories.has(l.categoryId) && nat(l.initial) && nat(l.revised)) && (b.unused === undefined || (Array.isArray(b.unused) && b.unused.every((x) => ids.categories.has(x)))), 'budget ' + b.month)
+      && b.lines.every((l) => ids.categories.has(l.categoryId) && nat(l.initial) && nat(l.revised)) && (b.unused === undefined || (Array.isArray(b.unused) && b.unused.every((x) => ids.categories.has(x))))
+      && (b.closed === undefined || Array.isArray(b.closed?.released)), 'budget ' + b.month)
     ok(!months.has(b.month + b.currency), 'budget en double ' + b.month); months.add(b.month + b.currency)
   }
   for (const g of d.goals) ok(text(g.name) && pos(g.target) && ids.accounts.has(g.accountId) && (g.end === undefined || isMonth(g.end)), 'objectif ' + g.name)

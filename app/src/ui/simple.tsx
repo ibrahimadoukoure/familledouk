@@ -16,7 +16,7 @@ import { Assistant } from './assistant'
 import { CoachPanel } from './coach'
 import { Disputes } from './disputes'
 import { Explorer } from './explorer'
-import { Pots } from './pots'
+import { Balance, Pots } from './pots'
 import { PlanInline } from './plan'
 import { Unspent } from './unspent'
 import { closureOf } from '../domain/pots'
@@ -134,7 +134,7 @@ export function Simple() {
         {counted > 0 && <i className="dkgauge" role="img" aria-label={`${covered} postes couverts sur ${counted}`}><i style={{ width: `${(covered * 100) / counted}%` }} /></i>}</div>
       <div className="dkprivate"><div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : <Secret>{f(v.forecast)}</Secret>}</b><span>Solde du mois <Secret>{f(v.balance)}</Secret></span></div><EyeButton /></div>
     </section>
-    <div className="dkpills dkjump">{canRead() && !future && <button className="dkscan" aria-label="Lire un reçu en photo" onClick={() => { document.getElementById('lire-recu')?.click(); document.getElementById('saisie')?.scrollIntoView() }}><Camera />Reçu</button>}{([['non-utilise', 'Non utilisé'], ['saisie', 'Assistant'], ...(month === monthOf(today) ? [['coach', 'Coach']] : []), ['graphique', 'Graphiques']] as [string, string][]).map(([id, t]) => <button key={id} onClick={() => { if (id === 'graphique') flushSync(() => setCharts(true)); document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }) }}>{t}</button>)}</div>
+    <div className="dkpills dkjump">{canRead() && !future && <button className="dkscan" aria-label="Lire un reçu en photo" onClick={() => { document.getElementById('lire-recu')?.click(); document.getElementById('saisie')?.scrollIntoView() }}><Camera />Reçu</button>}{([['bilan-mois', 'Bilan'], ['non-utilise', 'Non utilisé'], ['saisie', 'Assistant'], ...(month === monthOf(today) ? [['coach', 'Coach']] : []), ['graphique', 'Graphiques']] as [string, string][]).map(([id, t]) => <button key={id} onClick={() => { if (id === 'graphique') flushSync(() => setCharts(true)); document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }) }}>{t}</button>)}</div>
     {v.others.map((o) => <div className="note other" role="note" key={o.currency}><span>Aussi en {LABEL[o.currency]} : {[o.spent !== 0 && `${format(o.spent, o.currency)} de dépenses`, o.received !== 0 && `${hidden ? DOTS : format(o.received, o.currency)} de revenus`, o.planned > 0 && `${format(o.planned, o.currency)} de budget`].filter(Boolean).join(', ')}.</span>
       <span className="actions"><button className="soft" onClick={() => void mutate((d) => setSettings(d, { displayCurrency: o.currency }), `Totaux affichés en ${LABEL[o.currency]}. Vos opérations ne changent pas.`)}>Voir en {LABEL[o.currency]}</button><button className="soft" onClick={() => go('accueil')}>Vue détaillée</button></span></div>)}
     <div className="dkcols"><div>
@@ -150,6 +150,7 @@ export function Simple() {
         <Extra key={month} v={v} blocked={blocked} run={run} accountId={from?.id ?? ''} />
         <Notes key={'n' + month} />
       </section>
+        <Balance />
         <Unspent />
         <Pots />
       </div>
