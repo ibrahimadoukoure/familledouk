@@ -7,7 +7,7 @@ import { checkDoc } from './check'
 import { InvalidError, save, type Clock } from './commands'
 import { monthOf, type ISODate } from './dates'
 import { live, paidAmount, SALARY } from './engine'
-import type { Currency } from './money'
+import { sum, type Currency } from './money'
 import type { Account, Base, Category, CollectionName, Doc, Draft, Entry, Payment, RecordOf, Transfer } from './types'
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -38,6 +38,9 @@ function twinOf(doc: Doc, e: Entry, other: Doc): string | undefined {
   if (e.recurringId && list.some((x) => x.recurringId === recurringFor(doc, other, e) && x.occurrence === e.occurrence)) return 'Cette échéance est déjà enregistrée'
   if (e.kind === 'revenu' && e.categoryId === SALARY && list.some((x) => x.categoryId === SALARY && x.memberId === e.memberId && monthOf(x.date) === monthOf(e.date))) return 'Un salaire est déjà reçu ce mois-ci'
   if (list.some((x) => x.amount === e.amount && x.date === e.date && (x.categoryId === e.categoryId || fold(x.title) === title))) return 'Une saisie semblable existe déjà'
+  // Total d'un poste saisi depuis « Mon mois » : s'il est déjà payé d'autant ici, l'ajouter le compterait deux fois.
+  const name = fold(other.categories.find((c) => c.id === e.categoryId)?.name ?? ''), post = list.filter((x) => x.categoryId === e.categoryId || fold(doc.categories.find((c) => c.id === x.categoryId)?.name ?? '') === name)
+  if (e.quick && title === name && sum(post.flatMap((x) => x.payments.filter((p) => monthOf(p.date) === monthOf(e.date)).map((p) => p.amount))) >= e.amount) return 'Ce poste est déjà payé ce mois-ci'
   return undefined
 }
 function recurringFor(doc: Doc, other: Doc, e: Entry): string | undefined {

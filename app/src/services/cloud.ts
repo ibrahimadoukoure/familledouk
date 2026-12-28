@@ -18,7 +18,7 @@ export const shareable = SERVER !== ''
 const endpoint = () => (['localhost', '127.0.0.1'].includes(location.hostname) ? '' : SERVER) + '/api/sync'
 
 const MESSAGES: Record<string, string> = {
-  limit: 'Quatre appareils sont déjà autorisés. Retirez-en un depuis l’appareil principal.', wait: 'Trop de tentatives. Réessayez dans une minute.',
+  limit: 'Quatre appareils sont déjà connectés à ce budget.', wait: 'Trop de tentatives. Réessayez dans une minute.',
   conflict: 'Le budget a été modifié sur un autre appareil.', size: 'Le budget dépasse la capacité de stockage. Exportez une sauvegarde.', main: 'Action réservée à l’appareil principal.',
   password: 'Mot de passe actuel incorrect.', denied: 'Identifiant, mot de passe ou code incorrect.', retry: 'Le compte a changé. Actualisez cette page.',
 }
@@ -26,6 +26,8 @@ const MESSAGES: Record<string, string> = {
 export class OfflineError extends Error { constructor() { super('Connexion au budget partagé impossible. Vérifiez Internet puis réessayez. Rien n’a été enregistré.') } }
 /** Le serveur a répondu, mais par une erreur que l'application ne connaît pas. La saisie attend comme hors ligne ; l'écran dit la vraie cause. */
 export class ServerError extends OfflineError { constructor(readonly code: string) { super(); this.message = `Le serveur du foyer a répondu par une erreur (${code}). Rien n’a été enregistré.` } }
+/** Le serveur du foyer n'accepte que quatre appareils. Seul l'appareil principal, ou le code d'activation, peut libérer une place. */
+export class FullHouseError extends Error { constructor() { super(MESSAGES.limit) } }
 export const LOCK_EVENT = 'dklock'
 
 /**
@@ -49,6 +51,7 @@ async function call(body: Record<string, unknown>): Promise<Reply> {
   // Appareil refusé : ce qu'il venait d'enregistrer reste en attente, chiffré, et partira à sa prochaine connexion.
   if (status === 401 && body.token && reply.error !== 'password') throw new ServerError('appareil déconnecté')
   if (reply.error === 'conflict') throw new ConflictError(MESSAGES.conflict)
+  if (reply.error === 'limit') throw new FullHouseError()
   if (reply.error && MESSAGES[reply.error]) throw new Error(MESSAGES[reply.error])
   if (status >= 400 || reply.error) throw new ServerError([status, reply.error].filter(Boolean).join(', ').slice(0, 60))
   if (body.token && body.action !== 'logout') mark(false)

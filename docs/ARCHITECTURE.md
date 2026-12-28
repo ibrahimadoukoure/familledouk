@@ -196,3 +196,9 @@ Un refus du serveur pose un repère local qui empêche l'ouverture hors connexio
 - `services/update.ts` : compare `version.json` (écrit à la construction depuis `package.json`, seul endroit où le numéro se change) à la version chargée. Une seule tentative de rechargement automatique par version (`sessionStorage`, clé `dk-maj`), jamais si quelque chose a été tapé ni si un budget est ouvert.
 - `sw.js` demande la page sans passer par le cache du navigateur.
 - `CloudSession.removeOthers` : envoie ce qui attend, puis retire chaque autre appareil. Un refus 401 laisse la saisie en attente au lieu de l'annuler.
+
+## Version 5.0
+
+- `ui/savebar.tsx` : barre du bas, au-dessus du clavier (`visualViewport`). La saisie en cours passe devant l'état du partage.
+- `domain/pastelist.ts` : `paid` (total du mois, payé ou reçu) séparé de `rows` (prévu). `applyPaid` passe par `quickReal`. `paidOn` (quick.ts) compte aussi un poste sans enveloppe.
+- `FullHouseError` (cloud.ts) : limite de quatre appareils imposée par le serveur, hors de ce dépôt.

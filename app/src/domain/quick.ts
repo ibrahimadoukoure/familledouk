@@ -143,6 +143,12 @@ function covers(doc: Doc, month: Month, currency: Currency, line: QuickLine) {
   }
 }
 
+/** Payé ou reçu dans le mois pour ce poste, même s'il n'a pas d'enveloppe et n'apparaît donc pas dans « Mon mois ». */
+export function paidOn(doc: Doc, line: QuickLine, month: Month): number {
+  const currency = doc.settings.displayCurrency, mine = covers(doc, month, currency, line)
+  return sum(flows(doc).filter((f) => monthOf(f.date) === month && mine(f as Parameters<typeof mine>[0])).map((f) => f.amount))
+}
+
 export interface QuickPay { month: Month; amount: number; accountId: string; date: ISODate
   /** Précision saisie (« doliprane ») : intitulé d'une nouvelle dépense, ou note d'une facture déjà connue. */
   detail?: string
@@ -289,7 +295,7 @@ function finish(doc: Doc, line: QuickLine, month: Month, clock: Clock): Doc {
  */
 export function quickReal(doc: Doc, line: QuickLine, p: QuickPay & { total: boolean }, clock: Clock): Doc {
   if (!Number.isSafeInteger(p.amount) || p.amount < 0 || (!p.amount && !(p.total && line.paid))) throw new InvalidError({ _: 'Indiquez un montant supérieur à zéro.' })
-  const paidIn = (d: Doc) => { const v = quickView(d, p.month, clock.today); return [...v.lines, ...v.salaries].find((l) => l.id === line.id)?.paid ?? 0 }
+  const paidIn = (d: Doc) => { const v = quickView(d, p.month, clock.today); return [...v.lines, ...v.salaries].find((l) => l.id === line.id)?.paid ?? paidOn(d, line, p.month) }
   let next = reopen(doc, line, p.month, clock), rest = p.amount, accountId = p.accountId
   if (p.total) {
     // Baisse : les dernières saisies rapides sont retirées, puis le bon montant est enregistré à leur place, sur le même compte.

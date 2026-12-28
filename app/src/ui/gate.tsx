@@ -5,7 +5,7 @@ import { todayIn } from '../domain/dates'
 import { emptyDoc } from '../domain/defaults'
 import { demoDoc } from '../domain/demo'
 import type { Doc } from '../domain/types'
-import { CloudSession, deviceLabel, hasOfflineCopy, OfflineError, OfflineSession, refused, shareable, status, type Status } from '../services/cloud'
+import { CloudSession, deviceLabel, FullHouseError, hasOfflineCopy, OfflineError, OfflineSession, refused, shareable, status, type Status } from '../services/cloud'
 import { reloadTo } from '../services/update'
 import { DemoSession, exists, hasOldData, rescueOld, Session, type Store } from '../services/vault'
 import { ask } from './ask'
@@ -83,7 +83,7 @@ function Local({ enter, start }: { enter: Enter; start: Doc | null }) {
 
 function Shared({ enter, start, carrying }: { enter: Enter; start: Doc | null; carrying: boolean }) {
   const [now, setNow] = useState<Status | null>(null), [offline, setOffline] = useState(false), [copy, setCopy] = useState(false)
-  const [recover, setRecover] = useState(false), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
+  const [full, setFull] = useState(false), [recover, setRecover] = useState(false), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
   const [f, setF] = useState({ user: '', password: '', confirm: '', code: '', label: deviceLabel() })
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
   const look = useCallback(() => {
@@ -103,12 +103,12 @@ function Shared({ enter, start, carrying }: { enter: Enter; start: Doc | null; c
     else if (first && f.password === f.code.trim()) bad.password = 'Le mot de passe doit être différent du code d’activation.'
     else if (first && f.password !== f.confirm) bad.confirm = 'Les deux saisies diffèrent.'
     setErrors(bad)
-    if (Object.keys(bad).length || (recover && !await ask('Définir cet appareil comme principal et retirer les autres ?', 'Définir', true))) return
+    if (Object.keys(bad).length || (recover && !await ask('Déconnecter tous les autres appareils ? Celui-ci devient le principal. Les autres se reconnecteront avec le mot de passe du foyer.', 'Déconnecter', true))) return
     setBusy(true)
-    try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first, start ?? undefined)) } catch (x) { setErrors(errorsOf(x)); setBusy(false) }
+    try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first, start ?? undefined)) } catch (x) { setFull(x instanceof FullHouseError); setErrors(errorsOf(x)); setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
-    <h1>{offline ? 'Hors connexion' : first ? 'Activer le foyer' : recover ? 'Rétablir mon accès' : 'Budget du foyer'}</h1>
+    <h1>{offline ? 'Hors connexion' : first ? 'Activer le foyer' : recover ? 'Entrer sur cet appareil' : 'Budget du foyer'}</h1>
     {offline ? <p role="alert">Le budget partagé est injoignable.{copy ? ' Vos saisies partiront à la prochaine connexion.' : refused() ? ' Le foyer a fermé l’accès de cet appareil, ou le mot de passe a changé.' : ' Vérifiez votre connexion à Internet.'}</p>
       : !now ? <p>Connexion…</p> : (first || recover) && <p>{first ? 'Notez ce mot de passe : personne ne pourra le retrouver.' : 'Cet appareil deviendra le principal.'}</p>}
     {start && now && <p className="note">{carrying ? (first ? 'Votre budget deviendra celui du foyer.' : 'Connectez-vous : vos saisies seront ajoutées au budget du foyer.') : first ? 'Vos modifications de l’exemple seront reprises dans ce budget.' : HAS}</p>}
@@ -118,7 +118,8 @@ function Shared({ enter, start, carrying }: { enter: Enter; start: Doc | null; c
     {first && <Text label="Confirmer" name="confirm" type="password" auto="new-password" value={f.confirm} set={set('confirm')} errors={errors} max={200} />}
     {now && <Text label="Nom de cet appareil" name="label" value={f.label} set={set('label')} errors={errors} max={36} />}
     {errors._ && <p role="alert" className="error">{errors._}</p>}
-    {(now || copy) && <button className="cta wide" disabled={busy}>{busy ? 'Vérification…' : offline ? 'Ouvrir hors connexion' : first ? 'Activer le foyer' : recover ? 'Rétablir mon accès' : 'Se connecter'}</button>}
+    {full && !recover && <button type="button" className="cta wide" onClick={() => { setRecover(true); setErrors({}) }}>Déconnecter les autres et entrer ici</button>}
+    {(now || copy) && <button className={full && !recover ? 'soft wide' : 'cta wide'} disabled={busy}>{busy ? 'Vérification…' : offline ? 'Ouvrir hors connexion' : first ? 'Activer le foyer' : recover ? 'Déconnecter les autres et entrer' : 'Se connecter'}</button>}
     {offline && <button type="button" className="soft wide" onClick={look}>Réessayer la connexion</button>}
     {now && !first && <button type="button" className="soft quiet" onClick={() => { setRecover(!recover); setErrors({}) }}>{recover ? 'Annuler' : 'Appareil principal perdu ?'}</button>}
   </form>

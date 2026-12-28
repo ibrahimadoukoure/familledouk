@@ -1,7 +1,7 @@
 /** « Mon mois » : l'essentiel à cocher, à noter et à demander, sans quitter l'écran. */
 import { useMemo, useState, type FormEvent, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { Camera, Check, Pencil, Plus } from 'lucide-react'
+import { Camera, Check, Plus } from 'lucide-react'
 import { format, LABEL, parseAmount, toInput } from '../domain/money'
 import { lastDay, monthOf, showMonth } from '../domain/dates'
 import { live } from '../domain/engine'
@@ -17,14 +17,15 @@ import { CoachPanel } from './coach'
 import { Disputes } from './disputes'
 import { Explorer } from './explorer'
 import { Pots } from './pots'
-import { PlanForm } from './plan'
+import { PlanInline } from './plan'
 import { Unspent } from './unspent'
 import { closureOf } from '../domain/pots'
 import { Steps } from './home'
 import { CategoryIcon } from './icons'
 import { categoryOptions } from './kit'
-import { Permanent, SalaryForm } from './setup'
+import { Permanent } from './setup'
 import { PasteList } from './pastelist'
+import { SaveBar } from './savebar'
 import { useApp } from './state'
 
 const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
@@ -98,24 +99,23 @@ export function Simple() {
     const done = isDone(l) && !l.unused, share = l.planned > 0 ? Math.min(100, Math.round((l.paid * 100) / l.planned)) : 0, on = open === l.id
     const typed = on ? parseAmount(amount, v.currency) : null, sum = typed === null ? null : total ? typed : l.paid + typed, gap = sum === null || l.planned <= 0 ? null : sum - l.planned
     const tick = l.kind === 'depense' && l.planned > 0 && !l.paid && !closed, editable = l.planned > 0 && month >= monthOf(today)
-    return <form className={'dkline' + (done ? ' ok' : l.unused ? ' off' : '') + (on ? ' on' : '')} key={l.id} onSubmit={submit(l)} noValidate>
+    return <form id={on ? 'ligne-ouverte' : undefined} className={'dkline' + (done ? ' ok' : l.unused ? ' off' : '') + (on ? ' on' : '')} key={l.id} onSubmit={submit(l)} noValidate>
       <div className="dkrow">
         {l.planned > 0 ? <button type="button" className="dkcheck" role="checkbox" aria-checked={done} aria-label={`${done ? 'Annuler' : l.kind === 'revenu' ? 'Marquer reçu' : 'Marquer réglé'} : ${l.name}`} disabled={blocked} onClick={() => void (done ? undo(l) : pay(l))}><i>{done && <Check />}</i></button>
           : <button type="button" className="dkcheck" aria-label={`Ajouter une dépense : ${l.name}`} disabled={blocked} onClick={() => toggle(l)}><i><Plus /></i></button>}
         <button type="button" className="dkname" aria-expanded={on} onClick={() => toggle(l)}>
-          <strong>{l.name}</strong>{l.planned > 0 && <span>Prévu {f(l.planned)}</span>}
+          <strong>{l.name}</strong>
           {l.planned > 0 && l.paid > 0 && !done && <i className="dkgauge" aria-hidden><i style={{ width: share + '%' }} /></i>}
           <small className={l.left < 0 && l.planned > 0 && l.kind === 'depense' ? 'error' : ''}>{status(l)}</small></button>
         <span className="dkreal"><AmountInput id={'reel-' + l.id} aria-label={`Montant réel : ${l.name}`} aria-invalid={on && !!error} disabled={blocked} currency={v.currency} placeholder="Saisir" value={on ? amount : l.paid > 0 ? toInput(l.paid, v.currency) : ''} onFocus={() => { if (!on) { fresh.current = true; start(l) } }} onClick={(e) => { if (fresh.current) e.currentTarget.select(); fresh.current = false }} set={(t) => { fresh.current = false; setAmount(t); setError('') }} /></span>
       </div>
-      {(tick || (on && editable)) && <div className="dkunder">{tick && <label className="dkunused"><input type="checkbox" aria-label={`Non utilisée : ${l.name}`} checked={!!l.unused} disabled={busy} onChange={(e) => idle(l, e.target.checked)} />Non utilisée</label>}
-        {editable && <button type="button" className="soft quiet" aria-label={`Modifier le prévu : ${l.name}`} onClick={() => show(l.kind === 'revenu' ? <SalaryForm /> : <PlanForm key={l.id} line={l} month={month} />)}><Pencil />Modifier le prévu</button>}</div>}
+      {l.planned > 0 && <div className="dkunder"><PlanInline key={l.id + month} line={l} month={month} editable={editable} opening={() => { setOpen(''); setAmount(''); setError('') }} />{tick && <label className="dkunused"><input type="checkbox" aria-label={`Non utilisée : ${l.name}`} checked={!!l.unused} disabled={busy} onChange={(e) => idle(l, e.target.checked)} />Non utilisée</label>}</div>}
       {on && <div className="dkedit">
         {l.paid > 0 && <div className="dkpills" role="group" aria-label="Sens du montant saisi"><button type="button" aria-pressed={total} onClick={() => { setTotal(true); setAmount(toInput(l.paid, v.currency)) }}>Total du mois</button><button type="button" aria-pressed={!total} onClick={() => { setTotal(false); setAmount('') }}>{l.kind === 'revenu' ? 'Reçu en plus' : 'Dépense en plus'}</button></div>}
         {gap !== null && <p className={'dkgap' + (gap > 0 && l.kind === 'depense' ? ' error' : '')} role="status">{!total && typed ? `Total ${f(sum!)}. ` : ''}{gap > 0 ? `${f(gap)} de plus que prévu.` : gap < 0 ? `${f(-gap)} de moins que prévu.` : 'Exactement le montant prévu.'}</p>}
         {gap !== null && gap < 0 && sum! > 0 && <label className="check"><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /><span>C’est tout pour ce mois</span></label>}
         {error && <p role="alert" className="error">{error}</p>}
-        <div className="dksend"><label>Date<input type="date" value={date} min={month + '-01'} max={month === monthOf(today) ? today : lastDay(month)} onChange={(e) => setDate(e.target.value)} /></label><button className="cta" disabled={blocked}>Valider</button></div>
+        <div className="dksend"><label>Date<input type="date" value={date} min={month + '-01'} max={month === monthOf(today) ? today : lastDay(month)} onChange={(e) => setDate(e.target.value)} /></label></div>
         <span className="actions"><button type="button" className="soft quiet" onClick={() => toggle(l)}>Fermer</button>
           {l.paid > 0 && <button type="button" className="soft quiet" onClick={() => void undo(l)}>Annuler la dernière saisie</button>}
           <button type="button" className="soft quiet" onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month, ...(l.memberId ? { memberId: l.memberId } : {}) })}>Opérations</button></span></div>}
@@ -155,6 +155,7 @@ export function Simple() {
         <Assistant account={from?.id ?? ''} />
         <CoachPanel />
       </div></div>
+    {open && <SaveBar now><button className="cta" type="submit" form="ligne-ouverte" disabled={blocked}>Enregistrer</button></SaveBar>}
     <div id="graphique"><Explorer /></div>
   </div>
 }

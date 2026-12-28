@@ -1,5 +1,18 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 5.0, entrée débloquée, un seul bouton « Enregistrer », montants payés dans une liste
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| « Je n'arrive pas à me connecter » | Le serveur du foyer n'accepte que quatre appareils. L'écran de connexion propose maintenant « Déconnecter les autres et entrer ici », avec le code d'activation. Le budget partagé n'est pas modifié | TERMINÉE ET TESTÉE sur serveur fictif |
+| Reprendre les saisies d'un autre écran | « Coller ma liste » lit aussi « payé » ou « reçu » : le montant devient le total du mois du poste. Recoller la même liste n'ajoute rien ; un total plus faible que l'existant n'est jamais choisi d'office | TERMINÉE ET TESTÉE |
+| Retirer « Modifier le prévu » | Retiré. Le montant prévu se change à l'endroit où il est écrit | TERMINÉE ET TESTÉE |
+| Un bouton en bas qui enregistre pour tous | Barre unique : « Enregistrer » pendant une saisie ; « Enregistrer pour tous » si le budget est resté sur l'appareil ou si un envoi attend. « Enregistré pour tout le foyer » n'est affiché qu'après la réponse du serveur | TERMINÉE ET TESTÉE sur serveur fictif |
+
+Corrigé : un poste payé sans enveloppe comptait pour zéro lors d'une correction de son total. La réunion de deux budgets signale un poste déjà payé d'autant dans le mois.
+
+Tests : 234 unitaires, 103 parcours, 24 à plusieurs appareils avec serveur fictif, 7 de reprise de l'ancienne version. Non exécutés : vrais téléphones (clavier compris), Safari, Firefox, serveur réel.
+
 ## 28 décembre 2026 : version 4.9, mises à jour automatiques, déconnexion de tous les autres appareils
 
 | Demande | Résultat | Statut |

@@ -25,6 +25,7 @@ import { Sheet } from './ui/kit'
 import { LivingCost } from './ui/living'
 import { Projects } from './ui/projects'
 import { Reunite } from './ui/reunite'
+import { SaveBar } from './ui/savebar'
 import { Categories, Currencies, SettingsScreen, VERSION } from './ui/settings'
 import { Simple } from './ui/simple'
 import { APP, Ctx, errorsOf, useApp, type App, type View } from './ui/state'
@@ -110,7 +111,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
         current.current = kept; setDoc(kept); setWaiting(session.waiting ?? 0)
         if (session instanceof CloudSession) tell(session.notes.splice(0))
       }
-      if (done) toast(session.waiting ? `${done} Gardé sur cet appareil, envoi au retour du réseau.` : done, undo)
+      if (done) toast(session.waiting ? `${done} Gardé sur cet appareil, envoi au retour du réseau.` : cloud && next !== from ? `${done} Enregistré pour tout le foyer.` : done, undo)
       return null
     } catch (e) {
       if (e instanceof ConflictError) {
@@ -184,9 +185,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
     <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
       {update && <div className="demo alone" role="note"><b>Nouvelle version</b><button onClick={() => { if (!writing.current) reloadTo(update) }}>Mettre à jour</button></div>}
       {session.demo && <div className="demo" role="note"><span><b>Exemple.</b> Rien n’est conservé.</span><span className="both"><button onClick={() => void adopt()}>Créer mon budget</button><button onClick={lock}>Quitter</button></span></div>}
-      {!session.demo && !session.shared && !session.offline && shareable && location.protocol !== 'file:' && <div className="demo alone" role="note"><span><b>Non partagé.</b> Votre famille ne voit pas ce budget.</span><button onClick={() => share(current.current)}>Partager</button></div>}
       {cloud && aside && <div className="demo alone" role="note"><span>Un autre budget est resté sur cet appareil, <b>hors du partage</b>.</span><button onClick={() => setForm(<Reunite />)}>Réunir</button></div>}
-      {cloud && (link.kind === 'erreur' || (link.kind === 'coupe' && waiting > 0)) && <div className="demo stop" role="alert"><span><b>{waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} pas encore envoyée${waiting > 1 ? 's' : ''}.` : 'Partage interrompu.'}</b> {link.kind === 'erreur' ? link.text : 'Pas de connexion.'}</span><button onClick={retry}>Réessayer</button></div>}
       {session.offline && <div className="demo" role="note"><span><b>{reachable ? 'Internet est revenu : reconnectez-vous.' : 'Hors connexion.'}</b> {waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} en attente.` : 'Vos saisies ne sont pas encore partagées.'}</span><button onClick={lock}>Se reconnecter</button></div>}
       {notes.length > 0 && <div className="demo notes" role="alert"><span>{notes.map((n) => <span key={n}>{n}</span>)}</span><button onClick={() => setNotes([])}>Compris</button></div>}
       <main><div className="top"><h1>{TITLES[view]}</h1><div className="controls">
@@ -194,6 +193,8 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
         <button className="cta add" onClick={add}><Plus />Ajouter</button></div></div>
         {cloud && <button className={'dknet ' + link.kind} aria-label={`${link.kind === 'erreur' ? 'Partage interrompu' : link.text}. Appareils`} onClick={() => setForm(<Devices />)}><MonitorSmartphone />{link.kind === 'erreur' ? 'Partage interrompu' : link.text}{waiting > 0 && ` · ${waiting} en attente`}</button>}
         <Guard key={visit}><Screen /></Guard></main></div>
+    {!session.demo && !session.shared && !session.offline && shareable && location.protocol !== 'file:' && <SaveBar tone="alone"><span><b>Sur cet appareil seulement</b></span><button className="cta" onClick={() => share(current.current)}>Enregistrer pour tous</button></SaveBar>}
+    {cloud && (waiting > 0 || link.kind === 'erreur') && <SaveBar tone="stop" alert><span><b>{waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} pas encore envoyée${waiting > 1 ? 's' : ''}.` : 'Partage interrompu.'}</b> {link.kind === 'erreur' ? link.text : 'Pas de connexion.'}</span><button className="cta" onClick={retry}>{waiting ? 'Enregistrer pour tous' : 'Réessayer'}</button></SaveBar>}
     <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => nav(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => nav(x))}
       <button className={BOTTOM.includes(view) ? '' : 'active'} onClick={() => setForm(<MenuSheet />)}><Menu /><span>Menu</span></button></nav>
     {form}
