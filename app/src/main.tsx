@@ -11,8 +11,8 @@ import { awaitsUpkeep, upkeep } from './domain/upkeep'
 import { syncSavings } from './domain/pots'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
-import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession } from './services/cloud'
-import { ConflictError, DemoSession, type Store } from './services/vault'
+import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession, ServerError, shareable, status } from './services/cloud'
+import { ConflictError, DemoSession, leftover, type Store } from './services/vault'
 import { installable } from './services/install'
 import { Ask, ask, dismiss } from './ui/ask'
 import { Devices } from './ui/devices'
@@ -23,6 +23,7 @@ import { Incomes } from './ui/income'
 import { Sheet } from './ui/kit'
 import { LivingCost } from './ui/living'
 import { Projects } from './ui/projects'
+import { Reunite } from './ui/reunite'
 import { Categories, Currencies, SettingsScreen, VERSION } from './ui/settings'
 import { Simple } from './ui/simple'
 import { APP, Ctx, errorsOf, useApp, type App, type View } from './ui/state'
@@ -38,14 +39,18 @@ const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View,
 const SCREENS: Record<View, () => React.ReactNode> = { simple: Simple, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
 const MONTHLY: View[] = ['simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
 installable()
+/** État du partage montré en haut de chaque écran. */
+interface Link { kind: 'attend' | 'ok' | 'coupe' | 'erreur'; text: string }
 
 function Root() {
   const [open, setOpen] = useState<{ session: Store; doc: Doc } | null>(null), [start, setStart] = useState<Doc | null>(null)
+  /** Budget de cet appareil, ouvert, que l'on veut réunir au budget partagé : il traverse l'écran de connexion en mémoire. */
+  const [carry, setCarry] = useState<Doc | null>(null)
   const lock = useCallback(() => { dismiss(); setOpen((o) => { if (o?.session instanceof CloudSession) o.session.end(); return null }) }, [])
-  return <>{open ? <Main session={open.session} first={open.doc} lock={lock} begin={(d) => { setStart(d); setOpen(null) }} /> : <Gate start={start} enter={(x) => { setStart(null); setOpen(x) }} />}<Ask /></>
+  return <>{open ? <Main session={open.session} first={open.doc} lock={lock} begin={(d) => { setStart(d); setOpen(null) }} share={(d) => { setCarry(d); setOpen(null) }} joining={open.session.shared ? carry : null} joined={() => setCarry(null)} /> : <Gate start={start} carry={carry} enter={(x) => { setStart(null); if (!x.session.shared) setCarry(null); setOpen(x) }} />}<Ask /></>
 }
 
-function Main({ session, first, lock, begin }: { session: Store; first: Doc; lock: () => void; begin: (doc: Doc) => void }) {
+function Main({ session, first, lock, begin, share, joining, joined }: { session: Store; first: Doc; lock: () => void; begin: (doc: Doc) => void; share: (doc: Doc) => void; joining: Doc | null; joined: () => void }) {
   const [doc, setDoc] = useState(first), [view, setView] = useState<View>('simple'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState<{ text: string; undo?: () => void } | null>(null)
   const [notes, setNotes] = useState<string[]>(() => (session instanceof CloudSession || session instanceof OfflineSession ? session.notes.splice(0) : [])), [waiting, setWaiting] = useState(session.waiting ?? 0)
   const toast: App['toast'] = useCallback((t, undo) => setText(undo ? { text: t, undo } : { text: t }), [])
@@ -134,41 +139,59 @@ function Main({ session, first, lock, begin }: { session: Store; first: Doc; loc
     if (r.sent) toast(r.sent > 1 ? `${r.sent} saisies en attente envoyées.` : 'Saisie en attente envoyée.')
     return r.devices
   }, [cloud, tell, toast])
-  const [online, setLink] = useState('')
+  const [link, setLink] = useState<Link>({ kind: 'attend', text: 'Connexion…' })
+  // Un budget resté sur cet appareil n'a jamais rejoint celui du foyer : ses saisies y sont invisibles, on propose de les réunir.
+  const [aside, setAside] = useState(false)
+  useEffect(() => { if (joining) { setForm(<Reunite ready={joining} />); joined() } }, [])
+  useEffect(() => { if (cloud && !typing) void leftover().then(setAside, () => {}) }, [cloud, typing])
   // Budget partagé : relu à l'ouverture, au retour sur la page et toutes les 20 s, jamais pendant une saisie. Le serveur refuse de toute façon une version dépassée.
   useEffect(() => {
     if (!cloud) return
-    let alive = true, busy = false
+    let alive = true, busy = false, struck = 0
+    const key = () => { struck = Date.now() }
     const tick = async () => {
       if (Date.now() >= cloud.expiry) return lock()
       if (busy || document.hidden || writing.current) return
-      if (typing || document.activeElement?.matches('input:not([type=checkbox]),select,textarea')) return setLink('En pause pendant la saisie')
+      // Une case seulement touchée ne bloque plus la mise à jour : seule une frappe récente la retarde, le temps de finir.
+      if (typing || (Date.now() - struck < 8000 && document.activeElement?.matches('input:not([type=checkbox]),select,textarea'))) return
       busy = true
-      try { await sync(); if (alive) setLink('À jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) } catch (e) { if (alive) setLink(e instanceof OfflineError ? 'Hors ligne' : 'Envoi à vérifier') } finally { busy = false }
+      try { await sync(); if (alive) setLink({ kind: 'ok', text: 'Partagé, à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }) } catch (e) { if (alive) setLink(e instanceof OfflineError && !(e instanceof ServerError) ? { kind: 'coupe', text: 'Pas de connexion' } : { kind: 'erreur', text: Object.values(errorsOf(e))[0]! }) } finally { busy = false }
     }
     const refused = (e: Event) => { if (cloud.owns((e as CustomEvent).detail)) lock() }
     void tick(); const t = setInterval(tick, 20_000)
-    document.addEventListener('visibilitychange', tick); window.addEventListener('online', tick); window.addEventListener(LOCK_EVENT, refused)
-    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', tick); window.removeEventListener('online', tick); window.removeEventListener(LOCK_EVENT, refused) }
+    document.addEventListener('visibilitychange', tick); document.addEventListener('input', key, true); window.addEventListener('online', tick); window.addEventListener(LOCK_EVENT, refused)
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', tick); document.removeEventListener('input', key, true); window.removeEventListener('online', tick); window.removeEventListener(LOCK_EVENT, refused) }
   }, [cloud, sync, typing, lock])
+  // Ouverte sans Internet : dès que le serveur répond, l'écran demande la reconnexion qui enverra les saisies.
+  const [reachable, setReachable] = useState(false)
+  useEffect(() => {
+    if (!session.offline || reachable) return
+    const look = () => { if (!document.hidden) void status().then(() => setReachable(true), () => {}) }, t = setInterval(look, 60_000)
+    window.addEventListener('online', look); document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(t); window.removeEventListener('online', look); document.removeEventListener('visibilitychange', look) }
+  }, [session, reachable])
+  const retry = () => void sync().then(() => setLink({ kind: 'ok', text: 'Partagé, à jour' }), (e) => toast(Object.values(errorsOf(e))[0]!))
   const go: App['go'] = (v, f = {}) => { setFilters(f); setView(v); setVisit((n) => n + 1); setForm(null); window.scrollTo(0, 0) }
   const app: App = { doc, today, month, view, filters, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast, lock, session, sync, refresh: (d) => { current.current = d; setDoc(d); setWaiting(session.waiting ?? 0); tell(cloud?.notes.splice(0) ?? []) } }
   const Screen = SCREENS[view], add = () => setForm(<AddMenu />)
-  const link = ([v, l, Icon]: [View, string, LucideIcon], short = l) => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon /><span>{short}</span></button>
+  const nav = ([v, l, Icon]: [View, string, LucideIcon], short = l) => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon /><span>{short}</span></button>
   const currency = <div className="money" role="group" aria-label="Afficher les totaux en">{CURRENCIES.map((c) => <button key={c} aria-pressed={doc.settings.displayCurrency === c} onClick={() => doc.settings.displayCurrency !== c && void mutate((d) => setSettings(d, { displayCurrency: c }), `Totaux affichés en ${LABEL[c]}. Vos opérations ne changent pas.`)}>{LABEL[c]}</button>)}</div>
   return <Ctx.Provider value={app}>
     <nav className="side" aria-label="Navigation principale"><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>
-      {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => link(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
+      {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => nav(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
     <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
-      {session.demo && <div className="demo" role="note"><span><b>Données d’exemple.</b> Vos modifications seront perdues en quittant.</span><span className="both"><button onClick={() => void adopt()}>Créer mon budget</button><button onClick={lock}>Quitter</button></span></div>}
-      {session.offline && <div className="demo" role="note"><span><b>Hors connexion.</b> {waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} en attente, envoyée${waiting > 1 ? 's' : ''} quand vous vous reconnecterez.` : 'Vos saisies seront envoyées quand vous vous reconnecterez.'}</span><button onClick={lock}>Se reconnecter</button></div>}
+      {session.demo && <div className="demo" role="note"><span><b>Exemple.</b> Rien n’est conservé.</span><span className="both"><button onClick={() => void adopt()}>Créer mon budget</button><button onClick={lock}>Quitter</button></span></div>}
+      {!session.demo && !session.shared && !session.offline && shareable && location.protocol !== 'file:' && <div className="demo alone" role="note"><span><b>Non partagé.</b> Votre famille ne voit pas ce budget.</span><button onClick={() => share(current.current)}>Partager</button></div>}
+      {cloud && aside && <div className="demo alone" role="note"><span>Un autre budget est resté sur cet appareil, <b>hors du partage</b>.</span><button onClick={() => setForm(<Reunite />)}>Réunir</button></div>}
+      {cloud && (link.kind === 'erreur' || (link.kind === 'coupe' && waiting > 0)) && <div className="demo stop" role="alert"><span><b>{waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} pas encore envoyée${waiting > 1 ? 's' : ''}.` : 'Partage interrompu.'}</b> {link.kind === 'erreur' ? link.text : 'Pas de connexion.'}</span><button onClick={retry}>Réessayer</button></div>}
+      {session.offline && <div className="demo" role="note"><span><b>{reachable ? 'Internet est revenu : reconnectez-vous.' : 'Hors connexion.'}</b> {waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} en attente.` : 'Vos saisies ne sont pas encore partagées.'}</span><button onClick={lock}>Se reconnecter</button></div>}
       {notes.length > 0 && <div className="demo notes" role="alert"><span>{notes.map((n) => <span key={n}>{n}</span>)}</span><button onClick={() => setNotes([])}>Compris</button></div>}
       <main><div className="top"><h1>{TITLES[view]}</h1><div className="controls">
         {MONTHLY.includes(view) && <div className="date"><button className="icon" aria-label="Mois précédent" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></button><button className="now" aria-live="polite" title="Revenir au mois en cours" onClick={() => setMonth(monthOf(today))}>{showMonth(month)}</button><button className="icon" aria-label="Mois suivant" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></button></div>}
         <button className="cta add" onClick={add}><Plus />Ajouter</button></div></div>
-        {cloud && <button className="dknet" onClick={() => setForm(<Devices />)}><MonitorSmartphone />{online || 'Connexion…'}{waiting > 0 && ` · ${waiting} en attente`} · Appareils</button>}
+        {cloud && <button className={'dknet ' + link.kind} aria-label={`${link.kind === 'erreur' ? 'Partage interrompu' : link.text}. Appareils`} onClick={() => setForm(<Devices />)}><MonitorSmartphone />{link.kind === 'erreur' ? 'Partage interrompu' : link.text}{waiting > 0 && ` · ${waiting} en attente`}</button>}
         <Guard key={visit}><Screen /></Guard></main></div>
-    <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => link(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => link(x))}
+    <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => nav(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => nav(x))}
       <button className={BOTTOM.includes(view) ? '' : 'active'} onClick={() => setForm(<MenuSheet />)}><Menu /><span>Menu</span></button></nav>
     {form}
     <div className="toast" role="status" aria-live="polite">{text && <span>{text.text}{text.undo && <button onClick={() => { const u = text.undo!; setText(null); u() }}>Annuler</button>}</span>}</div>

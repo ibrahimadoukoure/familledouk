@@ -24,6 +24,8 @@ const MESSAGES: Record<string, string> = {
 }
 /** Le serveur n'a pas répondu : rien n'est confirmé. À distinguer d'un refus. */
 export class OfflineError extends Error { constructor() { super('Connexion au budget partagé impossible. Vérifiez Internet puis réessayez. Rien n’a été enregistré.') } }
+/** Le serveur a répondu, mais par une erreur que l'application ne connaît pas. La saisie attend comme hors ligne ; l'écran dit la vraie cause. */
+export class ServerError extends OfflineError { constructor(readonly code: string) { super(); this.message = `Le serveur du foyer a répondu par une erreur (${code}). Rien n’a été enregistré.` } }
 export const LOCK_EVENT = 'dklock'
 
 /**
@@ -46,7 +48,7 @@ async function call(body: Record<string, unknown>): Promise<Reply> {
   if (status === 401 && body.token && body.action !== 'logout') { mark(true); window.dispatchEvent(new CustomEvent(LOCK_EVENT, { detail: body.token })) }
   if (reply.error === 'conflict') throw new ConflictError(MESSAGES.conflict)
   if (reply.error && MESSAGES[reply.error]) throw new Error(MESSAGES[reply.error])
-  if (status >= 400 || reply.error) throw new OfflineError()
+  if (status >= 400 || reply.error) throw new ServerError([status, reply.error].filter(Boolean).join(', ').slice(0, 60))
   if (body.token && body.action !== 'logout') mark(false)
   return reply
 }
@@ -245,9 +247,14 @@ export class CloudSession implements Store {
       try { this.local = from === before ? doc : this.absorb(merge(from, doc, before, now())) } catch { throw new ConflictError(MESSAGES.conflict) }
       try {
         // Déjà hors ligne : inutile de faire attendre, la prochaine synchronisation enverra tout.
-        if (this.waiting) await this.hold(); else await this.push(reason)
+        if (this.waiting) await this.hold()
+        else {
+          // Gardée sur l'appareil avant l'envoi : si le téléphone se ferme avant la réponse, la saisie repart à la prochaine connexion.
+          if (!reason) await quietly(park(this.slot, { data: this.local, base: this.base, count: 1 }, this.key, this.salt))
+          await this.push(reason)
+        }
       } catch (e) {
-        if (reason || !(e instanceof OfflineError)) { this.local = this.waiting ? before : this.base; throw e instanceof OfflineError || e instanceof ConflictError || !(e instanceof Error) ? e : e.message.startsWith('Données incohérentes') ? new ConflictError(MESSAGES.conflict) : e }
+        if (reason || !(e instanceof OfflineError)) { if (!this.waiting) await quietly(discard([this.slot])); this.local = this.waiting ? before : this.base; throw e instanceof OfflineError || e instanceof ConflictError || !(e instanceof Error) ? e : e.message.startsWith('Données incohérentes') ? new ConflictError(MESSAGES.conflict) : e }
         try { await this.hold() } catch (full) { this.local = this.waiting ? before : this.base; throw full instanceof FullError ? full : e }
       }
       return this.local

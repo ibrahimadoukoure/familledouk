@@ -3,7 +3,7 @@ import { ArrowLeftRight, Plus, Scale, X } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum, type Currency } from '../domain/money'
 import { addDays, addMonths, daysBetween, lastDay, monthOf, showDate, showMonth } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID } from '../domain/defaults'
-import { balance, breakdown, consolidate, DEFINITIONS, dueOf, live, monthView, movements, remaining, statusOf, yearRows } from '../domain/engine'
+import { balance, breakdown, consolidate, dueOf, live, monthView, movements, remaining, statusOf, yearRows } from '../domain/engine'
 import { budgetView, findBudget } from '../domain/budget'
 import { journal, type Filters } from '../domain/journal'
 import { journalCsv } from '../domain/csv'
@@ -117,10 +117,10 @@ export function BudgetScreen() {
     <div className="switcher" role="group" aria-label="Devise du budget">{CURRENCIES.map((c) => <button key={c} aria-pressed={currency === c} onClick={() => setCurrency(c)}>Budget {LABEL[c]}</button>)}</div>
     <Section title={showMonth(month)} action={!past && <button className="cta small" onClick={() => show(<BudgetForm key={month + currency} month={month} currency={currency} />)}>{b ? 'Réviser' : 'Préparer'}</button>}>
       {past && b && <p>Mois terminé : ce budget est figé.</p>}
-      {!v && <Empty>{past ? 'Aucun budget n’a été établi pour ce mois.' : 'Aucun budget. Une proposition sera préparée à partir du mois précédent et de vos charges récurrentes.'}</Empty>}
+      {!v && <Empty>{past ? 'Aucun budget n’a été établi pour ce mois.' : 'Aucun budget pour ce mois.'}</Empty>}
       {v && b && <><div className="totals"><div><small>Initial</small><b>{format(v.initial, currency)}</b></div><div><small>Révisé</small><b>{format(v.revised, currency)}</b></div><div><small>Payé</small><b>{format(v.actual, currency)}</b></div><div><small>Solde budgétaire</small><b className={v.left < 0 ? 'error' : ''}>{format(v.left, currency)}</b></div></div>
         <div className="bar main"><progress max={v.revised || 1} value={Math.max(0, v.actual)} className={v.left < 0 ? 'over' : ''} aria-label="Budget utilisé" /><small>{v.revised ? Math.round((v.actual * 100) / v.revised) : 0} % utilisé{v.left > 0 && days > 0 && `, soit ${format(Math.floor(v.left / days), currency)} par jour jusqu’à la fin du mois`}</small></div>
-        <p>{DEFINITIONS['Solde budgétaire']} Revenus prévus : {format(b.income.revised, currency)}.</p>
+        <p>Revenus prévus : {format(b.income.revised, currency)}.</p>
         {v.rows.map((r) => <button className="bar tap" key={r.categoryId} onClick={() => go('journal', { categoryId: r.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={r.categoryId} /><span>{name(r.categoryId)}<b>{format(r.actual, currency)} / {format(r.revised, currency)}</b></span><progress max={r.revised || 1} value={Math.max(0, r.actual)} className={r.left < 0 ? 'over' : ''} aria-label={name(r.categoryId)} />
           <small className={r.left < 0 ? 'error' : ''}>{r.left < 0 ? 'Dépassement' : 'Reste'} {format(Math.abs(r.left), currency)}{r.initial !== r.revised && ` · initial ${format(r.initial, currency)}`}</small></button>)}
         {v.outside.length > 0 && <><h3>Hors budget</h3>{v.outside.map((o) => <div className="bar" key={o.categoryId}><span>{name(o.categoryId)}<b className="error">{format(o.actual, currency)}</b></span></div>)}</>}</>}
@@ -135,7 +135,7 @@ export function Accounts() {
     <div className="toolbar"><button className="soft" onClick={() => show(<TransferForm />)}><ArrowLeftRight />Virement ou change</button><button className="cta small" onClick={() => show(<AccountForm />)}><Plus />Compte</button></div>
     {groups.map(([title, l]) => { const total = cons(l); return l.length ? <Section key={title} title={title} action={<b className="sum"><Total v={total} /></b>}><div className="accounts">{l.map((a) => { const Icon = ACCOUNT_ICONS[a.type], b = balance(doc, a, today)
       return <button key={a.id} className="line account" onClick={() => show(<AccountSheet key={a.id} account={a} />)}><i className="cat" aria-hidden><Icon /></i><span><b>{a.name}</b><small>{ACCOUNT_TYPES[a.type]} · {doc.members.find((m) => m.id === a.ownerId)?.name}</small></span><strong className={b < 0 ? 'error' : ''}>{format(b, a.currency)}</strong></button> })}</div></Section> : null })}
-    {!list.length && <Section title="Comptes"><Empty>Aucun compte. Créez votre banque, vos espèces ou votre Mobile Money pour commencer.</Empty></Section>}
+    {!list.length && <Section title="Comptes"><Empty>Aucun compte.</Empty></Section>}
     <RateNote v={groups.map(([, l]) => cons(l))} /></>
 }
 function AccountSheet({ account }: { account: Account }) {
@@ -165,7 +165,7 @@ export function Reports() {
   const bars = rows.slice(0, 12).map((r) => ({ month: r.label, received: r.received.total, spent: r.spent.total }))
   return <>
     <div className="switcher" role="group" aria-label="Période"><button aria-pressed={!year} onClick={() => setYear(false)}>{showMonth(month)}</button><button aria-pressed={year} onClick={() => setYear(true)}>Année {y}</button></div>
-    <Section title={`Entrées et sorties ${y}`}><FlowBars rows={bars} currency={doc.settings.displayCurrency} selected={month} onPick={(m) => { setMonth(m); setYear(false) }} /><p>Touchez un mois pour en voir le détail.</p></Section>
+    <Section title={`Entrées et sorties ${y}`}><FlowBars rows={bars} currency={doc.settings.displayCurrency} selected={month} onPick={(m) => { setMonth(m); setYear(false) }} /></Section>
     <div className="cols"><Section title="Dépenses par catégorie"><Ranking kind="depense" period={period} before={before} /></Section><Section title="Revenus par source"><Ranking kind="revenu" period={period} before={before} /></Section><Split title="Fixes et variables" by="nature" period={period} /><Split title="Dépenses par personne" by="memberId" period={period} /></div>
     <Section title="Suivre un poste"><Pick label="Catégorie" name="track" value={cat} set={setCat} options={categoryOptions(doc, 'depense', cat)} />
       {track.length ? <Scroll label="Montants du poste par mois"><table><thead><tr><th>Mois</th><th>Factures</th><th>Montants</th></tr></thead><tbody>{track.map(({ m, list }) => <tr key={m}><td>{showMonth(m)}</td><td>{list.length}</td><td>{CURRENCIES.map((c) => { const s = sum(list.filter((e) => e.currency === c).map((e) => e.amount)); return s ? <span className="nb" key={c}>{format(s, c)} </span> : null })}</td></tr>)}</tbody></table></Scroll> : <Empty>Aucune facture sur les douze derniers mois.</Empty>}</Section>

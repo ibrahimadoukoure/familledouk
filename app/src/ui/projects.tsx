@@ -31,7 +31,7 @@ function Simulator({ g }: { g: Goal }) {
   return <div className="simulator"><div className="field"><label htmlFor={id}>Si nous versons chaque mois ({LABEL[v.currency]})</label><AmountInput id={id} currency={v.currency} value={text} set={setText} /></div>
     {text.trim() && !list.length ? <p className="error">{n ? 'Versement trop faible : l’objectif demanderait plus de cinquante ans.' : 'Montant illisible.'}</p>
       : <div className="scenarios" aria-live="polite">{list.map((s) => <div key={s.name} className={g.end && s.end > g.end ? 'missed' : ''}><small>{s.name}</small><b>{showMonth(s.end)}</b><small>{format(s.monthly, v.currency)} par mois, {s.months} mois</small>{g.end && <em>{s.end > g.end ? 'Après l’échéance' : 'Dans les temps'}</em>}</div>)}</div>}
-    <p>Il reste {format(v.left, v.currency)} à réunir. Hypothèses : 70 %, 100 % et 120 % du versement indiqué, sans intérêts ni frais. Rien n’est enregistré.</p></div>
+    <p>Il reste {format(v.left, v.currency)} à réunir, sans intérêts ni frais.</p></div>
 }
 
 export function Projects() {
@@ -39,12 +39,11 @@ export function Projects() {
   const goals = live(doc.goals), order = { haute: 0, normale: 1, basse: 2 }
   const [open, setOpen] = useState('')
   return <>{(['projet', 'placement'] as const).map((k) => { const list = goals.filter((g) => g.kind === k).sort((a, b) => Number(a.archived) - Number(b.archived) || order[a.priority] - order[b.priority]); return <Section key={k} title={k === 'projet' ? 'Épargne et projets familiaux' : 'Placements'} action={<button className={k === 'projet' ? 'cta small' : 'soft'} onClick={() => show(<GoalForm key={k} kind={k} />)}><Plus />{k === 'projet' ? 'Projet' : 'Placement'}</button>}>
-    {k === 'placement' && <p>Seul le capital versé est suivi. La valeur de marché et le rendement ne sont pas gérés.</p>}
     <div className="goals">{list.map((g) => { const last = movements(doc, g.accountId).slice(0, 3), c = doc.accounts.find((a) => a.id === g.accountId)!.currency; return <article className="goal" key={g.id}>
       <GoalLine g={g} />{(g.priority !== 'normale' || g.archived) && <em className="tag pill">{g.archived ? 'Archivé' : 'Priorité ' + g.priority}</em>}
       <span className="actions"><button className="cta small" onClick={() => show(<TransferForm key={g.id} toId={g.accountId} />)}>Verser</button><button className="soft" onClick={() => show(<TransferForm key={g.id + 'r'} fromId={g.accountId} />)}>Retirer</button>
         <button className="soft" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? '' : g.id)}>Simuler</button><button className="soft quiet" onClick={() => show(<GoalForm key={g.id} goal={g} />)}>Modifier</button></span>
       {open === g.id && <Simulator g={g} />}
       {last.length > 0 && <div className="moves">{last.map((m, i) => <div className="move" key={i}><span>{m.label}<small>{showDate(m.date)}</small></span><b className={m.amount > 0 ? 'green' : ''}>{m.amount > 0 ? '+ ' : ''}{format(m.amount, c)}</b></div>)}</div>}</article> })}</div>
-    {!list.length && <Empty>{k === 'projet' ? 'Fonds d’urgence, études, installation au Canada : créez un projet, l’argent mis de côté sera suivi sur son propre compte.' : 'Aucun placement suivi.'}</Empty>}</Section> })}</>
+    {!list.length && <Empty>{k === 'projet' ? 'Aucun projet.' : 'Aucun placement suivi.'}</Empty>}</Section> })}</>
 }

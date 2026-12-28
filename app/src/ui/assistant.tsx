@@ -110,7 +110,6 @@ export function Assistant({ account }: { account: string }) {
   const listening = busy === 'écoute'
 
   return <section className="dkpanel dkai" id="saisie"><h2><MessageCircleQuestion />Assistant du foyer</h2>
-    <p>Notez une dépense ou posez une question. Tout se calcule sur cet appareil. {auto && canRead() ? 'Un reçu bien lu est rangé seul, chaque article dans sa catégorie ; le reste attend votre validation.' : 'Aucune dépense n’est enregistrée sans votre validation.'}</p>
     <form onSubmit={(e) => { e.preventDefault(); send(text) }}><input aria-label="Dépense ou question" placeholder={home === 'XOF' ? 'Taxi 2 500 et courses 15 000' : 'Café 4,50 et métro 3,75'} value={text} maxLength={360} autoComplete="off" onChange={(e) => setText(e.target.value)} /><button className="cta" disabled={!!busy || !text.trim()}>Valider</button></form>
     <div className="dkways">
       {canListen() && <button type="button" className="soft" aria-pressed={listening} disabled={!!busy && !listening} onClick={() => void speak()}>{listening ? <Square /> : <Mic />}{listening ? 'Terminer' : 'Dicter'}</button>}
@@ -120,7 +119,7 @@ export function Assistant({ account }: { account: string }) {
     {canRead() && <label className="check dkauto"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); if (!session.demo) remember('recus', e.target.checked ? '' : 'manuel') }} />Ranger seuls les reçus bien lus</label>}
     <div aria-live="polite" className="dkstate">{listening ? 'Je vous écoute. Par exemple : « taxi deux mille cinq cents ».' : busy && `${busy}…`}{note && <p className="error">{note}</p>}</div>
     {photo && <Photo file={photo.file} />}
-    {photo?.other && <div className="dktip"><b>Ce reçu semble être en {LABEL[photo.other]}</b><p>L’écran affiche des montants en {unit}. Changez de devise pour l’enregistrer sans conversion.</p><span className="actions"><button className="cta small" onClick={() => void change(photo.other!)}>Passer en {LABEL[photo.other]}</button><button className="soft" onClick={() => { setPhoto({ ...photo, other: null }); review(planReceipt(doc, photo.raw, home, today, account)) }}>Rester en {unit}</button></span></div>}
+    {photo?.other && <div className="dktip"><b>Ce reçu semble être en {LABEL[photo.other]}</b><span className="actions"><button className="cta small" onClick={() => void change(photo.other!)}>Passer en {LABEL[photo.other]}</button><button className="soft" onClick={() => { setPhoto({ ...photo, other: null }); review(planReceipt(doc, photo.raw, home, today, account)) }}>Rester en {unit}</button></span></div>}
     {kept && <div className="dktip dkkept" role="status"><b><Check />Reçu enregistré</b>
       {kept.parts.map((p) => <div key={p.batch}><p><b>{name(p.categoryId)} : {format(p.amount, home)}</b><small>{p.label} · {showDate(p.date)} · {doc.accounts.find((a) => a.id === p.accountId)?.name}</small></p>
         <span className="actions"><button className="soft" onClick={() => correct(p)}>Corriger</button><button className="soft quiet" onClick={() => void cancel(p)}>Annuler</button></span></div>)}
@@ -136,8 +135,8 @@ export function Assistant({ account }: { account: string }) {
         {last.r.talk && ['spent', 'compare', 'top', 'income', 'salary', 'balance'].includes(last.r.talk.mode) && last.r.talk.months.length === 1 && <span className="actions"><button className="soft" onClick={() => send('Et le mois dernier ?')}>Et le mois dernier ?</button></span>}</div>}
       <div className="dkpills">{CHIPS.map((q) => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>
       {answers.length > 1 && <details><summary>Questions précédentes ({answers.length - 1})</summary>{answers.slice(1).map((x, i) => <div className="dktip" key={i}><small>{x.q}</small><b>{x.r.head}</b>{x.r.items.map((y, j) => <p key={j}>{y}</p>)}</div>)}<button className="soft quiet" onClick={() => setLog([])}>Effacer</button></details>}
-      <details><summary>Que puis-je demander ?</summary><p>Un poste ou une période : « Combien pour la santé depuis septembre ? ». Une projection : « Combien de temps pour épargner 2 000 000 ? », « Si les revenus baissent de 20 % ? », « Combien de mois peut-on tenir sans revenus ? ». Un achat : « Puis-je dépenser 50 000 en loisirs ? ».</p>
-        <p>Pour une question ouverte, qui demande un raisonnement général, préparez un dossier anonyme à soumettre à l’IA de votre choix.</p><button className="soft" onClick={() => show(<DossierForm question="" />)}>Question complexe : préparer un dossier</button></details></>}
+      <details><summary>Exemples de questions</summary><p>Un poste ou une période : « Combien pour la santé depuis septembre ? ». Une projection : « Combien de temps pour épargner 2 000 000 ? », « Si les revenus baissent de 20 % ? », « Combien de mois peut-on tenir sans revenus ? ». Un achat : « Puis-je dépenser 50 000 en loisirs ? ».</p>
+        <button className="soft" onClick={() => show(<DossierForm question="" />)}>Question complexe : préparer un dossier</button></details></>}
   </section>
 }
 

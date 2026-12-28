@@ -36,9 +36,9 @@ export function readList(doc: Doc, text: string, month: Month, currency: Currenc
   const rows = new Map<string, ListRow>(), unread: string[] = [], model = train(doc), lines = plan(doc, month, currency).lines
   // Un numéro de liste (« 2. ») n'est pas un montant.
   const clean = text.replace(/^\s*\d{1,2}[.)]\s+/gm, '')
-  for (const m of clean.matchAll(/(\p{L}[\p{L}'’ ()/-]*?)\s*[:=]?\s*(\d[\d \u00a0\u202f.,]*)\s*(?:f\s?cfa\b|cfa\b|xof\b|cad\b|\$)?/giu)) {
+  for (const m of clean.matchAll(/(\p{L}[\p{L}'’ ()/-]*?)\s*[:=]?\s*(\d[\d \u00a0\u202f.,]*)\s*(mille|mil|k)?\b\s*(?:f\s?cfa\b|cfa\b|xof\b|cad\b|\$)?/giu)) {
     const said = m[1]!.replace(/^(?:f\s?cfa|cfa|xof|cad|et|puis)\s+/i, '').replace(/\s+(?:environ|de|à|est|fixe)$/i, '').trim(), t = norm(said)
-    const amount = parseAmount(m[2]!.replace(/[\s.,]+$/, ''), currency)
+    const base = parseAmount(m[2]!.replace(/[\s.,]+$/, ''), currency), amount = base && m[3] ? base * 1000 : base
     if (!said || !amount || amount <= 0) { unread.push(m[0].trim()); continue }
     if (/\b(salaire|paie|paye)\b/.test(t)) {
       const people = live(doc.members).filter((x) => !x.common)

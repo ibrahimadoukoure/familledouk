@@ -1,5 +1,19 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 4.8, partage visible, réunion de deux budgets, coin « Non utilisé », textes allégés
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Les saisies d'un téléphone n'apparaissent pas sur l'autre | Trois défauts trouvés côté application : un appareil ayant un budget local l'ouvre en premier sans dire qu'il n'est pas partagé ; la mise à jour s'arrêtait tant qu'une case restait touchée ; une erreur du serveur s'affichait comme une simple coupure. Chaque écran dit maintenant si le budget est partagé, et pourquoi il ne l'est plus | TERMINÉE ET TESTÉE sur serveur fictif ; cause réelle chez l'utilisateur NON CONFIRMÉE |
+| Ne perdre aucune saisie | « Partager » et « Réunir » ajoutent les saisies d'un budget local ou d'une sauvegarde au budget ouvert. Rien n'est remplacé, les doublons probables sont signalés et décochés, le budget d'origine reste sur l'appareil | TERMINÉE ET TESTÉE |
+| Dépenses non utilisées réunies et comptées | Coin « Non utilisé » sur « Mon mois » : liste, total du mois, total de tous les mois, part mise dans la Cagnotte | TERMINÉE ET TESTÉE |
+| Corriger un montant prévu | « Modifier le prévu » sous chaque poste : ce mois, les suivants, la charge récurrente et la facture due changent ensemble | TERMINÉE ET TESTÉE |
+| Trop d'explications | Textes explicatifs retirés de tous les écrans, entrée comprise. Restent les avertissements qui évitent une perte et les sources des chiffres | TERMINÉE ET TESTÉE |
+
+Règles : dans le coin, le mois en cours ne compte que ce qui est décidé (coché ou terminé) ; un mois passé compte tous ses restes, sauf une charge fixe jamais payée, affichée hors total. Un mois passé peut encore être coché « Non utilisée » ; ses montants restent figés.
+
+Tests : 226 unitaires, 102 parcours, 21 à deux appareils avec serveur fictif, 7 de reprise de l'ancienne version. Coffre 4.3 et 4.7 ouvert par la 4.8 : données identiques. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel, vrais tickets.
+
 ## 27 décembre 2026 : version 4.7, salaires permanents, dépense non utilisée, catégories sur les photos
 
 | Demande | Résultat | Statut |

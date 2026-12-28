@@ -31,6 +31,10 @@ const get = <T>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => { r.onsuccess = 
 
 const read = async () => get((await db()).transaction('vault').objectStore('vault').get('main') as IDBRequest<Stored | undefined>)
 export const exists = async () => !!(await read())
+/** Budget tenu sur cet appareil et pas encore réuni au budget partagé. Une saisie faite depuis la réunion le propose à nouveau. */
+const JOINED = 'douk-reuni'
+export const leftover = async () => { const v = await read(); return !!v && localStorage.getItem(JOINED) !== v.salt + ':' + v.rev }
+export const markJoined = async () => { const v = await read(); if (v) localStorage.setItem(JOINED, v.salt + ':' + v.rev) }
 
 const write = (next: Stored, expected: number | null, reason: string | null) => put(next, expected, reason).catch((e) => { throw orFull(e) })
 async function put(next: Stored, expected: number | null, reason: string | null) {

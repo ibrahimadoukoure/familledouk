@@ -45,7 +45,7 @@ export function Explorer({ span: start = 6 }: { span?: (typeof SPANS)[number] })
     {mode === 'flux' && !table && ranking.length > 0 && <><h3>Où est parti l’argent en {showMonth(month).toLowerCase()}</h3><Split rows={ranking.map((r) => ({ id: r.key, name: cat(r.key)?.name ?? '', value: r.value.total }))} c={c} onPick={openCategory} /></>}
     {mode === 'poste' && (id ? <Poste key={id} {...{ id, months, month, setMonth, c, table }} name={cat(id)?.name ?? ''} picker={<label className="exppick"><CategoryIcon doc={doc} id={id} /><select aria-label="Poste suivi" value={id} onChange={(e) => setPicked(e.target.value)}>{used.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>} onOpen={() => go('journal', { categoryId: id, paidIn: month })} /> : <p className="empty">Aucune dépense sur cette période.</p>)}
     {mode === 'rythme' && <Rythme key={month} {...{ month, table }} />}
-    {missing && <p className="ratenote">Une partie des montants n’a pas de taux de change : elle n’est pas comptée ici.</p>}
+    {missing && <p className="ratenote">Montants sans taux de change non comptés.</p>}
   </section>
 }
 

@@ -35,10 +35,10 @@ const lock = async (value, pass) => { const salt = crypto.getRandomValues(new Ui
   const out = await unlock(fs.readFileSync(file, 'utf8'), PASS); assert.deepEqual(out.data, old); assert.deepEqual(Object.keys(out).sort(), ['data', 'date', 'type'])
   assert.equal(await p.evaluate((k) => localStorage.getItem(k), KEY), vault); console.log('RÉUSSI | fichier identique aux anciennes données, rien d’effacé, identité non reprise')
   // Le fichier s'ouvre dans l'application publiée à côté.
-  const copy = file + '.dk'; fs.copyFileSync(file, copy); await p.getByRole('button', { name: 'Ouvrir le budget gardé sur cet appareil' }).click()
+  const copy = file + '.dk'; fs.copyFileSync(file, copy); await p.getByRole('button', { name: 'Budget de cet appareil' }).click()
   await p.getByLabel('Phrase secrète').fill('phrase fictive longue'); await p.getByLabel('Confirmer').fill('phrase fictive longue'); await p.getByRole('button', { name: 'Créer', exact: true }).click(); await p.locator('.top').waitFor()
   await p.locator('.tabs button', { hasText: 'Menu' }).click(); await p.locator('dialog button', { hasText: 'Réglages' }).click(); await p.getByRole('button', { name: 'Restaurer', exact: true }).click()
-  const d = p.locator('dialog[open]'); await d.getByLabel('Fichier', { exact: true }).setInputFiles(copy); await d.getByLabel('Phrase secrète').fill(PASS); await d.getByRole('button', { name: 'Ouvrir le fichier' }).click(); await d.getByRole('button', { name: 'Vérifier la reprise' }).click(); await d.getByText(/totaux comparés à l’ancien calcul, sans écart/).waitFor(); await d.getByRole('button', { name: 'Remplacer par cette sauvegarde' }).click(); await d.waitFor({ state: 'detached' })
+  const d = p.locator('dialog[open]'); await d.getByLabel('Fichier (.ffos ou .dk)').setInputFiles(copy); await d.getByLabel('Phrase secrète').fill(PASS); await d.getByRole('button', { name: 'Ouvrir le fichier' }).click(); await d.getByRole('button', { name: 'Vérifier la reprise' }).click(); await d.getByText(/totaux vérifiés/).waitFor(); await d.getByRole('button', { name: 'Remplacer par cette sauvegarde' }).click(); await d.waitFor({ state: 'detached' })
   assert.equal(await p.evaluate((k) => localStorage.getItem(k), KEY), vault); console.log('RÉUSSI | repris dans l’application, totaux identiques, anciennes données toujours en place')
   assert.deepEqual(problems, []); console.log('RÉUSSI | aucune erreur ni violation de la politique de sécurité')
   await browser.close(); server.close()

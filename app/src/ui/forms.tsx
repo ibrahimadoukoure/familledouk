@@ -97,14 +97,14 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
     <Sheet title={entry ? `Modifier : ${entry.title}` : planned ? `${planned.recurring.title} du ${showDate(planned.date)}` : income ? 'Nouveau revenu' : 'Nouvelle dépense ou facture'}
       submit="Enregistrer" onSubmit={() => submit()} errors={errors} busy={busy} danger={entry && <DeleteButton name="entries" id={entry.id} />}
       extra={!entry && !planned && <button type="button" className="soft" disabled={busy} onClick={() => submit(again)}>Enregistrer et continuer</button>}>
-      {planned && <p>Montant prévu : {format(planned.amount, planned.recurring.currency)}. Indiquez le montant réel.</p>}
+      {planned && <p>Montant prévu : {format(planned.amount, planned.recurring.currency)}.</p>}
       <div className={'amount' + (income ? ' in' : '')}>
         <Amount label="Montant" name="amount" currency={f.currency} value={f.amount} set={set('amount')} errors={errors} />
         <Choice legend="Devise" name="currency" value={f.currency} set={(v) => { set('currency')(v); setErrors({}) }} options={(many || planned ? [f.currency] : ['XOF', 'CAD'] as const).map((c): [string, string] => [c, LABEL[c]])} />
       </div>
       {!entry && !planned && <div className="chips" role="group" aria-label="Raccourcis">{shortcuts.map((id) => <button type="button" key={id} aria-pressed={f.categoryId === id} onClick={() => pickCategory(id)}><CategoryIcon doc={doc} id={id} />{doc.categories.find((c) => c.id === id)!.name}</button>)}</div>}
       <Pick label={income ? 'Source' : 'Catégorie'} name="categoryId" value={f.categoryId} set={pickCategory} errors={errors} empty="Choisir" options={categoryOptions(doc, kind, from?.categoryId)} />
-      <Text label="Intitulé (facultatif)" name="title" value={f.title} set={set('title')} errors={errors} hint="Vide : le nom de la catégorie est repris." />
+      <Text label="Intitulé (facultatif)" name="title" value={f.title} set={set('title')} errors={errors} />
       <Choice legend={income ? 'Bénéficiaire' : 'Personne'} name="memberId" value={f.memberId} set={set('memberId')} options={memberOptions(doc)} />
       <Text label={income ? 'Date prévue' : 'Date de la dépense'} name="date" type="date" value={f.date} set={set('date')} errors={errors} />
       {many ? <p className="note">{pays.length} paiements enregistrés, total {format(paidAmount(entry!), entry!.currency)}. Modifiez-les ci-dessous.</p> : <>
@@ -112,13 +112,13 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
         {f.mode !== 'impayee' && <>
           {f.mode === 'partielle' && <Amount label={income ? 'Montant reçu' : 'Montant payé'} name="paid" currency={f.currency} value={f.paid} set={set('paid')} errors={errors} />}
           <Pick label="Compte" name="accountId" value={f.accountId} set={set('accountId')} errors={errors} empty={accounts.length ? undefined : 'Aucun compte'} options={accounts} />
-          {cross && <Amount label={income ? 'Montant crédité sur le compte' : 'Montant débité du compte'} name="accountAmount" currency={acc!.currency} value={f.accountAmount} set={set('accountAmount')} errors={errors} hint="Montant réel lu sur votre relevé, pas une estimation." />}
+          {cross && <Amount label={income ? 'Montant crédité sur le compte' : 'Montant débité du compte'} name="accountAmount" currency={acc!.currency} value={f.accountAmount} set={set('accountAmount')} errors={errors} />}
           <div className="two">
             <Text label={income ? 'Reçu le' : 'Payé le'} name="payDate" type="date" value={f.payDate} set={set('payDate')} errors={errors} />
             <Pick label="Moyen de paiement" name="method" value={f.method} set={set('method')} options={METHOD_OPTIONS} />
           </div>
         </>}
-        {f.mode !== 'payee' && !income && <Text label="Échéance" name="due" type="date" value={f.due} set={set('due')} errors={errors} hint="Vide : la date de la dépense sert d’échéance." />}
+        {f.mode !== 'payee' && !income && <Text label="Échéance" name="due" type="date" value={f.due} set={set('due')} errors={errors} />}
       </>}
       <details open={!!errors.due}><summary>Plus de détails</summary>
         {!income && <>
@@ -127,7 +127,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
           <Check label="Dépense imprévue" value={f.unplanned} set={set('unplanned')} />
           {(f.mode === 'payee' || many) && <Text label="Échéance (facultative)" name="due" type="date" value={f.due} set={set('due')} errors={errors} />}
         </>}
-        {!entry && !planned && <Pick label="Répéter" name="repeat" value={f.repeat} set={set('repeat')} empty="Une seule fois" options={Object.entries(FREQUENCIES).filter(([k]) => k !== 'perso') as [string, string][]} hint="Les échéances suivantes seront proposées, jamais payées automatiquement." />}
+        {!entry && !planned && <Pick label="Répéter" name="repeat" value={f.repeat} set={set('repeat')} empty="Une seule fois" options={Object.entries(FREQUENCIES).filter(([k]) => k !== 'perso') as [string, string][]} />}
         <Text label="Note" name="note" value={f.note} set={set('note')} max={300} />
       </details>
       {entry && <div className="payments"><div className="sub"><h3>{income ? 'Encaissements' : 'Paiements'}</h3>
@@ -140,7 +140,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
           {refundedAmount(entry) < paidAmount(entry) && <button type="button" className="soft" onClick={() => show(<PayForm key="r" entry={entry} refund />)}>Ajouter un remboursement</button>}</div>
           {(entry.refunds ?? []).map((p) => <button type="button" className="line" key={p.id} onClick={() => show(<PayForm key={p.id} entry={entry} payment={p} refund />)}>
             <span><b>{showDate(p.date)}</b><small>{doc.accounts.find((a) => a.id === p.accountId)?.name} · {p.method}</small></span><strong className="green">{format(p.amount, entry.currency)}</strong></button>)}
-          <p>{entry.refunds?.length ? <>Coût réel après remboursement : <b>{format(paidAmount(entry) - refundedAmount(entry), entry.currency)}</b></> : 'Mutuelle, proche ou commerçant : la somme rendue réduit cette dépense, sans compter comme un revenu.'}</p></>}</div>}
+          {!!entry.refunds?.length && <p>Coût réel après remboursement : <b>{format(paidAmount(entry) - refundedAmount(entry), entry.currency)}</b></p>}</>}</div>}
       {entry && <History items={entry.history} currency={entry.currency} />}
     </Sheet>
   )
@@ -203,7 +203,6 @@ export function TransferForm({ transfer, fromId, toId }: { transfer?: Transfer; 
   if (accounts.length < 2 && !transfer) return <Sheet title="Virement" dirty={false}><p>Il faut au moins deux comptes. Créez-les dans l’onglet Comptes.</p></Sheet>
   return (
     <Sheet title={transfer ? 'Modifier le virement' : 'Virement ou change'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={transfer && <DeleteButton name="transfers" id={transfer.id} />}>
-      <p>Un virement déplace votre argent : ce n’est ni un revenu ni une dépense. Seuls les frais comptent en dépense.</p>
       <Pick label="Depuis" name="fromId" value={f.fromId} set={set('fromId')} errors={errors} options={accounts} />
       <Pick label="Vers" name="toId" value={f.toId} set={set('toId')} errors={errors} options={accounts} />
       <Amount label="Montant envoyé, hors frais" name="sent" currency={from} value={f.sent} set={set('sent')} errors={errors} />
@@ -238,7 +237,7 @@ export function AccountForm({ account }: { account?: Account }) {
       <Pick label="Titulaire" name="ownerId" value={f.ownerId} set={set('ownerId')} errors={errors} options={memberOptions(doc)} />
       <div className="two"><Amount label="Solde d’ouverture" name="opening" currency={f.currency} value={f.opening} set={set('opening')} errors={errors} />
         <Text label="À la date du" name="openingDate" type="date" value={f.openingDate} set={set('openingDate')} errors={errors} /></div>
-      <p>Saisissez le solde tel qu’il était au début de cette journée. Ce n’est pas compté comme un revenu.</p>
+      <p>Solde au début de cette journée.</p>
       {account && <Check label="Compte archivé (masqué des saisies, historique conservé)" value={f.archived} set={set('archived')} />}
       {account && <History items={account.history} currency={account.currency} />}
     </Sheet>
@@ -285,7 +284,6 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
   }, 'Récurrence enregistrée.')
   return (
     <Sheet title={item ? 'Modifier la récurrence' : k === 'revenu' ? 'Revenu récurrent' : 'Charge récurrente'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={item && <DeleteButton name="recurring" id={item.id} />}>
-      <p>{k === 'revenu' ? 'Ce revenu reviendra à chaque échéance, jusqu’à ce que vous le changiez.' : 'Chaque échéance sera proposée. Rien n’est débité tant que vous ne confirmez pas.'}</p>
       <Pick label="Catégorie" name="categoryId" value={f.categoryId} set={(id) => { const c = doc.categories.find((x) => x.id === id); setF((x) => ({ ...x, categoryId: id, nature: c?.nature ?? x.nature, obligatory: c?.obligatory ?? x.obligatory })) }} errors={errors} empty="Choisir" options={categoryOptions(doc, k, item?.categoryId)} />
       <Text label="Intitulé (facultatif)" name="title" value={f.title} set={set('title')} errors={errors} />
       <div className="two"><Amount label="Montant prévu" name="amount" currency={f.currency} value={f.amount} set={set('amount')} errors={errors} />
@@ -297,7 +295,7 @@ export function RecurringForm({ item, kind = 'depense' }: { item?: Recurring; ki
       <div className="two"><Pick label={k === 'revenu' ? 'Bénéficiaire' : 'Responsable'} name="memberId" value={f.memberId} set={set('memberId')} errors={errors} options={memberOptions(doc)} />
         <Pick label="Compte habituel" name="accountId" value={f.accountId} set={set('accountId')} errors={errors} empty="À préciser" options={accounts} /></div>
       {k === 'depense' && <><Choice legend="Type" name="nature" value={f.nature} set={set('nature')} options={[['fixe', 'Fixe'], ['variable', 'Variable']]} /><Check label="Dépense obligatoire" value={f.obligatory} set={set('obligatory')} /></>}
-      {k === 'revenu' && <Check label="Compter comme reçu automatiquement à la date prévue" value={f.auto} set={set('auto')} />}
+      {k === 'revenu' && <Check label="Reçu automatiquement à la date prévue" value={f.auto} set={set('auto')} />}
       {item && <Check label="Archivée (plus d’échéance proposée)" value={f.archived} set={set('archived')} />}
       {item && <History items={item.history} currency={item.currency} />}
     </Sheet>
@@ -362,8 +360,7 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
   }, budget && spread && later.length ? 'Budget enregistré, mois suivants compris.' : 'Budget enregistré. Les prochains mois partiront de ces montants.')
   return (
     <Sheet title={`Budget de ${showMonth(month).toLowerCase()} en ${LABEL[currency]}`} submit={budget ? 'Réviser' : 'Accepter ce budget'} onSubmit={submit} errors={errors} busy={busy} danger={budget && <DeleteButton name="budgets" id={budget.id} />}>
-      {budget ? <p>Le budget initial reste conservé. Les mois à venir partiront des montants que vous enregistrez ici.</p>
-        : <p>Proposition tirée du dernier budget et de vos charges récurrentes. Modifiez, retirez ou ajoutez des postes avant d’accepter.</p>}
+      {!budget && <p>Proposition tirée du dernier budget.</p>}
       {!budget && <Check label="Reporter les restes positifs du mois précédent" value={carry} set={(v) => { setCarry(v); setF(seed(v)) }} />}
       <Amount label="Revenus prévus" name="income" currency={currency} value={f.income} set={(v) => setF((x) => ({ ...x, income: v }))} errors={errors} />
       {f.lines.map((l) => <div className="planrow" key={l.id}>
@@ -407,12 +404,12 @@ export function RateForm({ rate }: { rate?: Rate }) {
   return (
     <Sheet title={rate ? 'Modifier le taux' : 'Saisir un taux'} submit="Enregistrer" errors={errors} busy={busy} danger={rate && <DeleteButton name="rates" id={rate.id} />}
       onSubmit={() => run((d, c) => { const r = readRate(f.x), x = 'rate' in r ? r.rate : null; guard(x ? {} : { xofPerCad: 'error' in r && r.error === 'inverse' ? 'Ce taux est dans l’autre sens (1 FCFA en dollars). Relevez la valeur de 1 dollar canadien en FCFA.' : 'Indiquez la valeur de 1 dollar canadien en FCFA, telle qu’affichée sur le site.' }); return save(d, 'rates', { ...(rate ? { id: rate.id } : {}), date: f.date, xofPerCad: x!, source: f.source.trim() }, c) }, 'Taux enregistré.')}>
-      {(!rate || rate.date === today) && <div className="field"><p>Ouvrez un site, relevez le taux, puis revenez le saisir ici. Sa source est remplie pour vous.</p>
+      {(!rate || rate.date === today) && <div className="field">
         <RateSites chosen={f.source} pick={(name) => setF((o) => ({ ...o, source: name, date: today }))} /></div>}
       <Field label="1 dollar canadien = … FCFA" name="xofPerCad" errors={errors}>{(p) => <input {...p} type="text" inputMode="decimal" value={f.x} onChange={(e) => set('x')(e.target.value)} />}</Field>
       <Text label="Date du taux" name="date" type="date" value={f.date} set={set('date')} errors={errors} />
       <Text label="Source" name="source" value={f.source} set={set('source')} errors={errors} />
-      <p>Ce taux sert à afficher des totaux et des estimations. Il ne modifie aucune opération. XE et Wise affichent un taux moyen du marché : votre banque appliquera le sien.</p>
+      
     </Sheet>
   )
 }

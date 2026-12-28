@@ -22,13 +22,12 @@ export function Pots() {
     setError(why ? Object.values(why)[0]! : '')
   }
   return <section className="dkpanel" id="epargne"><h2>Épargne et Cagnotte</h2>
-    <div className="pairs"><div><small>Épargne</small><b>{format(saving, 'XOF')}</b></div><div><small>Cagnotte, restes des mois clôturés</small><b>{format(pot ? balance(doc, pot, today) : 0, 'XOF')}</b></div></div>
-    {unused > 0 && month !== last && <div className="note"><p>En {showMonth(last).toLowerCase()}, {format(unused, 'XOF')} prévus n’ont pas été dépensés.</p><button className="soft" onClick={() => { setMonth(last); document.getElementById('cocher')?.scrollIntoView() }}>Voir et clôturer {showMonth(last).toLowerCase()}</button></div>}
+    <div className="pairs"><div><small>Épargne</small><b>{format(saving, 'XOF')}</b></div><div><small>Cagnotte</small><b>{format(pot ? balance(doc, pot, today) : 0, 'XOF')}</b></div></div>
+    {unused > 0 && month !== last && <div className="note"><p>En {showMonth(last).toLowerCase()}, {format(unused, 'XOF')} non utilisés.</p><button className="soft" onClick={() => { setMonth(last); document.getElementById('non-utilise')?.scrollIntoView() }}>Voir et clôturer {showMonth(last).toLowerCase()}</button></div>}
     {cover && <p className={cover.left < 0 ? 'error' : ''}>{showMonth(month)} : {format(cover.needs, 'XOF')} de dépenses pour {format(cover.funds, 'XOF')} de revenus hors épargne. {cover.left < 0 ? `Il manquerait ${format(-cover.left, 'XOF')}.` : `Il resterait ${format(cover.left, 'XOF')}.`}</p>}
-    {rule ? <><p>Dès qu’il est reçu, le salaire de {person?.name} passe sur « {doc.accounts.find((a) => a.id === rule.accountId)?.name} ». Les dépenses courantes se paient avec les autres revenus.</p>
+    {rule ? <><p>Salaire de {person?.name} vers « {doc.accounts.find((a) => a.id === rule.accountId)?.name} ».</p>
       <button className="soft quiet" onClick={async () => { if (await confirmed('Arrêter l’épargne automatique ? Les virements déjà faits restent.', 'Arrêter')) void mutate((d) => stopAutoSave(d), 'Épargne automatique arrêtée.') }}>Arrêter l’épargne automatique</button></>
-      : person && <><p>Le salaire choisi ira à l’épargne dès sa réception, y compris celui déjà reçu ce mois-ci.</p>
-        <label>Salaire à épargner<select value={person.id} onChange={(e) => setWho(e.target.value)}>{people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+      : person && <><label>Salaire à épargner<select value={person.id} onChange={(e) => setWho(e.target.value)}>{people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
         <label>Compte d’épargne<select value={where} onChange={(e) => setWhere(e.target.value)}>{stores.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="">Nouveau compte « Épargne du foyer »</option></select></label>
         {error && <p role="alert" className="error">{error}</p>}
         <button className="cta wide" onClick={() => void start()}>Mettre ce salaire en épargne</button></>}
@@ -59,13 +58,11 @@ export function Closure() {
   }
   return <section className="dkextra"><button className="soft wide" aria-expanded={open} onClick={() => setOpen(!open)}>Clôturer {name}</button>
     {open && <form onSubmit={submit} noValidate>
-      <p>Cochez ce qui ne sera pas dépensé. Une charge encore à payer doit rester décochée.</p>
       {c.rests.map((r) => <label className="check" key={r.id}><input type="checkbox" checked={on(r.id, r.keep)} onChange={(e) => { setPicked({ ...picked, [r.id]: e.target.checked }); setTyped(null) }} />{r.name} : {f(r.left)}</label>)}
       {!c.rests.length && <p>Tous les postes prévus ont été dépensés.</p>}
       <p>Non dépensé {f(unused)}, moins les dépassements et dépenses hors budget {f(c.over)}. Disponible sur le compte : {f(available)}.</p>
       {c.accounts.length > 1 && <label>Compte<select value={from?.id} onChange={(e) => { setAccount(e.target.value); setTyped(null) }}>{c.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
       <label>Montant pour la Cagnotte en {LABEL.XOF}<AmountInput currency="XOF" value={amount} set={(t) => { setTyped(t); setError('') }} /></label>
-      {month === monthOf(today) && <small>Le mois n’est pas fini : vous pourrez le rouvrir si une dépense arrive.</small>}
       {error && <p role="alert" className="error">{error}</p>}
       <button className="cta">Confirmer la clôture</button></form>}
   </section>

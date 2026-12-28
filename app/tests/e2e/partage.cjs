@@ -5,8 +5,8 @@
  */
 const { chromium } = require('playwright')
 const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert'), crypto = require('crypto')
-const root = process.env.ROOT, PASS = 'mot de passe fictif', CODE = 'code-fictif', sha = (s) => crypto.createHash('sha256').update(s).digest('hex')
-const state = { home: null, devices: [], down: false, mute: false, seen: [] }
+const root = process.env.ROOT, PASS = 'mot de passe fictif', CODE = 'code-fictif', LOCAL = 'phrase locale fictive', sha = (s) => crypto.createHash('sha256').update(s).digest('hex')
+const state = { home: null, devices: [], down: false, mute: false, broken: false, seen: [] }
 function api(b) {
   const h = state.home, d = state.devices.find((x) => x.token && x.token === b.token), main = () => (d?.main ? null : [403, { error: 'main' }])
   if (b.action === 'status') return [200, { first: !h, salt: h?.salt }]
@@ -20,6 +20,7 @@ function api(b) {
   }
   if (!d) return [401, { error: 'session' }]
   if (b.action === 'read') return [200, { rev: h.rev, ...(h.rev > b.rev ? { blob: h.blob } : {}), devices: state.devices.map((x) => ({ id: x.id, label: x.label, main: x.main, me: x === d })) }]
+  if (b.action === 'save' && state.broken) return [507, { error: 'stockage' }]
   if (b.action === 'save') { if (b.rev !== h.rev) return [409, { error: 'conflict' }]; h.blob = b.blob; h.rev++; return [200, { rev: h.rev }] }
   if (b.action === 'change') { if (main()) return main(); if (b.proof !== h.proof) return [403, { error: 'password' }]; Object.assign(h, { salt: b.newSalt, proof: b.newProof, blob: b.blob, rev: h.rev + 1 }); state.devices = [d]; return [200, { rev: h.rev }] }
   if (b.action === 'remove') { if (main()) return main(); state.devices = state.devices.filter((x) => x.id !== b.id); return [200, {}] }
@@ -83,7 +84,7 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
   await test('Ouverte sans Internet : saisie possible, conservée après fermeture, réunie à la connexion', async () => {
     state.down = true; await a.reload(); await a.getByText('Le budget partagé est injoignable').waitFor(); const offline = async () => { await a.getByLabel('Mot de passe', { exact: true }).fill(PASS); await a.getByRole('button', { name: 'Ouvrir hors connexion' }).click(); await a.getByText('Hors connexion.').waitFor() }
     await offline(); assert((await ops(a)).includes('Coupure')); await spend(a, '9', 'Voyage'); await ok(a); await a.getByText('1 saisie en attente').waitFor(); await a.reload(); await offline(); await a.getByText('1 saisie en attente').waitFor(); assert((await ops(a)).includes('Voyage')); await spend(a, '8', 'Voyage2'); await ok(a)
-    state.down = false; await spend(b, '7', 'Pendant'); await ok(b); await a.reload(); await login(a, PASS); await a.getByText('2 saisies faites hors connexion ont été envoyées').waitFor(); const t = await ops(a); for (const x of ['Voyage2', 'Pendant', 'Muette']) assert.equal(times(t, x), 1, x); assert.equal(times(t, 'Voyage'), 2); await ops(b); await tick(b); await b.getByText('Voyage2').waitFor()
+    state.down = false; await a.clock.runFor(61_000); await a.getByText('Internet est revenu').waitFor(); await spend(b, '7', 'Pendant'); await ok(b); await a.reload(); await login(a, PASS); await a.getByText('2 saisies faites hors connexion ont été envoyées').waitFor(); const t = await ops(a); for (const x of ['Voyage2', 'Pendant', 'Muette']) assert.equal(times(t, x), 1, x); assert.equal(times(t, 'Voyage'), 2); await ops(b); await tick(b); await b.getByText('Voyage2').waitFor()
   })
   await test('Appareils : liste, retrait par le principal, appareil retiré verrouillé', async () => {
     await a.locator('.dknet').click(); await a.getByText('Appareils : 2 sur 4').waitFor(); await a.getByRole('button', { name: 'Retirer' }).click(); await answer(a, 'Retirer'); await a.getByText('Appareils : 1 sur 4').waitFor(); await a.getByRole('button', { name: 'Fermer' }).click(); await b.clock.runFor(21_000); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
@@ -102,7 +103,37 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     await a.locator('.dknet').click(); await a.getByRole('button', { name: 'Changer le mot de passe' }).click(); await a.getByLabel('Mot de passe actuel').fill('mot intermediaire'); await a.getByLabel('Nouveau mot de passe').fill('autre mot fictif'); await a.getByLabel('Confirmer').fill('autre mot fictif'); await a.getByRole('button', { name: 'Changer', exact: true }).click(); await a.locator('dialog').waitFor({ state: 'detached' })
     await a.locator('.locknow').click(); await login(a, PASS); await a.getByText('mot de passe ou code incorrect').waitFor(); await login(a, 'autre mot fictif'); await a.locator('.dk').waitFor(); assert((await ops(a)).includes('Coupure'))
   })
-  await test('Le serveur ne reçoit ni donnée, ni mot de passe, ni code en clair', async () => { const all = state.seen.join('\n'); assert(state.seen.length > 20); for (const w of ['BanqueSecrete', 'tablette"', 'Coupure', 'Voyage', PASS, CODE, 'autre mot', 'foyer']) assert(!all.includes(w), w) })
+  /* Le cas signalé par le foyer : un téléphone tient son budget à part, l'autre ne voit rien. */
+  await test('Case touchée puis laissée : la mise à jour continue d’arriver', async () => {
+    await b.reload(); await login(b, 'autre mot fictif'); await b.locator('.dk').waitFor(); await month(a); await a.locator('.dkai input').first().focus(); await spend(b, '61', 'PendantFocus'); await ok(b); await a.clock.runFor(21_000); await a.waitForTimeout(200); await a.locator('.dknet.ok').waitFor(); assert(await a.evaluate(() => document.activeElement.matches('input'))); assert((await ops(a)).includes('PendantFocus'))
+  })
+  await test('Erreur inconnue du serveur : dite clairement, saisie gardée, puis envoyée', async () => {
+    state.broken = true; await spend(b, '62', 'Refusee'); await ok(b); await ops(b); await tick(b); const strip = b.locator('.demo.stop'); await strip.waitFor(); const t = flat(await strip.innerText()); assert(t.includes('1 saisie pas encore envoyée') && t.includes('507'), t)
+    state.broken = false; await strip.getByRole('button', { name: 'Réessayer' }).click(); await strip.waitFor({ state: 'detached' }); await ops(a); await tick(a); assert.equal(times(await ops(a), 'Refusee'), 1)
+  })
+  let w
+  await test('Téléphone resté à part : l’écran le dit, « Partager » ajoute ses saisies au foyer sans rien écraser', async () => {
+    w = await open(); await w.getByRole('button', { name: 'Budget de cet appareil' }).click(); await w.getByLabel('Phrase secrète').fill(LOCAL); await w.getByLabel('Confirmer').fill(LOCAL); await w.getByRole('button', { name: 'Créer', exact: true }).click(); await w.getByRole('button', { name: /Créer un premier compte/ }).click(); await w.locator('dialog').getByLabel('Nom du compte').fill('Porte-monnaie'); await w.locator('dialog').getByLabel('Solde d’ouverture').fill('20000'); await ok(w)
+    await spend(w, '1500', 'Pain de Madame'); await ok(w); await spend(w, '2000', 'Depuis tablette'); await ok(w); assert(flat(await w.locator('.demo.alone').innerText()).includes('Votre famille ne voit pas ce budget')); const before = await ops(a); assert(!before.includes('Pain de Madame'))
+    await w.locator('.demo.alone').getByRole('button', { name: 'Partager' }).click(); await w.getByText('vos saisies seront ajoutées au budget du foyer').waitFor(); await login(w, 'autre mot fictif', 'Madame'); const d = w.locator('dialog'); await d.getByText('Rien n’est remplacé ni effacé').waitFor()
+    const box = (n) => d.locator('label.check', { hasText: n }).locator('input'); assert(await box('Pain de Madame').isChecked()); assert(!(await box('Depuis tablette').isChecked())); assert(flat(await d.innerText()).includes('Une saisie semblable existe déjà')); if (process.env.SHOTS) await w.screenshot({ path: process.env.SHOTS + '/reunir.png' })
+    await d.getByRole('button', { name: 'Ajouter 1 saisie' }).click(); await d.getByText('1 saisie ajoutée').waitFor(); await d.getByRole('button', { name: 'Terminer' }).click()
+    await tick(a); const after = await ops(a); assert.equal(times(after, 'Pain de Madame'), 1); assert.equal(times(after, 'Depuis tablette'), 1); for (const x of ['Coupure2', 'Voyage2', 'PendantFocus']) assert.equal(times(after, x), times(before, x), x)
+    assert.equal(times(await ops(w), 'Pain de Madame'), 1)
+  })
+  await test('Son budget d’origine reste sur son téléphone ; il n’est proposé à nouveau que s’il change', async () => {
+    await w.reload(); await login(w, 'autre mot fictif'); await w.locator('.dk').waitFor(); await w.waitForTimeout(300); assert.equal(await w.locator('.demo.alone').count(), 0)
+    await w.locator('.locknow').click(); await w.getByRole('button', { name: 'Budget de cet appareil' }).click(); await w.getByLabel('Phrase secrète').fill(LOCAL); await w.getByRole('button', { name: 'Déverrouiller' }).click(); await w.locator('.dk').waitFor(); assert((await ops(w)).includes('Pain de Madame')); await spend(w, '700', 'Apres coup'); await ok(w)
+    await w.locator('.locknow').click(); const back = w.getByRole('button', { name: 'Budget partagé du foyer' }); await w.locator('form').first().waitFor(); if (await back.isVisible()) await back.click(); await login(w, 'autre mot fictif'); await w.locator('.demo.alone', { hasText: 'hors du partage' }).getByRole('button', { name: 'Réunir' }).click(); await w.locator('dialog').getByLabel('Phrase secrète').fill(LOCAL); await w.getByRole('button', { name: 'Ouvrir', exact: true }).click()
+    await w.getByRole('button', { name: 'Ajouter 1 saisie' }).click(); await w.getByText('1 saisie ajoutée').waitFor(); await w.getByRole('button', { name: 'Terminer' }).click(); await ops(a); await tick(a); assert.equal(times(await ops(a), 'Apres coup'), 1); assert.equal(times(await ops(a), 'Pain de Madame'), 1)
+  })
+  await test('Sauvegarde du téléphone de Madame ajoutée depuis celui de Monsieur, sans doublon', async () => {
+    const side = await open(); await side.getByRole('button', { name: 'Budget de cet appareil' }).click(); await side.getByLabel('Phrase secrète').fill(LOCAL); await side.getByLabel('Confirmer').fill(LOCAL); await side.getByRole('button', { name: 'Créer', exact: true }).click(); await side.getByRole('button', { name: /Créer un premier compte/ }).click(); await side.locator('dialog').getByLabel('Nom du compte').fill('BanqueSecrete'); await side.locator('dialog').getByLabel('Solde d’ouverture').fill('1'); await ok(side); await spend(side, '830', 'Du fichier'); await ok(side)
+    const settings = async (p) => { await p.locator('.tabs button', { hasText: 'Menu' }).click(); await p.locator('dialog button', { hasText: 'Réglages' }).click() }; await settings(side); await side.getByRole('button', { name: 'Exporter' }).click(); await side.locator('dialog').getByLabel('Phrase secrète du fichier').fill(LOCAL); await side.locator('dialog').getByLabel('Confirmer').fill(LOCAL); const file = side.waitForEvent('download'); await side.getByRole('button', { name: 'Créer le fichier' }).click(); const saved = await (await file).path()
+    for (const text of ['1 saisie ajoutée', 'Tout est déjà dans le budget ouvert']) { await settings(a); await a.getByRole('button', { name: 'Réunir', exact: true }).click(); const d = a.locator('dialog'); await d.getByLabel('Fichier de sauvegarde').setInputFiles({ name: 'x.ffos', mimeType: 'application/octet-stream', buffer: fs.readFileSync(saved) }); await d.getByLabel('Phrase secrète du fichier').fill(LOCAL); await d.getByRole('button', { name: 'Ouvrir' }).click(); if (text.startsWith('1')) await d.getByRole('button', { name: 'Ajouter 1 saisie' }).click(); await d.getByText(text).waitFor(); await d.getByRole('button', { name: 'Terminer' }).click() }
+    await ops(b); await tick(b); assert.equal(times(await ops(b), 'Du fichier'), 1)
+  })
+  await test('Le serveur ne reçoit ni donnée, ni mot de passe, ni code en clair', async () => { const all = state.seen.join('\n'); assert(state.seen.length > 20); for (const w of ['BanqueSecrete', 'tablette"', 'Coupure', 'Voyage', 'Pain de Madame', LOCAL, PASS, CODE, 'autre mot', 'foyer']) assert(!all.includes(w), w) })
   await test('Aucun contact extérieur, aucune erreur JavaScript', async () => { assert.deepEqual(outside, []); assert.deepEqual(errors, []) })
   await browser.close(); server.close()
   for (const r of results) console.log(r.join(' | '))

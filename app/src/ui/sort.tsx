@@ -36,7 +36,6 @@ export function Sort({ scan, was = [], done, single, cancel }: { scan: Scan; was
   return <form className="dktip dksort" onSubmit={submit} noValidate><b>{articles.length} articles, {parts.length} catégorie{parts.length > 1 ? 's' : ''}</b>
     {scan.doubts.length > 0 && !was.length && <p className="note">À vérifier : {scan.doubts.join(' ; ')}.</p>}
     <div className="dksums">{parts.map((p) => <div key={p.categoryId || 'x'}><CategoryIcon doc={doc} id={p.categoryId} /><span>{name(p.categoryId)}<small>{left(p.categoryId, p.amount)}</small></span><b>{f(p.amount)}</b></div>)}</div>
-    <p>Changez la catégorie d’un article s’il est mal placé.</p>
     {articles.map((a, i) => <label className="dkarticle" key={i}><span>{a.label}<b>{f(a.amount)}</b></span><select aria-label={`Catégorie de ${a.label}`} aria-invalid={!!error && !a.categoryId} value={a.categoryId} onChange={(e) => place(i, e.target.value)}><option value="">Choisir…</option>{categoryOptions(doc, 'depense')}</select></label>)}
     <div className="two"><label>Date<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} /></label><label>Compte<select value={from?.id ?? ''} onChange={(e) => setChosen(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label></div>
     <small>Comparez les montants avec la photo.</small>

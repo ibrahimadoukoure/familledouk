@@ -16,7 +16,7 @@ export function Disputes() {
     setBusy(false); if (e) toast(Object.values(e)[0]!)
   }
   return <section className="card dispute" aria-label="Saisies à départager"><h2><Scale aria-hidden />{list.length > 1 ? `${list.length} saisies à départager` : 'Une saisie à départager'}</h2>
-    <p>Deux appareils ont enregistré des versions différentes. Rien n’est perdu : comparez-les, puis choisissez. D’ici là, les soldes suivent la première version et la simulation est suspendue.</p>
+    <p>Deux versions enregistrées. Choisissez la bonne ; d’ici là, la première compte.</p>
     {list.map((x) => <article key={x.collection + x.id}><h3>{x.name} <small>{KIND[x.collection]}</small></h3>
       <div className="versions">{([['Première version', x.mine, 'mine', 'Garder la première version'], ['Seconde version', x.other, 'other', x.other[0] === 'Fiche supprimée' ? 'Supprimer la fiche' : 'Garder la seconde version']] as const).map(([t, l, c, act]) => <div key={c}><b>{t}</b><ul>{l.map((s, i) => <li key={i}>{s}</li>)}</ul>
         <button className="soft" disabled={busy} onClick={() => void choose(x, c, act)}>{act}<span className="sr"> : {x.name}</span></button></div>)}</div>

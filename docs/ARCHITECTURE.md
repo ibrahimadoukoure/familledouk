@@ -183,3 +183,10 @@ Un refus du serveur pose un repère local qui empêche l'ouverture hors connexio
 
 - `quickReal` fixe le montant réel d'un poste, en total ou en plus. Un paiement marqué `final` termine le poste : son reste n'est plus réservé. La facture touchée est soldée à ce montant ; `billed` garde le montant d'origine, rétabli par une annulation. Une autre facture encore due empêche de tenir le poste pour terminé.
 - `planReceipt` nomme chaque doute (`doubts`). Liste vide : le reçu est enregistré seul, chaque part avec sa marque `quick`. `savePart` remplace une part en une seule écriture.
+
+## Version 4.8
+
+- `domain/reunite.ts` : `compare` liste ce qu'un autre budget a en plus, `reunite` ajoute les saisies choisies. Mêmes identifiants : seuls les paiements manquants sont repris. Fiche déjà présente ailleurs : identifiant suffixé `-r`, donc rejouer la réunion n'ajoute rien. Les virements automatiques (`ep-`, `cloture-`) ne sont jamais repris.
+- `leftover` / `markJoined` (`vault.ts`) : le budget local est proposé à la réunion tant que sa révision n'a pas été vue. Il n'est jamais effacé.
+- `CloudSession.save` garde la saisie chiffrée avant l'envoi. `ServerError` distingue un refus du serveur d'une coupure ; dans les deux cas la saisie attend.
+- `domain/unspent.ts` calcule le coin « Non utilisé » avec les mêmes restes que la clôture. `domain/plan.ts` change un montant prévu en s'appuyant sur `applyList`.

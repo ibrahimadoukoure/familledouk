@@ -129,10 +129,10 @@ const validators: { [K in CollectionName]: Validator<K> } = {
     if (!r.reason.trim()) e.reason = 'Indiquez le motif de l’écart.'
     return e
   },
-  budgets(doc, r, today) {
+  budgets(doc, r, today, old) {
     const e: Errors = {}
     if (!isMonth(r.month)) e.month = 'Mois invalide.'
-    else if (r.month < monthOf(today)) e.month = 'Le budget d’un mois passé est figé.'
+    else if (r.month < monthOf(today) && !(old && JSON.stringify([old.lines, old.income]) === JSON.stringify([r.lines, r.income]))) e.month = 'Le budget d’un mois passé est figé.'
     if (live(doc.budgets).some((b) => b.id !== r.id && b.month === r.month && b.currency === r.currency)) e.month = 'Ce budget existe déjà.'
     if (!natural(r.income.initial) || !natural(r.income.revised)) e.income = 'Montant de revenus invalide.'
     if (r.lines.some((l) => !natural(l.initial) || !natural(l.revised))) e.lines = 'Une enveloppe a un montant invalide.'

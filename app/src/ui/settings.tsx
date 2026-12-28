@@ -15,10 +15,11 @@ import { download, lastBackup, markBackup } from './files'
 import { forget, isHeld } from '../services/remember'
 import { APP, errorsOf, useApp } from './state'
 import { Section } from './parts'
+import { Reunite } from './reunite'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 4.7'
+export const VERSION = 'version 4.8'
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
@@ -37,7 +38,7 @@ function Converter() {
     <div className="two"><div className="field"><label htmlFor="cv">Montant en {LABEL[from]}</label><AmountInput id="cv" currency={from} value={text} set={setText} /></div>
       <div className="field"><label htmlFor="cr">Autre taux</label><input id="cr" inputMode="decimal" placeholder="1 $ CA = … FCFA" value={manual} onChange={(e) => setManual(e.target.value)} /></div></div>
     <p className="result" aria-live="polite">{n === null ? 'Montant illisible.' : !rate ? (manual ? 'Taux illisible.' : 'Aucun taux connu : saisissez-en un.') : <>≈ <b>{format(convert(n, from, to, rate), to)}</b></>}</p>
-    {rate && <p>1 $ CA = {rate.replace('.', ',')} FCFA, {manual.trim() ? 'taux manuel non enregistré' : `taux du ${showDate(known!.date)}, source : ${known!.source}`}. {!manual.trim() && isStale(known!, today, doc.settings.staleDays) && <b className="error">Taux périmé. </b>}Résultat arrondi {to === 'XOF' ? 'au franc' : 'au cent'}. Estimation hors frais : votre banque appliquera son propre taux.</p>}
+    {rate && <p>1 $ CA = {rate.replace('.', ',')} FCFA, {manual.trim() ? 'taux manuel non enregistré' : `taux du ${showDate(known!.date)}, source : ${known!.source}`}. {!manual.trim() && isStale(known!, today, doc.settings.staleDays) && <b className="error">Taux périmé. </b>}Hors frais.</p>}
     <button className="soft" onClick={() => { setFrom(to); setText('') }}>Inverser : {LABEL[to]} → {LABEL[from]}</button></Section>
 }
 
@@ -49,7 +50,7 @@ function ExportForm() {
     if (a !== b) return setErrors({ b: 'Les deux saisies diffèrent.' })
     setBusy(true)
     try { download(await makeBackup(doc, a), `Gestion-Douk-family-${today}.ffos`, 'application/octet-stream'); markBackup(today); close(); toast('Sauvegarde créée. Rangez-la hors de ce téléphone.') } catch (e) { setErrors(errorsOf(e)) } finally { setBusy(false) }
-  }}><p>Le fichier est chiffré. Sans cette phrase secrète, personne ne pourra l’ouvrir, vous compris.</p>
+  }}><p>Sans cette phrase secrète, le fichier est illisible, même pour vous.</p>
     <Text label="Phrase secrète du fichier" name="a" type="password" auto="new-password" value={a} set={setA} errors={errors} />
     <Text label="Confirmer" name="b" type="password" auto="new-password" value={b} set={setB} errors={errors} /></Sheet>
 }
@@ -83,14 +84,14 @@ function ImportForm() {
     }
   })
   return <Sheet title="Restaurer une sauvegarde" submit={ready ? 'Remplacer par cette sauvegarde' : old ? 'Vérifier la reprise' : 'Ouvrir le fichier'} errors={errors} busy={busy} onSubmit={submit}>
-    {!old && !ready && <><p>Fichier .ffos de cette application, ou .dk de l’ancienne version. L’ancienne application et son fichier ne sont pas modifiés.</p>
-      <div className="field"><label htmlFor="bk">Fichier</label><input id="bk" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+    {!old && !ready && <><p>La sauvegarde remplacera le budget ouvert.</p>
+      <div className="field"><label htmlFor="bk">Fichier (.ffos ou .dk)</label><input id="bk" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
       <Text label="Phrase secrète du fichier" name="pass" type="password" value={pass} set={setPass} /></>}
     {old && !ready && <><p>Sauvegarde de l’ancienne application. À quel profil correspond chaque personne ?</p>
       {Object.keys(people).map((n) => <Pick key={n} label={n} name={n} value={people[n]!} set={(v) => setPeople({ ...people, [n]: v })} empty="Nouvelle personne" options={[...FIRST_NAMES.map((n): [string, string] => [n.id, n.name]), ['mem-commun', 'Commun (foyer)']]} />)}
       {!Object.keys(people).length && <p>Aucune opération : seules les prévisions seront reprises.</p>}</>}
     {ready && <>{ready.date && <p>Sauvegarde du {new Date(ready.date).toLocaleString('fr-FR')}.</p>}<Preview doc={ready.doc} today={today} />
-      {ready.report && <p>{ready.report.compared} totaux comparés à l’ancien calcul, sans écart. L’ancienne version n’ayant pas de comptes, tout est placé sur un « Compte repris » : rapprochez-le ensuite avec votre solde réel.</p>}</>}
+      {ready.report && <p>{ready.report.compared} totaux vérifiés. Tout est placé sur un « Compte repris » : rapprochez-le de votre solde réel.</p>}</>}
   </Sheet>
 }
 function SnapshotForm({ snap }: { snap: Snapshot }) {
@@ -110,7 +111,7 @@ export function PassForm() {
     if (f.a !== f.b) return setErrors({ b: 'Les deux saisies diffèrent.' })
     setBusy(true)
     try { await session.changePassphrase(f.old, f.a); close(); toast(session.shared ? 'Mot de passe changé. Les autres appareils devront se reconnecter.' : 'Phrase secrète changée.') } catch (e) { setErrors(errorsOf(e)) } finally { setBusy(false) }
-  }}>{session.shared && <p>Les autres appareils seront déconnectés et devront utiliser le nouveau mot de passe.</p>}{([['old', session.shared ? 'Mot de passe actuel' : 'Phrase actuelle'], ['a', session.shared ? 'Nouveau mot de passe' : 'Nouvelle phrase'], ['b', 'Confirmer']] as const).map(([k, l]) => <Text key={k} label={l} name={k} type="password" value={f[k]} set={(v) => setF({ ...f, [k]: v })} errors={errors} />)}</Sheet>
+  }}>{session.shared && <p>Les autres appareils devront se reconnecter.</p>}{([['old', session.shared ? 'Mot de passe actuel' : 'Phrase actuelle'], ['a', session.shared ? 'Nouveau mot de passe' : 'Nouvelle phrase'], ['b', 'Confirmer']] as const).map(([k, l]) => <Text key={k} label={l} name={k} type="password" value={f[k]} set={(v) => setF({ ...f, [k]: v })} errors={errors} />)}</Sheet>
 }
 
 const BOUNDS = { staleDays: [1, 365], alertDays: [0, 60], lockMinutes: [1, 60] } as const
@@ -119,7 +120,7 @@ function NumberSetting({ id, label, value, save }: { id: keyof typeof BOUNDS; la
   const [text, setText] = useState(String(value)), [min, max] = BOUNDS[id], n = Number(text), changed = text !== String(value), valid = /^\d+$/.test(text) && n >= min && n <= max
   return <form className="field number" noValidate onSubmit={(e) => { e.preventDefault(); if (changed && valid) save(n) }}><label htmlFor={id}>{label}</label>
     <span><input id={id} type="text" inputMode="numeric" maxLength={3} value={text} aria-invalid={!valid} aria-describedby={id + 'h'} onChange={(e) => setText(e.target.value.trim())} />{changed && <button className="cta small" disabled={!valid}>Enregistrer</button>}</span>
-    <small id={id + 'h'} className={valid ? '' : 'error'} aria-live="polite">{!valid ? `Indiquez un nombre entre ${min} et ${max}.` : changed ? `Pas encore enregistré. Valeur en vigueur : ${value}.` : 'Enregistré.'}</small></form>
+    <small id={id + 'h'} className={valid ? '' : 'error'} aria-live="polite">{!valid ? `Indiquez un nombre entre ${min} et ${max}.` : changed ? 'Pas encore enregistré.' : ''}</small></form>
 }
 /** Place prise par l'historique des fiches, et son allègement à la demande. */
 function HistorySize() {
@@ -127,7 +128,7 @@ function HistorySize() {
   const limit = new Date(Date.now() - 365 * 86_400_000).toISOString()
   const { total, removed, after } = useMemo(() => { const t = trimHistory(doc, limit.slice(0, 10)), size = (d: Doc) => new Blob([JSON.stringify(d)]).size; return { total: size(doc), removed: t.removed, after: size(t.doc) } }, [doc])
   const ko = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('fr-FR')} Ko`
-  return <Section title="Taille du budget"><p>{ko(total)} avant chiffrement, historique des modifications compris. {removed > 0 ? `L’historique contient ${removed} étape${removed > 1 ? 's' : ''} de plus d’un an qui peu${removed > 1 ? 'vent' : 't'} être retirée${removed > 1 ? 's' : ''}.` : 'Aucune étape d’historique de plus d’un an à retirer.'}</p>
+  return <Section title="Taille du budget"><p>{ko(total)} {removed > 0 ? `L’historique contient ${removed} étape${removed > 1 ? 's' : ''} de plus d’un an qui peu${removed > 1 ? 'vent' : 't'} être retirée${removed > 1 ? 's' : ''}.` : ''}</p>
     {removed > 0 && <button className="soft" onClick={async () => {
       if (!await ask(`Retirer définitivement ${removed} étape${removed > 1 ? 's' : ''} d’historique de plus d’un an ? Les montants, les soldes, la création et les trois dernières étapes de chaque fiche restent. Le budget passera de ${ko(total)} à ${ko(after)}.`, 'Alléger', true)) return
       const e = await mutate((d) => trimHistory(d, limit.slice(0, 10)).doc, 'Historique allégé.'); if (e) toast(Object.values(e)[0]!)
@@ -146,13 +147,13 @@ export function Currencies() {
   const { doc, today, show } = useApp()
   const s = doc.settings, { patch, num } = useSettings()
   const rates = live(doc.rates).sort((a, b) => b.date.localeCompare(a.date))
-  return <><div className="cols"><Converter /><Section title="Affichage des totaux"><p>Les opérations gardent toujours leur devise d’origine. Ces choix ne changent que les totaux affichés.</p>
+  return <><div className="cols"><Converter /><Section title="Affichage des totaux">
       <Pick label="Totaux affichés en" name="dc" value={s.displayCurrency} set={(v) => patch({ displayCurrency: v as Currency })} options={[['XOF', 'FCFA'], ['CAD', 'Dollar canadien']]} />
         <Pick label="Valorisation des totaux" name="val" value={s.valuation} set={(v) => patch({ valuation: v as Settings['valuation'] })} options={[['rapport', 'Dernier taux connu'], ['historique', 'Taux à la date de l’opération']]} />
     </Section></div>
     <Section title="Taux de change" action={<button className="soft" onClick={() => show(<RateForm />)}>+ Taux</button>}>
-      {rates.length ? rates.slice(0, 8).map((r) => <button className="line" key={r.id} onClick={() => show(<RateForm key={r.id} rate={r} />)}><span><b>1 $ CA = {r.xofPerCad.replace('.', ',')} FCFA</b><small>{showDate(r.date)} · {r.source}</small></span>{r === rates[0] && isStale(r, today, s.staleDays) && <em className="tag late">Périmé</em>}</button>) : <p>Aucun taux. Aucune valeur n’est supposée : saisissez un taux avec sa date et sa source.</p>}
-      <p>Relever le taux du jour sur un site de référence :</p><RateSites />
+      {rates.length ? rates.slice(0, 8).map((r) => <button className="line" key={r.id} onClick={() => show(<RateForm key={r.id} rate={r} />)}><span><b>1 $ CA = {r.xofPerCad.replace('.', ',')} FCFA</b><small>{showDate(r.date)} · {r.source}</small></span>{r === rates[0] && isStale(r, today, s.staleDays) && <em className="tag late">Périmé</em>}</button>) : <p>Aucun taux.</p>}
+      <RateSites />
       {num('Signaler un taux après (jours)', 'staleDays')}</Section>
   </>
 }
@@ -178,19 +179,20 @@ export function SettingsScreen() {
     (d) => c === 'CA' ? { ...d, categories: [...d.categories, ...canadaCategories().filter((x) => !d.categories.some((y) => y.id === x.id))] } : d)
   const trash = TRASH.flatMap(([n, l]) => (doc[n] as Base[]).filter((x) => x.deletedAt).map((x) => ({ n, l, x: x as Base & { title?: string; name?: string; reason?: string; month?: string; currency?: Currency } })))
   return <>
-    <Section title="Pays"><p>Changer de pays modifie l’affichage et les propositions, jamais vos opérations.</p>
+    <Section title="Pays">
       <div className="two"><Pick label="Contexte" name="country" value={s.country} set={country} options={[['CI', 'Côte d’Ivoire'], ['CA', 'Canada']]} />
         <Pick label="Fuseau horaire" name="tz" value={s.timezone} set={(v) => patch({ timezone: v })} options={Object.entries(TIMEZONES)} /></div>
     </Section>
     <Section title="Foyer" action={<button className="soft" onClick={() => show(<MemberForm />)}>+ Personne</button>}>{live(doc.members).map((m) => <button className="line" key={m.id} onClick={() => show(<MemberForm key={m.id} member={m} />)}><span><b>{m.name}</b><small>{m.common ? 'Opérations communes' : 'Membre'}</small></span></button>)}</Section>
-    {session.demo ? <Section title="Sauvegardes"><p>Indisponibles avec les données d’exemple. Quittez la découverte pour créer ou restaurer votre budget.</p></Section> : <Section title="Sauvegardes" action={<span className="actions"><button className="cta small" onClick={() => show(<ExportForm />)}>Exporter</button><button className="soft" onClick={() => show(<ImportForm />)}>Restaurer</button></span>}>
-      <p>{session.shared ? 'Le budget partagé est gardé chiffré sur le serveur, avec des copies sur cet appareil. Exportez tout de même une sauvegarde chaque mois : c’est la seule que vous maîtrisez entièrement.' : 'Vos données ne vivent que dans ce navigateur. Exportez une sauvegarde chaque semaine et gardez-la ailleurs : effacer les données du navigateur efface tout, copies automatiques comprises.'}</p>
-      <p><b>{lastBackup() ? `Dernière sauvegarde exportée depuis cet appareil : ${showDate(lastBackup()!)}.` : 'Aucune sauvegarde exportée depuis cet appareil.'}</b> Pour la reprendre ailleurs, ouvrez l’application sur l’autre appareil, créez ou ouvrez un budget, puis « Restaurer ».</p>
-      {held !== null && <p>{held ? 'Ce navigateur s’est engagé à ne pas effacer vos données pour libérer de la place.' : 'Ce navigateur peut effacer les données de l’application s’il manque de place : gardez une sauvegarde récente.'}</p>}
+    {session.demo ? <Section title="Sauvegardes"><p>Indisponibles avec les données d’exemple.</p></Section> : <Section title="Sauvegardes" action={<span className="actions"><button className="cta small" onClick={() => show(<ExportForm />)}>Exporter</button><button className="soft" onClick={() => show(<Reunite file />)}>Réunir</button><button className="soft" onClick={() => show(<ImportForm />)}>Restaurer</button></span>}>
+      {!session.shared && !session.offline && <p>Ce budget n’existe que dans ce navigateur : gardez une sauvegarde ailleurs.</p>}
+      <p><b>{lastBackup() ? `Dernière sauvegarde exportée depuis cet appareil : ${showDate(lastBackup()!)}.` : 'Aucune sauvegarde exportée depuis cet appareil.'}</b></p>
+      <p>« Réunir » ajoute les saisies d’une sauvegarde. « Restaurer » remplace tout.</p>
+      {held === false && <p>Ce navigateur peut effacer ces données s’il manque de place.</p>}
       {snaps.length > 0 && <details><summary>Copies automatiques ({snaps.length})</summary>{snaps.map((x) => <button className="line" key={x.id} onClick={() => show(<SnapshotForm key={x.id} snap={x} />)}><span><b>{new Date(x.savedAt).toLocaleString('fr-FR')}</b><small>{x.reason}</small></span></button>)}</details>}</Section>}
     <Section title="Sécurité et alertes" action={!session.demo && !session.offline && <button className="soft" onClick={() => show(<PassForm />)}>{session.shared ? 'Mot de passe' : 'Phrase secrète'}</button>}><div className="two">{num('Verrouiller après (minutes)', 'lockMinutes')}{num('Alerter avant l’échéance (jours)', 'alertDays')}</div>
       <Check label="Verrouiller dès que je quitte l’application" value={!!s.lockOnHide} set={(v) => void patch({ lockOnHide: v })} />
-      <p>Le mot de passe sera redemandé à chaque retour et une saisie non enregistrée sera perdue. Consulter un site de taux ou choisir un fichier depuis l’application ne verrouille pas.{(session.shared || session.offline) && ' Ce choix vaut pour tous les appareils du foyer.'}</p></Section>
+      </Section>
     {!session.demo && <HistorySize />}
     {trash.length > 0 && <Section title="Corbeille"><details><summary>{trash.length} fiche{trash.length > 1 ? 's' : ''}</summary>{trash.map(({ n, l, x }) => <div className="bill" key={x.id}><span className="line"><span><b>{x.title ?? x.name ?? x.reason ?? (x.month ? `Budget de ${showMonth(x.month).toLowerCase()} en ${LABEL[x.currency!]}` : l)}</b><small>{l} · supprimé le {new Date(x.deletedAt!).toLocaleDateString('fr-FR')}</small></span></span>
       <button className="soft" onClick={async () => { const e = await mutate((d, c) => restore(d, n, x.id, c), 'Fiche restaurée.'); if (e) toast(Object.values(e)[0]!) }}>Restaurer</button></div>)}</details></Section>}

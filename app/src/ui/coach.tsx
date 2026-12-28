@@ -21,12 +21,12 @@ export function CoachPanel() {
     <div><p>Du {showDate(c.week).slice(0, 5)} au {showDate(c.end).slice(0, 5)} · {f(c.spent)} dépensés cette semaine{c.usual !== null && `, ${f(c.usual)} par semaine en moyenne`}</p>
       {shown.length ? <ol>{shown.map((a) => { const Icon = ICON[a.tone]; return <li key={a.id} className={a.tone}><i aria-hidden><Icon /></i><div><b>{a.title}</b><p>{a.why}</p>
         <span className="actions"><button className="soft" onClick={() => act(a)}>{OPEN[a.view]}<ChevronRight /></button><button className="soft quiet" onClick={() => mark(a.id, true)}><Check />C’est fait<span className="sr"> : {a.title}</span></button></span></div></li> })}</ol>
-        : <p className="empty">{c.advice.length ? 'Tous les conseils de la semaine sont traités. La liste se renouvelle lundi.' : 'Rien à signaler cette semaine. Les conseils apparaissent dès que vos chiffres le justifient.'}</p>}
+        : <p className="empty">{c.advice.length ? 'Tous les conseils sont traités.' : 'Rien à signaler cette semaine.'}</p>}
       {open.length > 3 && <button className="soft quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir ${open.length - 3} autre${open.length > 4 ? 's' : ''} conseil${open.length > 4 ? 's' : ''}`}</button>}</div>
     <div className="dkforecast"><h3>Fin de mois au rythme réel</h3>{!p.ok ? <><p>{p.why}</p><p>Déjà payé : <b>{f(p.spent)}</b>. Charges connues restant à payer : <b>{f(p.committed)}</b>{p.late > 0 && `, dont ${f(p.late)} en retard`}.</p></> : <>
       <strong>{f(p.f.total)}</strong><small>de dépenses estimées{p.f.low !== null && p.f.high !== null && p.f.high > p.f.low ? `, entre ${f(p.f.low)} et ${f(p.f.high)}` : ''}</small>
       <Bar f={p.f} />
-      {p.f.income > 0 ? <p className={p.f.left < 0 ? 'error' : ''}>{p.f.left < 0 ? 'Il manquerait' : 'Il resterait'} <b>{f(Math.abs(p.f.left))}</b> sur {f(p.f.income)} de revenus{p.f.transfers !== 0 && ` et ${f(p.f.transfers)} de virements nets`}.</p> : <p>Aucun revenu prévu ni reçu ce mois-ci : le reste ne peut pas être calculé.</p>}
+      {p.f.income > 0 ? <p className={p.f.left < 0 ? 'error' : ''}>{p.f.left < 0 ? 'Il manquerait' : 'Il resterait'} <b>{f(Math.abs(p.f.left))}</b> sur {f(p.f.income)} de revenus{p.f.transfers !== 0 && ` et ${f(p.f.transfers)} de virements nets`}.</p> : <p>Aucun revenu ce mois-ci.</p>}
       {p.f.budget !== null && <p>{p.f.total > p.f.budget ? `${f(p.f.total - p.f.budget)} au-dessus du budget de ${f(p.f.budget)}.` : `Dans le budget de ${f(p.f.budget)}.`}</p>}
       <details><summary>Comment est-ce calculé ?</summary><p>{howForecast(p.f)}</p></details></>}</div></div></details></section>
 }
