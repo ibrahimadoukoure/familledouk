@@ -150,7 +150,7 @@ export function reunite(doc: Doc, other: Doc, choice: Choice, clock: Clock): Reu
     }
     for (const b of live(other.budgets)) if (!next.budgets.some((x) => x.id === b.id || (x.month === b.month && x.currency === b.currency))) {
       const lines = b.lines.map((l) => ({ ...l, categoryId: category(l.categoryId) })), unused = b.unused?.map(category)
-      next = { ...next, budgets: [...next.budgets, { ...b, lines, ...(unused ? { unused } : {}) }] }
+      next = { ...next, budgets: [...next.budgets, { ...b, lines, ...(unused ? { unused } : {}), ...(b.closed ? { closed: { released: b.closed.released.map(category) } } : {}) }] }
     }
   }
   for (const e of [...live(other.entries)].reverse()) {

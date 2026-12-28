@@ -5,12 +5,13 @@
 import { monthOf, showMonth, type ISODate, type Month } from './dates'
 import { InvalidError, remove, save, type Clock } from './commands'
 import { balance, live } from './engine'
-import { payDay, quickView } from './quick'
+import { closureOf, findBudget } from './budget'
+import { adoptBudget, monthBalance, payDay, quickView } from './quick'
 import type { Account, Doc, Transfer } from './types'
 
 export const CAGNOTTE = 'acc-cagnotte', SAVINGS = 'acc-epargne'
 export const closureId = (month: Month) => 'cloture-' + month
-export const closureOf = (doc: Doc, month: Month): Transfer | undefined => live(doc.transfers).find((t) => t.id === closureId(month))
+export { closureOf }
 /** Note posée quand le virement est retiré avec son salaire : il pourra revenir avec lui. */
 export const WITHDRAWN = 'Retiré avec le salaire.'
 
@@ -60,14 +61,29 @@ export function awaitingClosure(doc: Doc, month: Month, today: ISODate): number 
   return Math.max(0, Math.min(c.rests.filter((r) => !r.keep).reduce((n, r) => n + r.left, 0) - c.over, best))
 }
 
+/** Dépassement du budget total d'un mois pas encore clôturé, ou 0. */
+export function awaitingOver(doc: Doc, month: Month, today: ISODate): number {
+  const v = quickView(doc, month, today)
+  return v.currency !== 'XOF' || v.budget !== 'propre' || closureOf(doc, month) ? 0 : Math.max(0, -monthBalance(doc, v).left)
+}
+
+/** Un montant nul clôture sans rien verser : budget dépassé, ou argent laissé sur le compte. */
 export function closeMonth(doc: Doc, x: { month: Month; fromId: string; amount: number; released: string[] }, clock: Clock): Doc {
   if (x.month > monthOf(clock.today)) throw new InvalidError({ _: 'Ce mois n’a pas encore commencé.' })
   if (closureOf(doc, x.month)) throw new InvalidError({ _: 'Ce mois est déjà clôturé.' })
-  if (!Number.isSafeInteger(x.amount) || x.amount <= 0) throw new InvalidError({ _: 'Indiquez un montant supérieur à zéro.' })
+  if (!Number.isSafeInteger(x.amount) || x.amount < 0) throw new InvalidError({ _: 'Montant illisible.' })
+  if (!x.amount) {
+    const next = adoptBudget(doc, x.month, 'XOF', clock), b = findBudget(next, x.month, 'XOF')
+    if (!b) throw new InvalidError({ _: 'Ce mois n’a pas de budget à clôturer.' })
+    return save(next, 'budgets', { ...b, closed: { released: x.released } }, clock)
+  }
   if (x.amount > availableFor(doc, x.fromId, x.month, clock.today)) throw new InvalidError({ _: 'Ce compte n’a pas assez d’argent disponible pour ce montant.' })
   const date = payDay(x.month, clock.today)
   const next = ensureAccount(doc, CAGNOTTE, 'Cagnotte', x.month + '-01', clock)
   return put(next, 'transfers', { id: closureId(x.month), fromId: x.fromId, toId: CAGNOTTE, date, sent: x.amount, fees: 0, received: x.amount,
     rateSource: '', note: `Clôture de ${showMonth(x.month).toLowerCase()}`, released: x.released }, clock)
 }
-export const reopenMonth = (doc: Doc, month: Month, clock: Clock): Doc => remove(doc, 'transfers', closureId(month), clock)
+export function reopenMonth(doc: Doc, month: Month, clock: Clock): Doc {
+  const b = findBudget(doc, month, 'XOF'), open = b?.closed ? save(doc, 'budgets', (({ closed: _c, ...r }) => r)(b), clock) : doc
+  return live(open.transfers).some((t) => t.id === closureId(month)) ? remove(open, 'transfers', closureId(month), clock) : open
+}
