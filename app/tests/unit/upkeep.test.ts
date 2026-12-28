@@ -58,7 +58,7 @@ describe('Réception automatique', () => {
     const d = withPay({ auto: '2026-12-25' }), clock = at('2026-12-26'), a = receiveIncomes(d, clock).doc, b = receiveIncomes(d, clock).doc, m = merge(d, b, a, clock.now).doc
     expect(got(m)).toEqual(['2026-12-26']); expect(bank(m, clock.today)).toBe(1_000_000)
   })
-  it('prévient, avec le moyen d’annuler', () => { const n = upkeep(withPay({ auto: '2026-12-25' }), at('2026-12-26')).notes; expect(n).toHaveLength(2); expect(n[1]).toContain('décochez') })
+  it('prévient sans écrire le montant du salaire', () => { const n = upkeep(withPay({ auto: '2026-12-25' }), at('2026-12-26')).notes; expect(n.at(-1)).toContain('reçu le'); expect(n.at(-1)).not.toMatch(/FCFA/) })
   it('exige un compte', () => { expect(() => withPay({ auto: '2026-12-25', accountId: '' })).toThrow() })
 })
 

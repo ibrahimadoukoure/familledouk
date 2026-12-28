@@ -12,6 +12,7 @@ import { compact, ticks, useWidth } from './charts'
 import { CategoryIcon } from './icons'
 import { Scroll } from './kit'
 import { recall, remember } from '../services/remember'
+import { EyeButton } from './secret'
 import { useApp } from './state'
 
 type Mode = 'flux' | 'poste' | 'rythme'
@@ -38,7 +39,7 @@ export function Explorer({ span: start = 6 }: { span?: (typeof SPANS)[number] })
   const missing = flow.some((x) => x.missing)
 
   return <section className="card explorer" aria-label="Évolution">
-    <div className="sub"><h2>Évolution</h2><span className="exptools">{mode !== 'rythme' && <span className="mini" role="group" aria-label="Période">{SPANS.map((n) => <button key={n} aria-pressed={span === n} aria-label={n + ' mois'} onClick={() => setSpan(n)}>{n} mois</button>)}</span>}
+    <div className="sub"><h2>Évolution</h2><span className="exptools">{mode === 'flux' && <EyeButton />}{mode !== 'rythme' && <span className="mini" role="group" aria-label="Période">{SPANS.map((n) => <button key={n} aria-pressed={span === n} aria-label={n + ' mois'} onClick={() => setSpan(n)}>{n} mois</button>)}</span>}
       <button className="icon" aria-pressed={table} aria-label={table ? 'Voir le graphique' : 'Voir le tableau'} title={table ? 'Voir le graphique' : 'Voir le tableau'} onClick={() => setTable(!table)}>{table ? <ChartNoAxesColumn /> : <Table2 />}</button></span></div>
     <div className="switcher" role="group" aria-label="Type de graphique">{MODES.map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
     {mode === 'flux' && <Flux {...{ flow, c, month, setMonth, table }} />}
@@ -50,9 +51,9 @@ export function Explorer({ span: start = 6 }: { span?: (typeof SPANS)[number] })
 }
 
 interface Bar { value: number; className: string }
-interface Column { month: Month; bars: Bar[]; mark?: number | null; label: string; tip: ReactNode }
+export interface Column { month: Month; bars: Bar[]; mark?: number | null; label: string; tip: ReactNode }
 /** Barres par mois. Chaque colonne est un bouton ; le doigt peut glisser d'un mois à l'autre pour lire les valeurs. */
-function Columns({ cols, c, selected, onPick, average }: { cols: Column[]; c: Currency; selected: Month; onPick: (m: Month) => void; average?: number }) {
+export function Columns({ cols, c, selected, onPick, average }: { cols: Column[]; c: Currency; selected: Month; onPick: (m: Month) => void; average?: number }) {
   const [ref, w] = useWidth(), [on, setOn] = useState<number | null>(null)
   const H = 224, L = 46, T = 14, B = 26, t = ticks(0, Math.max(1, ...cols.flatMap((x) => [...x.bars.map((b) => b.value), x.mark ?? 0])))
   const top = t.at(-1)!, y = (v: number) => T + (H - T - B) * (1 - Math.max(0, v) / top), band = (w - L) / cols.length, n = cols[0]!.bars.length, bar = Math.min(n > 1 ? 24 : 38, (band - 10) / n - 2)
@@ -82,14 +83,18 @@ function Columns({ cols, c, selected, onPick, average }: { cols: Column[]; c: Cu
 const TIP = 256
 const Tip = ({ x, w, off, children }: { x: number; w: number; off: number; children: ReactNode }) => <div className="tip" aria-hidden
   style={w < 2 * (TIP + off) ? { width: TIP, bottom: '100%', left: Math.max(0, Math.min(w - TIP, x - TIP / 2)) } : { top: 0, ...(x < w / 2 ? { left: x + off } : { right: w - x + off }) }}>{children}</div>
-const TipLine = ({ k, l, v }: { k?: string; l: string; v: string }) => <span>{k && <i className={'key ' + k} />}{l}<strong>{v}</strong></span>
-const Grid = ({ head, rows }: { head: string[]; rows: (string | number)[][] }) => <Scroll label={'Tableau : ' + head.join(', ')}><table><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r[0]}>{r.map((x, i) => <td key={i}>{x}</td>)}</tr>)}</tbody></table></Scroll>
+export const TipLine = ({ k, l, v }: { k?: string; l: string; v: string }) => <span>{k && <i className={'key ' + k} />}{l}<strong>{v}</strong></span>
+export const Grid = ({ head, rows }: { head: string[]; rows: (string | number)[][] }) => <Scroll label={'Tableau : ' + head.join(', ')}><table><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r[0]}>{r.map((x, i) => <td key={i}>{x}</td>)}</tr>)}</tbody></table></Scroll>
 const Fact = ({ k, l, v, s }: { k?: string; l: string; v: string; s: string }) => <div><span>{k && <i className={'key ' + k} />}{l}</span><b>{v}</b><small>{s}</small></div>
 
 function Flux({ flow, c, month, setMonth, table }: { flow: MonthFlow[]; c: Currency; month: Month; setMonth: (m: Month) => void; table: boolean }) {
-  const { doc, today } = useApp(), f = (n: number) => format(n, c)
+  const { doc, today, hidden } = useApp(), f = (n: number) => format(n, c)
   const [a, b] = useMemo(() => monthFlows(doc, [month, addMonths(month, -1)], today), [doc, month, today]) as [MonthFlow, MonthFlow]
   const than = (n: number, old: number) => (b.received + b.spent ? `${gap(n - old, c)} qu’en ${showMonth(b.month).split(' ')[0]!.toLowerCase()}` : 'Pas de mois précédent')
+  // Revenus et épargne masqués : seules les dépenses sont tracées, le graphique ne laisse donc rien deviner.
+  if (hidden) return table ? <Grid head={['Mois', 'Dépensé']} rows={flow.map((x) => [showMonth(x.month), f(x.spent)])} />
+    : <><Columns {...{ c, onPick: setMonth, selected: month }} cols={flow.map((x) => ({ month: x.month, bars: [{ value: x.spent, className: 'bar-out' }], label: `${showMonth(x.month)} : dépensé ${f(x.spent)}. Afficher ce mois`, tip: <TipLine k="out" l="Dépensé" v={f(x.spent)} /> }))} />
+      <div className="facts" aria-live="polite"><Fact k="out" l="Dépensé" v={f(a.spent)} s={than(a.spent, b.spent)} /></div></>
   if (table) return <Grid head={['Mois', 'Encaissé', 'Dépensé', 'Écart', 'Mis de côté']} rows={flow.map((x) => [showMonth(x.month), f(x.received), f(x.spent), f(x.received - x.spent), f(x.saved)])} />
   return <><Columns {...{ c, onPick: setMonth, selected: month }} cols={flow.map((x) => ({ month: x.month, bars: [{ value: x.received, className: 'bar-in' }, { value: x.spent, className: 'bar-out' }],
     label: `${showMonth(x.month)} : encaissé ${f(x.received)}, dépensé ${f(x.spent)}. Afficher ce mois`, tip: <><TipLine k="in" l="Encaissé" v={f(x.received)} /><TipLine k="out" l="Dépensé" v={f(x.spent)} /><TipLine l="Écart" v={f(x.received - x.spent)} /></> }))} />

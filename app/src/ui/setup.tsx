@@ -1,12 +1,10 @@
 /** Mise en route : salaires et charges habituelles réglés en une seule fenêtre. */
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
-import { format, parseAmount, toInput, type Currency } from '../domain/money'
+import { parseAmount, toInput, type Currency } from '../domain/money'
 import { addMonths, monthOf } from '../domain/dates'
 import { live, SALARY } from '../domain/engine'
-import { InvalidError, save } from '../domain/commands'
-import { amountAt, changeAmount } from '../domain/recurring'
-import { autoSalaries, manualSalaries } from '../domain/upkeep'
+import { InvalidError, save, setSettings } from '../domain/commands'
+import { changeAmount } from '../domain/recurring'
 import type { Errors } from '../domain/types'
 import { accountOptions, Amount, Check, Pick, Sheet, Text, useSubmit } from './kit'
 import { CategoryIcon } from './icons'
@@ -31,7 +29,7 @@ export function SalaryForm() {
     const amounts = filled.map((r) => read(r.amount, cur(r), 'amount-' + r.m.id, e))
     guard(e)
     return filled.reduce((acc, r, i) => save(acc, 'recurring', r.old ? { ...r.old, ...changeAmount(r.old, amounts[i]!, monthOf(today) + '-01'), accountId: r.accountId, auto: r.auto ? r.old.auto ?? today : undefined }
-      : { kind: 'revenu', title: `Salaire ${r.m.name}`, amount: amounts[i]!, currency: cur(r), categoryId: SALARY, memberId: r.m.id, accountId: r.accountId, method: 'Virement', frequency: 'mensuel', every: 1, unit: 'mois', start: r.date, nature: 'fixe', obligatory: false, skipped: [], archived: false, note: '', ...(r.auto ? { auto: today } : {}) }, c), d)
+      : { kind: 'revenu', title: `Salaire ${r.m.name}`, amount: amounts[i]!, currency: cur(r), categoryId: SALARY, memberId: r.m.id, accountId: r.accountId, method: 'Virement', frequency: 'mensuel', every: 1, unit: 'mois', start: r.date, nature: 'fixe', obligatory: false, skipped: [], archived: false, note: '', ...(r.auto ? { auto: today } : {}) }, c), setSettings(d, { salaryStart: true }))
   }, 'Salaires enregistrés. Ils reviennent chaque mois.')}>
     {rows.map((r, i) => <fieldset className="block" key={r.m.id}><legend>{r.m.name}</legend>
       <div className="two"><Amount label="Salaire net" name={'amount-' + r.m.id} currency={cur(r)} value={r.amount} set={(v) => patch(i, { amount: v })} errors={errors} />
@@ -39,21 +37,6 @@ export function SalaryForm() {
       <Pick label="Versé sur" name={'account-' + r.m.id} value={r.accountId} set={(v) => patch(i, { accountId: v })} empty={accounts.length ? undefined : 'Aucun compte'} options={r.old ? accounts.filter(([id]) => doc.accounts.find((a) => a.id === id)!.currency === r.old!.currency) : accounts} />
       <Check label="Reçu automatiquement le jour de la paie" value={r.auto} set={(v) => patch(i, { auto: v })} /></fieldset>)}
   </Sheet>
-}
-
-/** Salaires permanents : ce qui revient chaque mois, d'un coup d'œil, sur « Mon mois ». */
-export function Permanent() {
-  const { doc, today, show, mutate } = useApp()
-  const list = live(doc.recurring).filter((r) => r.kind === 'revenu' && r.categoryId === SALARY && !r.archived && (!r.end || r.end >= today)), manual = manualSalaries(doc)
-  const missing = live(doc.members).filter((m) => !m.common && !list.some((r) => r.memberId === m.id))
-  const edit = () => show(<SalaryForm />)
-  if (!list.length) return <button className="dkshortcut" onClick={edit}><span>Ajouter nos salaires fixes</span><ChevronRight /></button>
-  // Tout est réglé : une ligne suffit.
-  if (!manual.length && !missing.length) return <button className="dkshortcut dkfixed" onClick={edit}><span>Salaires de chaque mois<small>{list.map((r) => format(amountAt(r, today), r.currency)).join(' et ')}</small></span><ChevronRight /></button>
-  return <div className="note dkfixed"><p><b>Salaires de chaque mois</b></p>
-    {list.map((r) => <p key={r.id}>{r.title} : <b>{format(amountAt(r, today), r.currency)}</b><small>Le {Number(r.start.slice(8))} du mois · {r.auto ? 'automatique' : 'à confirmer'}</small></p>)}
-    {missing.map((m) => <p key={m.id}>Salaire {m.name} : à indiquer</p>)}
-    <span className="actions">{manual.length > 0 && <button className="cta small" onClick={() => void mutate((d, c) => autoSalaries(d, c), 'Salaires comptés automatiquement chaque mois, à la date de paie.')}>Recevoir automatiquement</button>}<button className="soft" onClick={edit}>{missing.length ? 'Compléter' : 'Modifier'} les salaires</button></span></div>
 }
 
 const USUAL = ['logement', 'electricite', 'eau', 'menage', 'internet', 'telephone', 'loisirs', 'education', 'assurances', 'abonnements'].map((x) => 'cat-' + x)

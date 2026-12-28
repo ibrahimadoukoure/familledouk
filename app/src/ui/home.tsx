@@ -12,6 +12,7 @@ import { Disputes } from './disputes'
 import { alerts, atClose, BillLine, Empty, PlannedLine, Ranking, RateNote, Section, Tile } from './parts'
 import { GoalLine } from './projects'
 import { ChargesForm, SalaryForm } from './setup'
+import { EyeButton, Secret, Veil } from './secret'
 import { Total, useApp } from './state'
 
 const HIDDEN = 'douk-etapes-masquees'
@@ -46,9 +47,9 @@ export function Home() {
   const next = [...v.bills.filter((b) => b.kind === 'depense').map((e) => ({ d: dueOf(e), n: <BillLine key={e.id} e={e} /> })), ...v.planned.filter((p) => p.recurring.kind === 'depense').map((p) => ({ d: p.date, n: <PlannedLine key={p.recurring.id + p.date} p={p} /> }))].sort((a, b) => a.d.localeCompare(b.d))
   return <>
     <Disputes /><Steps />
-    <div className="board"><section className="hero"><div className="figures"><div><span>Trésorerie {current ? 'aujourd’hui' : month > now ? 'à ce jour' : 'fin de mois'}</span><strong className="big"><Total v={v.treasury} /></strong></div>
-      <dl>{v.projection && <div><dt>Fin de mois estimée</dt><dd><Total v={v.projection} /></dd></div>}<div><dt>Reste à vivre constaté</dt><dd><Total v={v.livingActual} /></dd></div></dl></div>
-      {series && <TreasuryLine points={series.points} currency={doc.settings.displayCurrency} />}
+    <div className="board"><section className="hero"><div className="figures"><div><span>Trésorerie {current ? 'aujourd’hui' : month > now ? 'à ce jour' : 'fin de mois'}</span><strong className="big"><Secret><Total v={v.treasury} /></Secret></strong></div><EyeButton />
+      <dl>{v.projection && <div><dt>Fin de mois estimée</dt><dd><Secret><Total v={v.projection} /></Secret></dd></div>}<div><dt>Reste à vivre constaté</dt><dd><Secret><Total v={v.livingActual} /></Secret></dd></div></dl></div>
+      {series && <Veil><TreasuryLine points={series.points} currency={doc.settings.displayCurrency} /></Veil>}
       {series && series.missing.length > 0 && <p>La courbe exclut les comptes en {series.missing.map((c) => LABEL[c]).join(', ')}, faute de taux.</p>}</section>
       <div className="side-col"><div className="quick">
         <button onClick={() => show(<EntryForm key="d" kind="depense" />)}><i className="out"><BanknoteArrowUp /></i>Dépense</button><button onClick={() => show(<EntryForm key="r" kind="revenu" />)}><i className="in"><BanknoteArrowDown /></i>Revenu</button>
@@ -59,15 +60,15 @@ export function Home() {
     <div className="tiles"><Tile name="Revenus encaissés" v={v.received} /><Tile name="Dépenses payées" v={v.spent} /><Tile name="Factures impayées" v={v.unpaid} tone="soon" extra={atClose(v, month)} /><Tile name="Capacité d’épargne" v={v.savingCapacity} tone="soon" /></div>
     <details className="more"><summary>Tous les indicateurs du mois</summary><div className="tiles">
       <Tile name="Revenus attendus" v={v.expected} tone="soon" /><Tile name="Charges prévues" v={v.upcoming} tone="soon" /><Tile name="Reste à vivre prévu" v={v.livingForecast} tone="soon" />
-      <Tile name="Épargne du mois" v={v.saved} extra={v.savingRate === null ? 'Taux non calculable' : `${String(v.savingRate).replace('.', ',')} % des revenus encaissés`} /></div></details>
+      <Tile name="Épargne du mois" v={v.saved} extra={v.savingRate === null ? 'Taux non calculable' : <Secret>{String(v.savingRate).replace('.', ',')} % des revenus encaissés</Secret>} /></div></details>
     <div className="cols">
       <Section title="Où part l’argent" action={<button className="soft" onClick={() => go('bilan')}>Bilan</button>}><Ranking kind="depense" period={month} max={6} /></Section>
       <Section title="Budget du mois" action={<button className="soft" onClick={() => go('budget')}>Ouvrir</button>}>{budgets.length ? budgets.map(({ c, v: b }) => { const days = current ? daysBetween(today, lastDay(month)) + 1 : 0; return <div className="bar" key={c}><span>Dépensé <b>{format(b.actual, c)}</b> sur {format(b.revised, c)}</span><progress max={b.revised || 1} value={Math.max(0, b.actual)} className={b.left < 0 ? 'over' : ''} aria-label={'Budget ' + LABEL[c]} /><small className={b.left < 0 ? 'error' : ''}>{b.left < 0 ? 'Dépassement' : 'Reste'} {format(Math.abs(b.left), c)}{b.left > 0 && days > 0 && `, soit ${format(Math.floor(b.left / days), c)} par jour`}</small>
         {b.rows.some((r) => r.left !== 0 && r.actual * 100 >= r.revised * 85 && r.actual > 0) && <h3>Enveloppes à surveiller</h3>}{b.rows.filter((r) => r.left !== 0 && r.actual * 100 >= r.revised * 85 && r.actual > 0).slice(0, 4).map((r) => <button key={r.categoryId} className="line" onClick={() => go('journal', { categoryId: r.categoryId, paidIn: month })}><span>{doc.categories.find((x) => x.id === r.categoryId)?.name}</span><strong className={r.left < 0 ? 'error' : ''}>{r.left < 0 ? 'dépassé de ' : 'reste '}{format(Math.abs(r.left), c)}</strong></button>)}</div> }) : <><Empty>Aucun budget pour ce mois.</Empty>{month >= now && <button className="cta wide" onClick={() => show(<BudgetForm month={month} currency={doc.settings.country === 'CA' ? 'CAD' : 'XOF'} />)}>Établir le budget</button>}</>}</Section>
-      <Section title="Entrées et sorties sur six mois">{sum(six.map((x) => x.received + x.spent)) ? <><FlowBars rows={six} currency={doc.settings.displayCurrency} selected={month} onPick={setMonth} /></> : <Empty>Le graphique apparaîtra avec vos premières opérations.</Empty>}</Section>
+      <Section title="Entrées et sorties sur six mois">{sum(six.map((x) => x.received + x.spent)) ? <><Veil><FlowBars rows={six} currency={doc.settings.displayCurrency} selected={month} onPick={setMonth} /></Veil></> : <Empty>Le graphique apparaîtra avec vos premières opérations.</Empty>}</Section>
       <Section title="Prochaines charges" action={<button className="soft" onClick={() => go('charges')}>Tout voir</button>}>{next.length ? next.slice(0, 5).map((x) => x.n) : <Empty>Rien à payer sur {showMonth(month).toLowerCase()}.</Empty>}</Section>
       <Section title="Épargne et projets" className="span" action={<button className="soft" onClick={() => go('projets')}>Gérer</button>}>
-        <div className="pairs"><div><small>Épargne</small><b><Total v={v.savings} /></b></div><div><small>Placements, capital</small><b><Total v={v.investments} /></b></div></div>
+        <div className="pairs"><div><small>Épargne</small><b><Secret><Total v={v.savings} /></Secret></b></div><div><small>Placements, capital</small><b><Secret><Total v={v.investments} /></Secret></b></div></div>
         <div className="goals">{goals.slice(0, 4).map((g) => <GoalLine key={g.id} g={g} />)}</div></Section>
     </div></>
 }

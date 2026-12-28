@@ -93,9 +93,9 @@ export const Scroll = ({ label, children }: { label: string; children: ReactNode
 export function useSubmit() {
   const { mutate, close } = useApp()
   const [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
-  const run = async (fn: Parameters<typeof mutate>[0], done: string, after: () => void = close) => {
+  const run = async (fn: Parameters<typeof mutate>[0], done: string, after: () => void = close, undo?: () => void) => {
     setBusy(true)
-    const e = await mutate(fn, done)
+    const e = await mutate(fn, done, undefined, undo)
     setBusy(false)
     if (e) setErrors({ ...e }); else after()
   }

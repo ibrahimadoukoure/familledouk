@@ -61,12 +61,12 @@ describe('Mon mois', () => {
     d = pay(d, 'cat-eau', 15_000)
     expect(quickView(d, M, D.today).budget).toBe('propre'); expect(d.budgets).toHaveLength(2)
   })
-  it('solde et prévision : virement vers l’épargne déduit, revenu supérieur au prévu pris en compte', () => {
+  it('solde et prévision : un virement vers l’épargne n’est pas une dépense, revenu supérieur au prévu pris en compte', () => {
     let d = budget(home(), [['cat-eau', 15_000]], M, 100_000)
     d = save(d, 'entries', entry({ kind: 'revenu', categoryId: 'rev-1', amount: 120_000, payments: [payment(120_000)] }), D)
     d = save(d, 'transfers', transfer({ sent: 40_000, received: 40_000 }), D)
     const v = quickView(d, M, D.today)
-    expect(v.balance).toBe(80_000); expect(v.forecast).toBe(120_000 - 15_000 - 40_000)
+    expect(v.balance).toBe(120_000); expect(v.forecast).toBe(120_000 - 15_000 - 40_000)
   })
   it('dépense non prévue : motif obligatoire, comptée une fois', () => {
     const x = { month: M, amount: 9_000, accountId: 'courant', date: D.today, categoryId: 'cat-imprevus' }

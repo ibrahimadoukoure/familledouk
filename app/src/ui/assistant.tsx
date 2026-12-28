@@ -5,6 +5,8 @@ import { format, LABEL, parseAmount, toInput, type Currency } from '../domain/mo
 import { lastDay, monthOf, showDate } from '../domain/dates'
 import { live } from '../domain/engine'
 import { reply, type Draft, type Talk } from '../domain/assistant'
+import { isPrivate, maskReply } from '../domain/mask'
+import { EyeButton } from './secret'
 import { envelopeOf, lineOf, quickPay, quickUndo, undoBatch } from '../domain/quick'
 import { planReceipt, savePart, type Kept, type Scan } from '../domain/scan'
 import { setSettings } from '../domain/commands'
@@ -25,7 +27,7 @@ type Pending = Draft & { from: 'texte' | 'reçu'; others?: number[]; note?: stri
   was?: string }
 
 export function Assistant({ account }: { account: string }) {
-  const { doc, month, today, mutate, toast, show, session } = useApp(), home = doc.settings.displayCurrency, unit = LABEL[home]
+  const { doc, month, today, mutate, toast, show, session, hidden } = useApp(), home = doc.settings.displayCurrency, unit = LABEL[home]
   const [text, setText] = useState(''), [log, setLog] = useState<Exchange[]>([]), [drafts, setDrafts] = useState<Pending[]>([]), [note, setNote] = useState(''), [busy, setBusy] = useState('')
   const [photo, setPhoto] = useState<{ file: File; raw: string; other: Currency | null } | null>(null)
   /** Articles à classer un par un, avant l'enregistrement ou pour reprendre un reçu déjà rangé. */
@@ -35,7 +37,7 @@ export function Assistant({ account }: { account: string }) {
   const mic = useRef<ReturnType<typeof listen> | null>(null), alive = useRef(true), file = useRef<HTMLInputElement>(null), camera = useRef<HTMLInputElement>(null), phone = matchMedia('(pointer: coarse)').matches
   useEffect(() => { alive.current = true; return () => { alive.current = false; mic.current?.cancel() } }, [])
   // Les réponses affichées suivent le budget : elles sont recalculées dès qu'il change.
-  const answers = useMemo(() => log.map((x) => ({ ...x, r: reply(doc, x.q, x.month, today, x.before) })), [log, doc, today])
+  const answers = useMemo(() => log.map((x) => { const r = reply(doc, x.q, x.month, today, x.before); return { ...x, private: isPrivate([r.head, ...r.items].join(' ')), r: hidden ? { ...r, ...maskReply(r.head, r.items) } : r } }), [log, doc, today, hidden])
   const last = answers[0]
 
   const send = (q: string) => {
@@ -130,7 +132,7 @@ export function Assistant({ account }: { account: string }) {
       done={(parts) => { setSorting(null); setKept({ parts, notes: [] }) }} cancel={() => { setSorting(null); setPhoto(null) }} />}
     {drafts[0] && <Review key={`${drafts.length}|${drafts[0].label}|${drafts[0].amount}`} draft={drafts[0]} left={drafts.length} account={account} skip={next} done={next} mutate={mutate} toast={toast} />}
     {!drafts.length && !photo && <>
-      {last && <div className="dktip" aria-live="polite"><small>{last.q}</small><b>{last.r.head}</b>{last.r.items.map((x, i) => <p key={i}>{x}</p>)}{last.r.foot && <small>{last.r.foot}</small>}
+      {last && <div className="dktip" aria-live="polite"><small>{last.q}</small><div className="withEye"><b>{last.r.head}</b>{last.private && <EyeButton />}</div>{last.r.items.map((x, i) => <p key={i}>{x}</p>)}{last.r.foot && <small>{last.r.foot}</small>}
         {last.r.beyond && <button className="soft" onClick={() => show(<DossierForm question={last.q} />)}>Préparer un dossier pour une IA</button>}
         {last.r.talk && ['spent', 'compare', 'top', 'income', 'salary', 'balance'].includes(last.r.talk.mode) && last.r.talk.months.length === 1 && <span className="actions"><button className="soft" onClick={() => send('Et le mois dernier ?')}>Et le mois dernier ?</button></span>}</div>}
       <div className="dkpills">{CHIPS.map((q) => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>

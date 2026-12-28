@@ -29,10 +29,11 @@ export const openLeft = (l: QuickLine) => (l.settled ? 0 : Math.max(0, l.left))
 export const isDone = (l: QuickLine) => l.planned > 0 && (l.left <= 0 || !!l.settled)
 export interface QuickView {
   currency: Currency
+  /** `transfers` : ce que les virements ont ajouté aux comptes courants du mois. `balance` : revenus − dépenses ; un virement interne n'y compte pas. */
   received: number; spent: number; transfers: number; balance: number
   /** Revenus retenus pour la prévision : le plus élevé entre ceux du budget et la somme des encaissés et des revenus réguliers encore attendus. */
   income: number
-  /** Revenus − dépenses payées − enveloppes encore ouvertes − charges dues qu'elles ne couvrent pas + virements nets. Null sans budget : aucune prévision n'est inventée. */
+  /** Revenus − dépenses payées − enveloppes encore ouvertes − charges dues qu'elles ne couvrent pas − ce qui est déjà parti à l'épargne. Null sans budget : aucune prévision n'est inventée. */
   forecast: number | null
   /** « repris » : enveloppes du dernier budget, tant que le mois n'a pas le sien. */
   budget: 'propre' | 'repris' | null
@@ -101,14 +102,11 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
     ...pending(doc, month + '-01', lastDay(month)).filter((o) => o.recurring.kind === 'revenu' && o.recurring.currency === currency).map((o) => o.amount),
     ...live(doc.entries).filter((e) => e.kind === 'revenu' && e.currency === currency && monthOf(dueOf(e)) === month).map(remaining)])
   const income = Math.max(budget?.income.revised ?? 0, received + awaited)
-  // Salaire destiné à l'épargne et pas encore reçu : il ne financera pas les dépenses.
-  const rule = doc.settings.autoSave
-  const toSave = currency === 'XOF' && rule && month >= monthOf(today) ? sum(salaries.filter((s) => s.memberId === rule.memberId).map(openLeft)) : 0
   // Mois clôturé : les restes mis dans la Cagnotte ne sont plus réservés.
   const released = new Set(currency === 'XOF' ? doc.transfers.find((t) => t.id === 'cloture-' + month && !t.deletedAt)?.released : [])
   return {
-    currency, received, spent, transfers, balance: received - spent + transfers, income,
-    forecast: budget ? income - spent - sum(lines.map((l) => (released.has(l.categoryId) ? l.due ?? 0 : openLeft(l)))) - owed.extra + transfers - toSave : null,
+    currency, received, spent, transfers, balance: received - spent, income,
+    forecast: budget ? income - spent - sum(lines.map((l) => (released.has(l.categoryId) ? l.due ?? 0 : openLeft(l)))) - owed.extra + transfers : null,
     reserved: owed.extra, doubt: owed.doubt, uncovered: owed.outside,
     budget: budget ? (own ? 'propre' : 'repris') : null, planned: view.revised, salaries, lines, outside: view.outside,
     unplanned: [...extra].map(([id, amount]) => ({ id, amount, title: entries.get(id)!.title, categoryId: entries.get(id)!.categoryId })),

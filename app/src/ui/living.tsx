@@ -1,4 +1,5 @@
 /** Coût de la vie : le budget du foyer face aux repères publiés pour la Côte d'Ivoire ou le Canada. */
+import { Secret } from './secret'
 import { useMemo, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { format, type Currency } from '../domain/money'
@@ -22,7 +23,7 @@ export function LivingCost() {
   const f = (n: number) => format(n, v.currency), top = Math.max(...v.rows.map((r) => Math.max(r.share, r.ref ?? 0)), 1), e = elsewhere(doc, v.spent, v.currency, today)
   const food = v.rows.find((r) => r.group === 'alimentation')!, price = PRICES[country]
   return <div className="living">{pick}
-    <p>{v.months.length > 1 || v.months[0] !== today.slice(0, 7) ? `Moyenne mensuelle de ${v.months.map((m) => showMonth(m).toLowerCase()).reverse().join(', ')}` : 'Mois en cours, incomplet'} : <b>{f(v.spent)}</b> de dépenses pour {f(v.income)} de revenus.{v.missing && ' Les montants sans taux de change n’y sont pas.'}</p>
+    <p>{v.months.length > 1 || v.months[0] !== today.slice(0, 7) ? `Moyenne mensuelle de ${v.months.map((m) => showMonth(m).toLowerCase()).reverse().join(', ')}` : 'Mois en cours, incomplet'} : <b>{f(v.spent)}</b> de dépenses pour <Secret>{f(v.income)}</Secret> de revenus.{v.missing && ' Les montants sans taux de change n’y sont pas.'}</p>
     {outdated(today) && <p className="note">Ces repères ont été relevés le {showDate(CHECKED)}. Ils ont plus d’un an : consultez les sources pour des valeurs récentes.</p>}
     <div className="cols">
       <Section title="Votre budget par poste">
@@ -32,7 +33,7 @@ export function LivingCost() {
       <Section title="Effet de la hausse des prix"><p>Environ <b>{f(v.dearer)}</b> de plus par mois dans un an, au rythme des douze derniers mois publiés.</p>
         <table><thead><tr><th>Poste</th><th>Hausse sur un an</th><th>Pour vous, par mois</th></tr></thead><tbody>{v.rows.filter((r) => r.amount > 0).map((r) => <tr key={r.group}><td>{GROUPS[r.group]}</td><td>{r.rise === null ? `${pct(price.all)} (ensemble)` : pct(r.rise)}</td><td>{f(Math.round((r.amount * (r.rise ?? price.all)) / 1000))}</td></tr>)}</tbody></table>
         <Cite s={country === 'CA' ? SOURCES.ipc : SOURCES.ihpc} /></Section>
-      <Section title={country === 'CA' ? 'Logement abordable' : 'Poids de l’alimentation'}>{country === 'CA' ? <>{v.housing ? <p>Logement, eau et énergie absorbent <b>{pct(v.housing.share)}</b> de vos revenus. {v.housing.ok ? `C’est sous le seuil canadien de ${HOUSING_LIMIT} %.` : `C’est au-dessus du seuil canadien de ${HOUSING_LIMIT} %, au-delà duquel un logement n’est plus considéré comme abordable.`}</p> : <p>Aucun revenu enregistré : la part du logement ne peut pas être calculée.</p>}
+      <Section title={country === 'CA' ? 'Logement abordable' : 'Poids de l’alimentation'}>{country === 'CA' ? <>{v.housing ? <p>Logement, eau et énergie absorbent <b><Secret>{pct(v.housing.share)}</Secret></b> de vos revenus. {v.housing.ok ? `C’est sous le seuil canadien de ${HOUSING_LIMIT} %.` : `C’est au-dessus du seuil canadien de ${HOUSING_LIMIT} %, au-delà duquel un logement n’est plus considéré comme abordable.`}</p> : <p>Aucun revenu enregistré : la part du logement ne peut pas être calculée.</p>}
           <p>Seuil calculé sur le revenu avant impôt.</p><Cite s={SOURCES.schl} /></>
         : <><p>L’alimentation représente <b>{pct(food.share)}</b> de vos dépenses, contre 46,3 % chez les ménages ivoiriens non pauvres.</p><Cite s={SOURCES.ehcvm} /></>}</Section>
       <Section title={`Le même niveau de vie ${other === 'CA' ? 'au Canada' : 'en Côte d’Ivoire'}`}><>

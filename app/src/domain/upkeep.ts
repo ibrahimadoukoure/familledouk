@@ -8,6 +8,8 @@ import { InvalidError, save, setSettings, type Clock } from './commands'
 import { FIRST_NAMES } from './defaults'
 import { live, SALARY } from './engine'
 import { entryFrom, pending, type Planned } from './recurring'
+import { stopAutoSave } from './savings'
+import { awaitsSchool, correctSchool, SCHOOL_AMOUNT } from './school'
 import { addHealth, awaitsHealth, HEALTH_START } from './start'
 import type { Doc } from './types'
 
@@ -49,8 +51,8 @@ export function receiveIncomes(doc: Doc, clock: Clock): { doc: Doc; notes: strin
     const r = o.recurring, batch = crypto.randomUUID()
     try {
       next = save(next, 'entries', { ...entryFrom(o), quick: batch, note: 'Compté automatiquement à la date de paie.',
-        payments: [{ id: crypto.randomUUID(), date: o.date, accountId: r.accountId, amount: o.amount, accountAmount: o.amount, method: r.method || 'Virement', quick: batch }] }, clock)
-      notes.push(`${r.title} : ${format(o.amount, r.currency)} comptés comme reçus le ${showDate(o.date)} sur ${doc.accounts.find((a) => a.id === r.accountId)!.name}.`)
+        payments: [{ id: `paie-${r.id}-${o.date}`, date: o.date, accountId: r.accountId, amount: o.amount, accountAmount: o.amount, method: r.method || 'Virement', quick: batch }] }, clock)
+      notes.push(`${r.title} reçu le ${showDate(o.date)} sur ${doc.accounts.find((a) => a.id === r.accountId)!.name}.`)
     } catch (e) { if (!(e instanceof InvalidError)) throw e }
   }
   return { doc: next, notes }
@@ -61,11 +63,20 @@ export const manualSalaries = (doc: Doc) => live(doc.recurring).filter((r) => r.
 /** Les compte comme reçus chaque mois, à partir d'aujourd'hui : une paie passée et non confirmée n'est pas ajoutée d'office. */
 export const autoSalaries = (doc: Doc, clock: Clock): Doc => manualSalaries(doc).reduce((d, r) => save(d, 'recurring', { ...r, auto: clock.today }, clock), doc)
 
-export const awaitsUpkeep = (doc: Doc, today: ISODate) => awaitsHealth(doc) || awaitsNames(doc) || dueIncomes(doc, today).length > 0
+/** Une seule fois : plus aucune validation à la main, les salaires réglés avec un compte sont reçus au jour de paie. */
+const readySalaries = (doc: Doc) => (doc.settings.salaryStart ? [] : manualSalaries(doc).filter((r) => live(doc.accounts).some((a) => a.id === r.accountId && !a.archived)))
+const startSalaries = (doc: Doc, clock: Clock): Doc => {
+  const list = readySalaries(doc)
+  return list.length ? setSettings(list.reduce((d, r) => save(d, 'recurring', { ...r, auto: clock.today }, clock), doc), { salaryStart: true }) : doc
+}
+
+export const awaitsUpkeep = (doc: Doc, today: ISODate) => awaitsHealth(doc) || awaitsNames(doc) || awaitsSchool(doc, today) || !!doc.settings.autoSave || readySalaries(doc).length > 0 || dueIncomes(doc, today).length > 0
 
 export function upkeep(doc: Doc, clock: Clock): { doc: Doc; notes: string[] } {
-  const health = addHealth(doc, clock), named = addNames(health.doc, clock), paid = receiveIncomes(named, clock)
+  const health = addHealth(doc, clock), school = correctSchool(addNames(health.doc, clock), clock)
+  const paid = receiveIncomes(startSalaries(stopAutoSave(school.doc), clock), clock)
   return { doc: paid.doc, notes: [
-    ...(health.added ? [`Santé : ${format(HEALTH_START, 'XOF')} par mois ajoutés aux dépenses prévues. Modifiez ou retirez ce montant dans Budget, votre choix sera gardé.`] : []),
-    ...paid.notes, ...(paid.notes.length ? ['Si l’argent n’est pas arrivé, décochez la ligne dans « Mon mois ».'] : [])] }
+    ...(school.name ? [`${school.name} : ${format(SCHOOL_AMOUNT, 'XOF')} par mois.`] : []),
+    ...(health.added ? [`Santé : ${format(HEALTH_START, 'XOF')} par mois ajoutés aux dépenses prévues.`] : []),
+    ...paid.notes] }
 }

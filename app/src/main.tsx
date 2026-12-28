@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Globe, ChartColumn, ChevronLeft, ChevronRight, Coins, House, LayoutDashboard, PiggyBank, LockKeyhole, Menu, Plus, ReceiptText, Settings2, Tags, Target, Wallet, Landmark, BanknoteArrowDown, ListChecks, MonitorSmartphone, type LucideIcon } from 'lucide-react'
 import logo from './assets/logo.png'
 import './styles.css'
 import { LABEL, CURRENCIES } from './domain/money'
@@ -8,7 +8,7 @@ import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
 import { fromDemo } from './domain/start'
 import { awaitsUpkeep, upkeep } from './domain/upkeep'
-import { syncSavings } from './domain/pots'
+import { followSalaries } from './domain/savings'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
 import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession, ServerError, shareable, status } from './services/cloud'
@@ -16,6 +16,8 @@ import { ConflictError, DemoSession, leftover, type Store } from './services/vau
 import { installable } from './services/install'
 import { reloadTo, useUpdate } from './services/update'
 import { Ask, ask, dismiss } from './ui/ask'
+import { watchTheme } from './services/theme'
+import { Dashboard } from './ui/dashboard'
 import { Devices } from './ui/devices'
 import { AddMenu } from './ui/forms'
 import { Gate } from './ui/gate'
@@ -25,22 +27,25 @@ import { Sheet } from './ui/kit'
 import { LivingCost } from './ui/living'
 import { Projects } from './ui/projects'
 import { Reunite } from './ui/reunite'
+import { Savings } from './ui/savings'
 import { SaveBar } from './ui/savebar'
+import { EyeButton } from './ui/secret'
 import { Categories, Currencies, SettingsScreen, VERSION } from './ui/settings'
 import { Simple } from './ui/simple'
 import { APP, Ctx, errorsOf, useApp, type App, type View } from './ui/state'
 import { Accounts, BudgetScreen, Charges, Journal, Reports } from './ui/views'
 
 const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
-  { group: 'Au quotidien', items: [['simple', 'Mon mois', ListChecks], ['accueil', 'Vue détaillée', House], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet]] },
-  { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['projets', 'Épargne et projets', Target], ['bilan', 'Bilan', ChartColumn], ['vie', 'Coût de la vie', Globe]] },
+  { group: 'Au quotidien', items: [['tableau', 'Accueil', House], ['simple', 'Mon mois', ListChecks], ['journal', 'Opérations', ArrowLeftRight], ['revenus', 'Salaires et revenus', BanknoteArrowDown], ['charges', 'Factures et échéances', ReceiptText], ['budget', 'Budget', Wallet], ['accueil', 'Vue détaillée', LayoutDashboard]] },
+  { group: 'Patrimoine et suivi', items: [['comptes', 'Comptes', Landmark], ['epargne', 'Épargne', PiggyBank], ['projets', 'Projets et placements', Target], ['bilan', 'Bilan', ChartColumn], ['vie', 'Coût de la vie', Globe]] },
   { group: 'Configuration', items: [['devises', 'Devises et taux', Coins], ['categories', 'Catégories', Tags], ['reglages', 'Réglages', Settings2]] },
 ]
-const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['simple', 'journal', 'budget']
+const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['tableau', 'simple', 'epargne']
 const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View, string>
-const SCREENS: Record<View, () => React.ReactNode> = { simple: Simple, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
-const MONTHLY: View[] = ['simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
+const SCREENS: Record<View, () => React.ReactNode> = { tableau: Dashboard, simple: Simple, epargne: Savings, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
+const MONTHLY: View[] = ['tableau', 'simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
 installable()
+watchTheme()
 /** État du partage montré en haut de chaque écran. */
 interface Link { kind: 'attend' | 'ok' | 'coupe' | 'erreur'; text: string }
 
@@ -54,8 +59,10 @@ function Root() {
 }
 
 function Main({ update, session, first, lock, begin, share, joining, joined }: { update: string | null; session: Store; first: Doc; lock: () => void; begin: (doc: Doc) => void; share: (doc: Doc) => void; joining: Doc | null; joined: () => void }) {
-  const [doc, setDoc] = useState(first), [view, setView] = useState<View>('simple'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState<{ text: string; undo?: () => void } | null>(null)
+  const [doc, setDoc] = useState(first), [view, setView] = useState<View>('tableau'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState<{ text: string; undo?: () => void } | null>(null)
   const [notes, setNotes] = useState<string[]>(() => (session instanceof CloudSession || session instanceof OfflineSession ? session.notes.splice(0) : [])), [waiting, setWaiting] = useState(session.waiting ?? 0)
+  // Masqués à chaque ouverture : le choix de voir les montants n'est jamais gardé.
+  const [hidden, setHidden] = useState(true)
   const toast: App['toast'] = useCallback((t, undo) => setText(undo ? { text: t, undo } : { text: t }), [])
   const current = useRef(first), writing = useRef(false)
   const zone = doc.settings.timezone, typing = form !== null
@@ -105,7 +112,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
     writing.current = true
     try {
       const from = current.current, clock = { today: todayIn(from.settings.timezone), now: new Date().toISOString() }, wanted = fn(from, clock)
-      const next = wanted === from ? from : syncSavings(wanted, clock)
+      const next = wanted === from ? from : followSalaries(from, wanted, clock)
       if (next !== from) {
         const kept = (await session.save(next, snapshot, from)) ?? next
         current.current = kept; setDoc(kept); setWaiting(session.waiting ?? 0)
@@ -175,14 +182,14 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
   }, [session, reachable])
   const retry = () => void sync().then(() => setLink({ kind: 'ok', text: 'Partagé, à jour' }), (e) => toast(Object.values(errorsOf(e))[0]!))
   const go: App['go'] = (v, f = {}) => { setFilters(f); setView(v); setVisit((n) => n + 1); setForm(null); window.scrollTo(0, 0) }
-  const app: App = { doc, today, month, view, filters, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast, lock, session, sync, refresh: (d) => { current.current = d; setDoc(d); setWaiting(session.waiting ?? 0); tell(cloud?.notes.splice(0) ?? []) } }
+  const app: App = { hidden, setHidden, doc, today, month, view, filters, setMonth, go, mutate, show: setForm, close: () => setForm(null), toast, lock, session, sync, refresh: (d) => { current.current = d; setDoc(d); setWaiting(session.waiting ?? 0); tell(cloud?.notes.splice(0) ?? []) } }
   const Screen = SCREENS[view], add = () => setForm(<AddMenu />)
   const nav = ([v, l, Icon]: [View, string, LucideIcon], short = l) => <button key={v} className={view === v ? 'active' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon /><span>{short}</span></button>
   const currency = <div className="money" role="group" aria-label="Afficher les totaux en">{CURRENCIES.map((c) => <button key={c} aria-pressed={doc.settings.displayCurrency === c} onClick={() => doc.settings.displayCurrency !== c && void mutate((d) => setSettings(d, { displayCurrency: c }), `Totaux affichés en ${LABEL[c]}. Vos opérations ne changent pas.`)}>{LABEL[c]}</button>)}</div>
   return <Ctx.Provider value={app}>
     <nav className="side" aria-label="Navigation principale"><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>
       {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => nav(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
-    <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
+    <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<EyeButton className="locknow" /><button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
       {update && <div className="demo alone" role="note"><b>Nouvelle version</b><button onClick={() => { if (!writing.current) reloadTo(update) }}>Mettre à jour</button></div>}
       {session.demo && <div className="demo" role="note"><span><b>Exemple.</b> Rien n’est conservé.</span><span className="both"><button onClick={() => void adopt()}>Créer mon budget</button><button onClick={lock}>Quitter</button></span></div>}
       {cloud && aside && <div className="demo alone" role="note"><span>Un autre budget est resté sur cet appareil, <b>hors du partage</b>.</span><button onClick={() => setForm(<Reunite />)}>Réunir</button></div>}
@@ -195,7 +202,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
         <Guard key={visit}><Screen /></Guard></main></div>
     {!session.demo && !session.shared && !session.offline && shareable && location.protocol !== 'file:' && <SaveBar tone="alone"><span><b>Sur cet appareil seulement</b></span><button className="cta" onClick={() => share(current.current)}>Enregistrer pour tous</button></SaveBar>}
     {cloud && (waiting > 0 || link.kind === 'erreur') && <SaveBar tone="stop" alert><span><b>{waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} pas encore envoyée${waiting > 1 ? 's' : ''}.` : 'Partage interrompu.'}</b> {link.kind === 'erreur' ? link.text : 'Pas de connexion.'}</span><button className="cta" onClick={retry}>{waiting ? 'Enregistrer pour tous' : 'Réessayer'}</button></SaveBar>}
-    <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => nav(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'budget').map((x) => nav(x))}
+    <nav className="tabs" aria-label="Navigation du téléphone">{ITEMS.filter(([v]) => BOTTOM.slice(0, 2).includes(v)).map((x) => nav(x))}<button className="add plus" aria-label="Ajouter" onClick={add}><Plus /></button>{ITEMS.filter(([v]) => v === 'epargne').map((x) => nav(x))}
       <button className={BOTTOM.includes(view) ? '' : 'active'} onClick={() => setForm(<MenuSheet />)}><Menu /><span>Menu</span></button></nav>
     {form}
     <div className="toast" role="status" aria-live="polite">{text && <span>{text.text}{text.undo && <button onClick={() => { const u = text.undo!; setText(null); u() }}>Annuler</button>}</span>}</div>

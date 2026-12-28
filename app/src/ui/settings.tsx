@@ -13,6 +13,7 @@ import { CategoryForm, DeleteButton, RateForm, RateSites } from './forms'
 import { Check, Pick, Sheet, Text, useSubmit } from './kit'
 import { download, lastBackup, markBackup } from './files'
 import { forget, isHeld } from '../services/remember'
+import { currentTheme, setTheme, type Theme } from '../services/theme'
 import { CURRENT } from '../services/update'
 import { APP, errorsOf, useApp } from './state'
 import { Section } from './parts'
@@ -168,6 +169,10 @@ export function Categories() {
     <div className="catgrid">{top.flatMap((c) => [c, ...all.filter((x) => x.parentId === c.id)]).map((c) => <button key={c.id} className={'line' + (c.parentId ? ' child' : '')} onClick={() => show(<CategoryForm key={c.id} category={c} />)}><CategoryIcon doc={doc} id={c.id} /><span><b>{c.name}</b><small>{[c.parentId && 'dans ' + doc.categories.find((p) => p.id === c.parentId)?.name, k === 'depense' && c.nature, c.obligatory && 'obligatoire', c.archived && 'désactivée', uses.get(c.id) && `${uses.get(c.id)} opération${uses.get(c.id)! > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}</small></span></button>)}</div></Section> })}</>
 }
 
+function Appearance() {
+  const [t, setT] = useState<Theme>(currentTheme)
+  return <Section title="Apparence"><div className="switcher" role="group" aria-label="Apparence">{([['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']] as const).map(([k, l]) => <button key={k} aria-pressed={t === k} onClick={() => { setTheme(k); setT(k) }}>{l}</button>)}</div></Section>
+}
 const TRASH: [CollectionName, string][] = [['entries', 'Opération'], ['transfers', 'Virement'], ['adjustments', 'Ajustement'], ['recurring', 'Récurrence'], ['accounts', 'Compte'], ['categories', 'Catégorie'], ['goals', 'Objectif'], ['rates', 'Taux'], ['members', 'Personne'], ['budgets', 'Budget']]
 export function SettingsScreen() {
   const { doc, mutate, show, toast, session, go } = useApp()
@@ -180,6 +185,7 @@ export function SettingsScreen() {
     (d) => c === 'CA' ? { ...d, categories: [...d.categories, ...canadaCategories().filter((x) => !d.categories.some((y) => y.id === x.id))] } : d)
   const trash = TRASH.flatMap(([n, l]) => (doc[n] as Base[]).filter((x) => x.deletedAt).map((x) => ({ n, l, x: x as Base & { title?: string; name?: string; reason?: string; month?: string; currency?: Currency } })))
   return <>
+    <Appearance />
     <Section title="Pays">
       <div className="two"><Pick label="Contexte" name="country" value={s.country} set={country} options={[['CI', 'Côte d’Ivoire'], ['CA', 'Canada']]} />
         <Pick label="Fuseau horaire" name="tz" value={s.timezone} set={(v) => patch({ timezone: v })} options={Object.entries(TIMEZONES)} /></div>

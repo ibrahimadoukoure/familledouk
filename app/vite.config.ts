@@ -19,7 +19,7 @@ const csp = (server: string): Plugin => ({
         const hashes = [...html.matchAll(/<script\b(?![^>]*\bid="lecture-)[^>]*>([\s\S]*?)<\/script>/g)]
           .map((m) => `'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`)
         if (!hashes.length) throw new Error('CSP : aucun script intégré trouvé')
-        const policy = `default-src 'none'; script-src ${hashes.join(' ')} 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: 'self'; manifest-src 'self'; worker-src 'self' blob:; connect-src ${server ? `'self' ${new URL(server).origin}` : "'self'"}; base-uri 'none'; form-action 'none'`
+        const policy = `default-src 'none'; script-src ${hashes.join(' ')} 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; manifest-src 'self'; worker-src 'self' blob:; connect-src ${server ? `'self' ${new URL(server).origin}` : "'self'"}; base-uri 'none'; form-action 'none'`
         f.source = html.replace('<!--CSP-->', () => `<meta http-equiv="Content-Security-Policy" content="${policy}">`)
       }
     },

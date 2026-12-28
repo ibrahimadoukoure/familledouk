@@ -4,7 +4,7 @@ import { checkDoc } from '../../src/domain/check'
 import { save } from '../../src/domain/commands'
 import { balance, live } from '../../src/domain/engine'
 import { merge } from '../../src/domain/merge'
-import { CAGNOTTE, closeMonth, closureView, reopenMonth, SAVINGS, startAutoSave, syncSavings } from '../../src/domain/pots'
+import { CAGNOTTE, closeMonth, closureView, reopenMonth } from '../../src/domain/pots'
 import { quickPay, quickView } from '../../src/domain/quick'
 import type { Doc } from '../../src/domain/types'
 import { D, home } from './helpers'
@@ -14,23 +14,7 @@ const budget = () => save(home(), 'budgets', reviseBudget(undefined, '2026-12', 
   { categoryId: 'cat-logement', amount: 90_000 }, { categoryId: 'cat-sante', amount: 65_000 }, { categoryId: 'cat-alimentation', amount: 110_000 }]), D)
 const line = (d: Doc, id: string) => quickView(d, '2026-12', D.today).lines.find((l) => l.categoryId === id)!
 const spend = (d: Doc, id: string, amount: number) => quickPay(d, line(d, id), { month: '2026-12', amount, accountId: 'courant', date: D.today }, D)
-const salary = (d: Doc, member: string, amount: number) => save(d, 'entries', { kind: 'revenu', title: 'Salaire', amount, currency: 'XOF', categoryId: 'rev-1', memberId: member,
-  date: D.today, nature: 'fixe', obligatory: false, unplanned: false, note: '', payments: [{ id: 'p-' + member, date: D.today, accountId: 'courant', amount, accountAmount: amount, method: 'Virement' }] }, D)
 
-describe('Salaire en épargne', () => {
-  it('vire une seule fois le salaire choisi, et le retire avec lui', () => {
-    let d = startAutoSave(salary(salary(budget(), 'mem-1', 310_000), 'mem-2', 290_000), 'mem-1', '', D)
-    expect(bal(d, SAVINGS)).toBe(310_000)
-    expect(bal(d, 'courant')).toBe(790_000)
-    expect(syncSavings(d, D)).toBe(d)
-    const e = d.entries.find((x) => x.memberId === 'mem-1')!
-    d = syncSavings(save(d, 'entries', { ...e, payments: [] }, D), D)
-    expect(bal(d, SAVINGS)).toBe(0)
-    d = syncSavings(save(d, 'entries', { ...d.entries.find((x) => x.id === e.id)!, payments: e.payments }, D), D)
-    expect(bal(d, SAVINGS)).toBe(310_000)
-    checkDoc(d)
-  })
-})
 describe('Clôture du mois', () => {
   it('met les restes dans la Cagnotte, dépassements déduits, sans la charge fixe impayée', () => {
     let d = spend(budget(), 'cat-alimentation', 140_000)

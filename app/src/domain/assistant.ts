@@ -8,7 +8,7 @@ import { LIQUID } from './defaults'
 import { disputes } from './disputes'
 import { dues } from './commitments'
 import { balance, flows, live, SALARY, savingFlows } from './engine'
-import { howForecast, monthEnd } from './forecast'
+import { asideText, howForecast, monthEnd } from './forecast'
 import { openLeft, quickView } from './quick'
 import { norm, terms, train } from './classify'
 import { digits } from './spoken'
@@ -218,12 +218,12 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
     case 'forecast': {
       if (month !== monthOf(today)) return say('Prévision réservée au mois en cours', ['Un mois passé se lit dans le bilan, un mois à venir dans le budget.'])
       const p = monthEnd(doc, today)
-      return p.ok ? say(`Dépenses estimées : ${f(p.f.total)}`, [...(p.f.low !== null && p.f.low !== p.f.high ? [`Entre ${f(p.f.low)} et ${f(p.f.high!)} selon le rythme retenu.`] : []), p.f.income > 0 ? `Après ${f(p.f.income)} de revenus${p.f.transfers ? ` et ${f(p.f.transfers)} de virements nets` : ''}, il resterait ${f(p.f.left)}.` : 'Aucun revenu prévu ni reçu : le reste du mois n’est pas calculé.', howForecast(p.f)]) : say('Prévision impossible pour l’instant', [p.why, `Déjà payé ce mois-ci : ${f(p.spent)}. Charges connues restant à payer : ${f(p.committed)}${p.late ? `, dont ${f(p.late)} en retard` : ''}.`])
+      return p.ok ? say(`Dépenses estimées : ${f(p.f.total)}`, [...(p.f.low !== null && p.f.low !== p.f.high ? [`Entre ${f(p.f.low)} et ${f(p.f.high!)} selon le rythme retenu.`] : []), p.f.income > 0 ? `Après ${f(p.f.income)} de revenus${asideText(p.f.transfers, f)}, il resterait ${f(p.f.left)}.` : 'Aucun revenu prévu ni reçu : le reste du mois n’est pas calculé.', howForecast(p.f)]) : say('Prévision impossible pour l’instant', [p.why, `Déjà payé ce mois-ci : ${f(p.spent)}. Charges connues restant à payer : ${f(p.committed)}${p.late ? `, dont ${f(p.late)} en retard` : ''}.`])
     }
     case 'goal': {
       if (v.forecast === null) return say('Budget nécessaire', ['Renseignez les revenus et les enveloppes de ce mois pour estimer la marge.'])
       const gap = price - v.forecast, soft = v.lines.filter((l) => openLeft(l) > 0 && !l.fixed && !names.get(l.id)?.obligatory).sort((a, b) => b.left - a.left).slice(0, 3)
-      return say(`Marge prévue : ${f(v.forecast)}`, [`Revenus retenus ${f(v.income)}, dépenses ${f(v.spent)}, enveloppes encore ouvertes ${f(open)}${beside}${v.transfers ? `, virements nets ${f(v.transfers)}` : ''}.`,
+      return say(`Marge prévue : ${f(v.forecast)}`, [`Revenus retenus ${f(v.income)}, dépenses ${f(v.spent)}, enveloppes encore ouvertes ${f(open)}${beside}${asideText(v.transfers, f)}.`,
         ...(price > 0 ? [gap > 0 ? `Il manque ${f(gap)} pour mettre ${f(price)} de côté.` : `Objectif de ${f(price)} tenu, avec ${f(-gap)} de marge restante.`] : []),
         ...(gap > 0 && soft.length ? [`Enveloppes non obligatoires encore ajustables : ${soft.map((l) => `${l.name} ${f(l.left)}`).join(', ')}.`] : []), 'Hors soldes des mois antérieurs.'])
     }
@@ -296,7 +296,7 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
     }
     case 'balance':
       if (!one) { const a = total(pick(months, 'revenu')), b = total(pick(months, 'depense')); return say(`Entrées moins dépenses : ${f(a - b)}`, [`Entrées reçues : ${f(a)}`, `Dépenses : ${f(b)}`]) }
-      return say(`Solde des mouvements du mois : ${f(v.balance)}`, [`Entrées ${f(v.received)}, dépenses ${f(v.spent)}${v.transfers ? `, virements nets ${f(v.transfers)}` : ''}.`, v.forecast === null ? 'Aucun budget pour ce mois : je ne calcule pas de prévision.' : `Enveloppes encore ouvertes : ${f(open)}${beside}. Une fois tout réglé, il resterait ${f(v.forecast)}.`, 'Le solde initial des comptes n’y est pas.'])
+      return say(`Solde des mouvements du mois : ${f(v.balance)}`, [`Entrées ${f(v.received)}, dépenses ${f(v.spent)}.`, v.forecast === null ? 'Aucun budget pour ce mois : je ne calcule pas de prévision.' : `Enveloppes encore ouvertes : ${f(open)}${beside}. Une fois tout réglé, il resterait ${f(v.forecast)}.`, 'Le solde initial des comptes n’y est pas.'])
     case 'spent': {
       const list = pick(months, 'depense', cat), n = total(list), titles = new Map(doc.entries.map((e) => [e.id, e.title]))
       const rows = one ? [...list].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map((x) => `${showDate(x.date)} : ${titles.get(x.ref) ?? name(x.categoryId)}, ${f(x.amount)}`) : months.slice(-12).map((m) => `${showMonth(m)} : ${f(total(pick([m], 'depense', cat)))}`)

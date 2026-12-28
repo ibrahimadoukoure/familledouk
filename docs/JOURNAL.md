@@ -1,5 +1,25 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 6.0, nouveau design, espace d'épargne, salaires hors des cases, école corrigée par migration
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| École à 55 000 FCFA | Cause : l'ancien montant n'était écrit nulle part dans le code. Il vivait dans les données chiffrées de chaque appareil, qu'aucune publication ne pouvait changer. Une migration unique (`domain/school.ts`) corrige à l'ouverture le mois en cours et les suivants, quel que soit l'ancien montant | TERMINÉE ET TESTÉE |
+| Salaires hors des cases à cocher | Absents de « Mon mois ». Réglage et suivi prévu/reçu dans « Salaires et revenus ». Les salaires réglés sont comptés au jour de paie | TERMINÉE ET TESTÉE |
+| Retirer « Virements nets » | Retiré de tous les écrans courants et des réponses de l'assistant. Les virements restent dans l'historique | TERMINÉE ET TESTÉE |
+| « Alimenter mon épargne » | Écran « Épargne » : tout le salaire ou une partie, montant libre, destination, date, note, confirmation, annulation, soldes, cumul, évolution, objectifs. Montants masqués à chaque ouverture | TERMINÉE ET TESTÉE |
+| Aucun versement sans geste | L'ancienne mise à l'épargne automatique est arrêtée. Ses virements passés sont gardés | TERMINÉE ET TESTÉE |
+| Refonte visuelle | Accueil, navigation, couleurs, police, modes clair et sombre, toutes les vues | TERMINÉE ET TESTÉE dans Chromium |
+
+Règles de calcul modifiées :
+- « Solde du mois » vaut revenus reçus moins dépenses payées. Les virements vers l'épargne n'en sont plus déduits.
+- Un versement ne dépasse ni le reste du salaire, ni le plus petit solde du compte entre sa date et aujourd'hui.
+- Un salaire supprimé ou baissé emmène ou réduit son versement ; le rétablir rétablit le versement.
+
+Le masquage est visuel : il ne limite l'accès d'aucun membre du foyer.
+
+Tests : 252 unitaires, 103 parcours, 24 à plusieurs appareils et 5 entre une version 5.0 et une version 6.0 avec serveur fictif, 14 sur le cahier du 28 décembre (mise à jour réelle depuis la 5.0 comprise), 7 de reprise de l'ancienne version. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel, clavier d'un vrai iPhone.
+
 ## 28 décembre 2026 : version 5.0, entrée débloquée, un seul bouton « Enregistrer », montants payés dans une liste
 
 | Demande | Résultat | Statut |

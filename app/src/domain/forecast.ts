@@ -32,7 +32,7 @@ export interface Forecast {
   oneOff: { title: string; amount: number }[]
   total: number; low: number | null; high: number | null
   budget: number | null; income: number; transfers: number
-  /** Revenus retenus, virements nets compris, moins le total prévu. */
+  /** Revenus retenus, moins ce qui est parti à l'épargne et le total prévu. */
   left: number
 }
 export type ForecastResult = { ok: true; f: Forecast } | { ok: false; why: string; spent: number; committed: number; late: number }
@@ -81,6 +81,8 @@ export function monthEnd(doc: Doc, today: ISODate): ForecastResult {
     budget: b ? sum(b.lines.map((l) => l.revised)) : null, income: v.income, transfers: v.transfers, left: v.income + v.transfers - total } }
 }
 /** Phrase de méthode affichée sous la prévision. */
+/** Ce que l'épargne a pris ou rendu aux comptes courants, en toutes lettres. */
+export const asideText = (transfers: number, f: (n: number) => string) => (transfers < 0 ? `, une fois ${f(-transfers)} mis de côté` : transfers > 0 ? `, avec ${f(transfers)} repris sur l’épargne` : '')
 export function howForecast(f: Forecast): string {
   const m = (n: number) => format(n, f.currency), gap = f.before ? Math.round(((f.now - f.before) * 100) / f.before) : 0
   const why = !f.rest ? 'Le mois se termine aujourd’hui.' : f.before === null || f.after === null ? 'Faute de deux mois passés, le rythme de ce mois est simplement prolongé.'

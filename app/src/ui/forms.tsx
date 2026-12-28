@@ -13,6 +13,7 @@ import { CategoryIcon, iconName, ICONS } from './icons'
 import { accountOptions, Amount, categoryOptions, Check, Choice, Field, History, memberOptions, Pick, Sheet, Text, useSubmit } from './kit'
 import { ask } from './ask'
 import { RATE_SOURCES } from '../domain/sources'
+import { EyeButton, Secret } from './secret'
 import { useApp } from './state'
 
 const CUR: [string, string][] = [['XOF', 'FCFA (XOF)'], ['CAD', 'Dollar canadien (CAD)']]
@@ -198,7 +199,7 @@ export function TransferForm({ transfer, fromId, toId }: { transfer?: Transfer; 
     const sent = read(f.sent, from, 'sent', e), received = exchange ? read(f.received, to, 'received', e) : sent, fees = f.fees.trim() ? read(f.fees, from, 'fees', e) : 0
     if (exchange && !f.rateSource.trim()) e.rateSource = 'Indiquez qui a fait le change (banque, application, bureau).'
     guard(e)
-    return save(d, 'transfers', { ...(transfer ? { id: transfer.id } : {}), fromId: f.fromId, toId: f.toId, date: f.date, sent, fees, received, ...(exchange ? { rateDate: f.rateDate } : {}), rateSource: exchange ? f.rateSource.trim() : '', note: f.note.trim() }, c)
+    return save(d, 'transfers', { ...(transfer ? { id: transfer.id, ...(transfer.salaryId ? { salaryId: transfer.salaryId } : {}), ...(transfer.released ? { released: transfer.released } : {}) } : {}), fromId: f.fromId, toId: f.toId, date: f.date, sent, fees, received, ...(exchange ? { rateDate: f.rateDate } : {}), rateSource: exchange ? f.rateSource.trim() : '', note: f.note.trim() }, c)
   }, exchange ? 'Change enregistré.' : 'Virement enregistré.')
   if (accounts.length < 2 && !transfer) return <Sheet title="Virement" dirty={false}><p>Il faut au moins deux comptes. Créez-les dans l’onglet Comptes.</p></Sheet>
   return (
@@ -337,7 +338,7 @@ export function GoalForm({ goal, kind = 'projet' }: { goal?: Goal; kind?: Goal['
 }
 
 export function BudgetForm({ month, currency }: { month: Month; currency: Currency }) {
-  const { doc } = useApp()
+  const { doc, hidden } = useApp()
   const { errors, setErrors, busy, run } = useSubmit()
   const budget = findBudget(doc, month, currency)
   /** Premier budget en FCFA : la Santé y figure d'office, modifiable avant d'accepter. */
@@ -362,13 +363,13 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
     <Sheet title={`Budget de ${showMonth(month).toLowerCase()} en ${LABEL[currency]}`} submit={budget ? 'Réviser' : 'Accepter ce budget'} onSubmit={submit} errors={errors} busy={busy} danger={budget && <DeleteButton name="budgets" id={budget.id} />}>
       {!budget && <p>Proposition tirée du dernier budget.</p>}
       {!budget && <Check label="Reporter les restes positifs du mois précédent" value={carry} set={(v) => { setCarry(v); setF(seed(v)) }} />}
-      <Amount label="Revenus prévus" name="income" currency={currency} value={f.income} set={(v) => setF((x) => ({ ...x, income: v }))} errors={errors} />
+      {hidden && !errors.income ? <div className="withEye"><span>Revenus prévus : <b><Secret>{format(income, currency)}</Secret></b></span><EyeButton /></div> : <Amount label="Revenus prévus" name="income" currency={currency} value={f.income} set={(v) => setF((x) => ({ ...x, income: v }))} errors={errors} />}
       {f.lines.map((l) => <div className="planrow" key={l.id}>
         <Amount label={name(l.id)} name={l.id} currency={currency} value={l.text} set={(v) => setF((x) => ({ ...x, lines: x.lines.map((y) => (y.id === l.id ? { ...y, text: v } : y)) }))} errors={errors} />
         <button type="button" className="soft" aria-label={'Retirer ' + name(l.id)} onClick={() => { setErrors({}); setF((x) => ({ ...x, lines: x.lines.filter((y) => y.id !== l.id) })) }}>Retirer</button></div>)}
       <Pick label="Ajouter un poste" name="add" value="" set={(id) => id && !f.lines.some((l) => l.id === id) && setF((x) => ({ ...x, lines: [...x.lines, { id, text: '' }] }))} empty="Choisir une catégorie" options={categoryOptions(doc, 'depense')} />
       {later.length > 0 && <Check label={`Appliquer aussi ces changements aux mois suivants déjà préparés (${later.map((b) => showMonth(b.month).toLowerCase()).join(', ')})`} value={spread} set={setSpread} />}
-      <p className="note">Total des enveloppes : <b>{format(total, currency)}</b>. Reste à répartir : <b className={income < total ? 'error' : ''}>{format(income - total, currency)}</b></p>
+      <p className="note">Total des enveloppes : <b>{format(total, currency)}</b>. Reste à répartir : <b className={income < total ? 'error' : ''}><Secret>{format(income - total, currency)}</Secret></b></p>
     </Sheet>
   )
 }

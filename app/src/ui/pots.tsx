@@ -1,37 +1,18 @@
-/** Épargne, Cagnotte et clôture du mois, sur « Mon mois ». */
+/** Clôture du mois vers la Cagnotte, sur « Mon mois ». */
 import { useState, type FormEvent } from 'react'
 import { format, LABEL, parseAmount, toInput } from '../domain/money'
 import { addMonths, monthOf, showMonth } from '../domain/dates'
-import { balance, live } from '../domain/engine'
-import { LIQUID } from '../domain/defaults'
-import { availableFor, awaitingClosure, CAGNOTTE, closeMonth, closureOf, closureView, coverage, reopenMonth, startAutoSave, stopAutoSave } from '../domain/pots'
+import { availableFor, awaitingClosure, closeMonth, closureOf, closureView, reopenMonth } from '../domain/pots'
 import { AmountInput } from './amount'
 import { ask as confirmed } from './ask'
+import { Secret } from './secret'
 import { useApp } from './state'
 
+/** Rappel du mois précédent, seulement s'il reste de l'argent prévu et non dépensé à mettre dans la Cagnotte. */
 export function Pots() {
-  const { doc, month, today, mutate, setMonth } = useApp()
-  const rule = doc.settings.autoSave, people = live(doc.members).filter((m) => !m.common)
-  const stores = live(doc.accounts).filter((a) => a.id !== CAGNOTTE && a.currency === 'XOF' && !LIQUID.includes(a.type) && !a.archived)
-  const [who, setWho] = useState('mem-1'), [where, setWhere] = useState(stores.find((a) => a.type === 'epargne' && !live(doc.goals).some((g) => g.accountId === a.id))?.id ?? ''), [error, setError] = useState('')
-  const person = people.find((m) => m.id === (rule?.memberId ?? who)) ?? people[0]
-  const saving = stores.reduce((s, a) => s + balance(doc, a, today), 0), pot = live(doc.accounts).find((a) => a.id === CAGNOTTE)
-  const last = addMonths(monthOf(today), -1), unused = awaitingClosure(doc, last, today), cover = coverage(doc, month, today)
-  const start = async () => {
-    const why = await mutate((d, c) => startAutoSave(d, person!.id, where, c), `Le salaire de ${person!.name} ira désormais à l’épargne, à partir de ce mois.`)
-    setError(why ? Object.values(why)[0]! : '')
-  }
-  return <section className="dkpanel" id="epargne"><h2>Épargne et Cagnotte</h2>
-    <div className="pairs"><div><small>Épargne</small><b>{format(saving, 'XOF')}</b></div><div><small>Cagnotte</small><b>{format(pot ? balance(doc, pot, today) : 0, 'XOF')}</b></div></div>
-    {unused > 0 && month !== last && <div className="note"><p>En {showMonth(last).toLowerCase()}, {format(unused, 'XOF')} non utilisés.</p><button className="soft" onClick={() => { setMonth(last); document.getElementById('non-utilise')?.scrollIntoView() }}>Voir et clôturer {showMonth(last).toLowerCase()}</button></div>}
-    {cover && <p className={cover.left < 0 ? 'error' : ''}>{showMonth(month)} : {format(cover.needs, 'XOF')} de dépenses pour {format(cover.funds, 'XOF')} de revenus hors épargne. {cover.left < 0 ? `Il manquerait ${format(-cover.left, 'XOF')}.` : `Il resterait ${format(cover.left, 'XOF')}.`}</p>}
-    {rule ? <><p>Salaire de {person?.name} vers « {doc.accounts.find((a) => a.id === rule.accountId)?.name} ».</p>
-      <button className="soft quiet" onClick={async () => { if (await confirmed('Arrêter l’épargne automatique ? Les virements déjà faits restent.', 'Arrêter')) void mutate((d) => stopAutoSave(d), 'Épargne automatique arrêtée.') }}>Arrêter l’épargne automatique</button></>
-      : person && <><label>Salaire à épargner<select value={person.id} onChange={(e) => setWho(e.target.value)}>{people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-        <label>Compte d’épargne<select value={where} onChange={(e) => setWhere(e.target.value)}>{stores.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="">Nouveau compte « Épargne du foyer »</option></select></label>
-        {error && <p role="alert" className="error">{error}</p>}
-        <button className="cta wide" onClick={() => void start()}>Mettre ce salaire en épargne</button></>}
-  </section>
+  const { doc, month, today, setMonth } = useApp(), last = addMonths(monthOf(today), -1), unused = awaitingClosure(doc, last, today)
+  if (!unused || month === last) return null
+  return <section className="dkpanel" id="cloture"><p>En {showMonth(last).toLowerCase()}, {format(unused, 'XOF')} non utilisés.</p><button className="soft" onClick={() => { setMonth(last); document.getElementById('non-utilise')?.scrollIntoView() }}>Voir et clôturer {showMonth(last).toLowerCase()}</button></section>
 }
 
 export function Closure() {
@@ -60,7 +41,7 @@ export function Closure() {
     {open && <form onSubmit={submit} noValidate>
       {c.rests.map((r) => <label className="check" key={r.id}><input type="checkbox" checked={on(r.id, r.keep)} onChange={(e) => { setPicked({ ...picked, [r.id]: e.target.checked }); setTyped(null) }} />{r.name} : {f(r.left)}</label>)}
       {!c.rests.length && <p>Tous les postes prévus ont été dépensés.</p>}
-      <p>Non dépensé {f(unused)}, moins les dépassements et dépenses hors budget {f(c.over)}. Disponible sur le compte : {f(available)}.</p>
+      <p>Non dépensé {f(unused)}, moins les dépassements et dépenses hors budget {f(c.over)}. Disponible sur le compte : <Secret>{f(available)}</Secret>.</p>
       {c.accounts.length > 1 && <label>Compte<select value={from?.id} onChange={(e) => { setAccount(e.target.value); setTyped(null) }}>{c.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
       <label>Montant pour la Cagnotte en {LABEL.XOF}<AmountInput currency="XOF" value={amount} set={(t) => { setTyped(t); setError('') }} /></label>
       {error && <p role="alert" className="error">{error}</p>}

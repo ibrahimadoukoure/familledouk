@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Copy, Share2 } from 'lucide-react'
 import { dossier } from '../domain/dossier'
 import { Check, Sheet } from './kit'
+import { Veil } from './secret'
 import { useApp } from './state'
 
 export function DossierForm({ question: first }: { question: string }) {
@@ -15,7 +16,7 @@ export function DossierForm({ question: first }: { question: string }) {
     <Check label="Ajouter ma question telle que je l’ai écrite" value={asked} set={setAsked} />
     {asked && <p className="ratenote">Retirez-en les noms, numéros et adresses.</p>}
     <Check label="Arrondir les montants" value={rounded} set={setRounded} />
-    <label className="field">Texte exact qui sera copié<textarea className="dkdossier" rows={12} readOnly value={text} onFocus={(e) => e.target.select()} /></label>
+    <Veil><label className="field">Texte exact qui sera copié<textarea className="dkdossier" rows={12} readOnly value={text} onFocus={(e) => e.target.select()} /></label></Veil>
     {error && <p role="alert" className="error">{error}</p>}
     <span className="actions"><button type="button" className="cta" disabled={asked && !question.trim()} onClick={() => void copy()}><Copy />Copier le dossier</button>
       {typeof navigator.share === 'function' && <button type="button" className="soft" disabled={asked && !question.trim()} onClick={() => void navigator.share({ text }).catch(() => {})}><Share2 />Partager</button>}</span>

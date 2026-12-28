@@ -9,6 +9,7 @@ import { scenarios } from '../domain/series'
 import type { Goal } from '../domain/types'
 import { GoalForm, TransferForm } from './forms'
 import { Empty, Section } from './parts'
+import { Secret } from './secret'
 import { useApp } from './state'
 
 export function Ring({ percent }: { percent: number }) {
@@ -18,7 +19,7 @@ export function Ring({ percent }: { percent: number }) {
 export function GoalLine({ g }: { g: Goal }) {
   const { doc, today } = useApp()
   const v = goalView(doc, g, today)
-  return <div className="goalline"><Ring percent={v.percent} /><span><b>{g.name}</b><small>{format(v.saved, v.currency)} sur {format(g.target, v.currency)}{g.end && ` · ${showMonth(g.end).toLowerCase()}`}</small>{v.monthly && v.left > 0 ? <small>{format(v.monthly, v.currency)} par mois nécessaires</small> : null}</span></div>
+  return <div className="goalline"><Ring percent={v.percent} /><span><b>{g.name}</b><small><Secret>{format(v.saved, v.currency)}</Secret> sur {format(g.target, v.currency)}{g.end && ` · ${showMonth(g.end).toLowerCase()}`}</small>{v.monthly && v.left > 0 ? <small>{format(v.monthly, v.currency)} par mois nécessaires</small> : null}</span></div>
 }
 
 function Simulator({ g }: { g: Goal }) {
@@ -38,12 +39,12 @@ export function Projects() {
   const { doc, show } = useApp()
   const goals = live(doc.goals), order = { haute: 0, normale: 1, basse: 2 }
   const [open, setOpen] = useState('')
-  return <>{(['projet', 'placement'] as const).map((k) => { const list = goals.filter((g) => g.kind === k).sort((a, b) => Number(a.archived) - Number(b.archived) || order[a.priority] - order[b.priority]); return <Section key={k} title={k === 'projet' ? 'Épargne et projets familiaux' : 'Placements'} action={<button className={k === 'projet' ? 'cta small' : 'soft'} onClick={() => show(<GoalForm key={k} kind={k} />)}><Plus />{k === 'projet' ? 'Projet' : 'Placement'}</button>}>
+  return <>{(['projet', 'placement'] as const).map((k) => { const list = goals.filter((g) => g.kind === k).sort((a, b) => Number(a.archived) - Number(b.archived) || order[a.priority] - order[b.priority]); return <Section key={k} title={k === 'projet' ? 'Projets familiaux' : 'Placements'} action={<button className={k === 'projet' ? 'cta small' : 'soft'} onClick={() => show(<GoalForm key={k} kind={k} />)}><Plus />{k === 'projet' ? 'Projet' : 'Placement'}</button>}>
     <div className="goals">{list.map((g) => { const last = movements(doc, g.accountId).slice(0, 3), c = doc.accounts.find((a) => a.id === g.accountId)!.currency; return <article className="goal" key={g.id}>
       <GoalLine g={g} />{(g.priority !== 'normale' || g.archived) && <em className="tag pill">{g.archived ? 'Archivé' : 'Priorité ' + g.priority}</em>}
       <span className="actions"><button className="cta small" onClick={() => show(<TransferForm key={g.id} toId={g.accountId} />)}>Verser</button><button className="soft" onClick={() => show(<TransferForm key={g.id + 'r'} fromId={g.accountId} />)}>Retirer</button>
         <button className="soft" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? '' : g.id)}>Simuler</button><button className="soft quiet" onClick={() => show(<GoalForm key={g.id} goal={g} />)}>Modifier</button></span>
       {open === g.id && <Simulator g={g} />}
-      {last.length > 0 && <div className="moves">{last.map((m, i) => <div className="move" key={i}><span>{m.label}<small>{showDate(m.date)}</small></span><b className={m.amount > 0 ? 'green' : ''}>{m.amount > 0 ? '+ ' : ''}{format(m.amount, c)}</b></div>)}</div>}</article> })}</div>
+      {last.length > 0 && <div className="moves">{last.map((m, i) => <div className="move" key={i}><span>{m.label}<small>{showDate(m.date)}</small></span><b className={m.amount > 0 ? 'green' : ''}><Secret>{m.amount > 0 ? '+ ' : ''}{format(m.amount, c)}</Secret></b></div>)}</div>}</article> })}</div>
     {!list.length && <Empty>{k === 'projet' ? 'Aucun projet.' : 'Aucun placement suivi.'}</Empty>}</Section> })}</>
 }

@@ -1,7 +1,7 @@
 {
   "name": "family-finance-os",
   "private": true,
-  "version": "5.0.0",
+  "version": "6.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
     "@tesseract.js-data/fra": "^1.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

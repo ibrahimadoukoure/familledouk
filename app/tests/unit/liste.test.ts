@@ -3,7 +3,7 @@ import { reviseBudget } from '../../src/domain/budget'
 import { checkDoc } from '../../src/domain/check'
 import { save } from '../../src/domain/commands'
 import { applyList, readList } from '../../src/domain/pastelist'
-import { awaitingClosure, closeMonth, coverage, startAutoSave } from '../../src/domain/pots'
+import { awaitingClosure, closeMonth } from '../../src/domain/pots'
 import { beyondPlan, lineOf, quickExtra, quickPay, quickView } from '../../src/domain/quick'
 import type { Doc } from '../../src/domain/types'
 import { at, D, home, recurring } from './helpers'
@@ -60,10 +60,4 @@ describe('Fin de mois et salaire qui paie les dépenses', () => {
     expect(awaitingClosure(closeMonth(d, { month: M, fromId: 'courant', amount: 30_000, released: ['cat-alimentation'] }, jan), M, jan.today)).toBe(0)
   })
   it('n’invente rien pour un mois sans dépense ou sans budget', () => { expect(awaitingClosure(budget(home(), [['cat-eau', 5_000]]), M, '2027-01-03')).toBe(0); expect(awaitingClosure(home(), M, '2027-01-03')).toBe(0) })
-  it('compare les dépenses au seul salaire de Madame, avant comme après réception', () => {
-    const d = applyList(home(), readList(home(), TEXT, M, 'XOF').rows, x, D), saved = startAutoSave(d, 'mem-1', '', D)
-    expect(coverage(d, M, D.today)).toBeNull(); expect(coverage(saved, M, D.today)).toEqual({ funds: 290_000, needs: 247_000, left: 43_000 })
-    const him = quickView(saved, M, D.today).salaries[0]!, paid = quickPay(saved, him, { month: M, amount: 310_000, accountId: 'courant', date: D.today }, D)
-    expect(coverage(paid, M, D.today)).toEqual({ funds: 290_000, needs: 247_000, left: 43_000 })
-  })
 })

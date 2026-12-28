@@ -10,7 +10,7 @@ import type { Store } from '../services/vault'
 
 export const APP = 'Douk Family'
 
-export type View = 'simple' | 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'bilan' | 'vie' | 'devises' | 'categories' | 'reglages'
+export type View = 'tableau' | 'simple' | 'epargne' | 'accueil' | 'journal' | 'revenus' | 'charges' | 'budget' | 'comptes' | 'projets' | 'bilan' | 'vie' | 'devises' | 'categories' | 'reglages'
 export interface App {
   doc: Doc; today: string; month: Month; view: View
   setMonth(m: Month): void
@@ -29,6 +29,8 @@ export interface App {
   sync(): Promise<Device[]>
   /** Affiche la version que la session vient de rendre. */
   refresh(doc: Doc): void
+  /** Salaires, soldes et épargne cachés à l'écran. Vrai à chaque ouverture. */
+  hidden: boolean; setHidden(v: boolean): void
 }
 export const Ctx = createContext<App | null>(null)
 export const useApp = () => useContext(Ctx)!

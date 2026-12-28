@@ -23,9 +23,10 @@ import { closureOf } from '../domain/pots'
 import { Steps } from './home'
 import { CategoryIcon } from './icons'
 import { categoryOptions } from './kit'
-import { Permanent } from './setup'
 import { PasteList } from './pastelist'
 import { SaveBar } from './savebar'
+import { DOTS } from '../domain/mask'
+import { EyeButton, Secret } from './secret'
 import { useApp } from './state'
 
 const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
@@ -33,7 +34,7 @@ const FILTERS = ['Tout', 'À régler', 'Terminés'] as const
 const once = (l: QuickLine) => isBill(l) || (l.fixed && l.id !== 'cat-loisirs')
 
 export function Simple() {
-  const { doc, month, today, mutate, toast, show, go, session } = useApp()
+  const { doc, month, today, mutate, toast, show, go, session, hidden } = useApp()
   const v = useMemo(() => quickView(doc, month, today), [doc, month, today]), f = (n: number) => format(n, v.currency), unit = LABEL[v.currency]
   /** Le relâchement du clic place le curseur et défait la sélection : elle est refaite une fois, tant que rien n'est tapé. */
   const fresh = useRef(false)
@@ -59,10 +60,10 @@ export function Simple() {
     return why
   }
   const undoLast = (l: QuickLine) => void mutate((d, c) => quickUndo(d, l, month, c), `${l.name} : saisie annulée.`)
-  const pay = (l: QuickLine) => run((d, c) => quickPay(d, l, { month, amount: l.left, accountId: from!.id, date: payDay(month, today) }, c), `${l.name} : ${f(l.left)} ${l.kind === 'revenu' ? 'reçus' : 'enregistrés'} sur ${from!.name}.`, () => undoLast(l))
+  const pay = (l: QuickLine) => run((d, c) => quickPay(d, l, { month, amount: l.left, accountId: from!.id, date: payDay(month, today) }, c), `${l.name} : ${f(l.left)} enregistrés sur ${from!.name}.`, () => undoLast(l))
   const undo = async (l: QuickLine) => {
     const last = lastQuick(doc, l, month)
-    if (!last) { toast('Ce poste a été réglé depuis les opérations. Corrigez-le à cet endroit.'); return go('journal', { categoryId: l.categoryId, paidIn: month, ...(l.memberId ? { memberId: l.memberId } : {}) }) }
+    if (!last) { toast('Ce poste a été réglé depuis les opérations. Corrigez-le à cet endroit.'); return go('journal', { categoryId: l.categoryId, paidIn: month }) }
     if (await confirmed(`Annuler la saisie de ${f(last.amount)} pour ${l.name} ?`, 'Annuler la saisie', true)) void run((d, c) => quickUndo(d, l, month, c), `${l.name} : saisie annulée.`)
   }
   /** Ouvre un poste : le montant proposé est affiché et sélectionné dans le même geste, avant toute frappe. Différer d'une image mêlait les premiers chiffres tapés au montant proposé. */
@@ -78,61 +79,61 @@ export function Simple() {
     if (open !== l.id) return
     const n = parseAmount(amount, v.currency)
     if (n === null || n < 0) return setError(v.currency === 'CAD' ? 'Montant illisible. Exemple : 85,25.' : 'Montant illisible. Le FCFA s’écrit sans décimale, par exemple 12 500.')
-    if (!n && !l.paid) return setError(l.kind === 'revenu' ? 'Indiquez le montant reçu.' : 'Rien dépensé ? Cochez « Non utilisée ».')
+    if (!n && !l.paid) return setError('Rien dépensé ? Cochez « Non utilisée ».')
     const sum = total ? n : l.paid + n, ends = final && l.planned > 0 && sum < l.planned
-    void run((d, c) => quickReal(d, l, { month, amount: n, accountId: from!.id, date, total, final: ends }, c), `${l.name} : ${f(sum)} ${l.kind === 'revenu' ? 'reçus' : 'dépensés'}${ends ? ', poste terminé' : ''}.`, !total || !l.paid ? () => undoLast(l) : undefined)
+    void run((d, c) => quickReal(d, l, { month, amount: n, accountId: from!.id, date, total, final: ends }, c), `${l.name} : ${f(sum)} dépensés${ends ? ', poste terminé' : ''}.`, !total || !l.paid ? () => undoLast(l) : undefined)
   }
 
   const closed = !!closureOf(doc, month)
   const idle = (l: QuickLine, yes: boolean) => void run((d, c) => setUnused(d, l.categoryId, month, yes, c), yes ? `${l.name} : non utilisée, ${f(l.planned)}.` : `${l.name} : de nouveau prévue.`)
   const status = (l: QuickLine) => {
-    const verb = l.kind === 'revenu' ? 'reçus' : 'payés', gap = f(Math.abs(l.left))
-    if (l.planned <= 0) return `${l.paid > 0 ? `${f(l.paid)} ${verb} · ` : ''}Sans montant prévu`
+    const gap = f(Math.abs(l.left))
+    if (l.planned <= 0) return `${l.paid > 0 ? `${f(l.paid)} payés · ` : ''}Sans montant prévu`
     if (l.unused) return 'Non utilisée ce mois-ci'
     if (l.left < 0) return `${gap} de plus que prévu`
     if (l.settled) return `Terminé, ${gap} de moins que prévu`
-    if (released.has(l.categoryId) && l.left > 0) return `${l.paid > 0 ? `${f(l.paid)} ${verb} · ` : ''}Non dépensé, passé à la Cagnotte`
-    if (!l.left) return l.kind === 'revenu' ? 'Reçu comme prévu' : l.fixed ? 'Réglé comme prévu' : 'Enveloppe utilisée'
-    return l.paid > 0 ? `${f(l.paid)} ${verb} · Reste ${gap}` : l.kind === 'revenu' ? 'À recevoir' : l.fixed ? 'À régler' : 'Disponible'
+    if (released.has(l.categoryId) && l.left > 0) return `${l.paid > 0 ? `${f(l.paid)} payés · ` : ''}Non dépensé, passé à la Cagnotte`
+    if (!l.left) return l.fixed ? 'Réglé comme prévu' : 'Enveloppe utilisée'
+    return l.paid > 0 ? `${f(l.paid)} payés · Reste ${gap}` : l.fixed ? 'À régler' : 'Disponible'
   }
   const row = (l: QuickLine) => {
     const done = isDone(l) && !l.unused, share = l.planned > 0 ? Math.min(100, Math.round((l.paid * 100) / l.planned)) : 0, on = open === l.id
     const typed = on ? parseAmount(amount, v.currency) : null, sum = typed === null ? null : total ? typed : l.paid + typed, gap = sum === null || l.planned <= 0 ? null : sum - l.planned
-    const tick = l.kind === 'depense' && l.planned > 0 && !l.paid && !closed, editable = l.planned > 0 && month >= monthOf(today)
+    const tick = l.planned > 0 && !l.paid && !closed, editable = l.planned > 0 && month >= monthOf(today)
     return <form id={on ? 'ligne-ouverte' : undefined} className={'dkline' + (done ? ' ok' : l.unused ? ' off' : '') + (on ? ' on' : '')} key={l.id} onSubmit={submit(l)} noValidate>
       <div className="dkrow">
-        {l.planned > 0 ? <button type="button" className="dkcheck" role="checkbox" aria-checked={done} aria-label={`${done ? 'Annuler' : l.kind === 'revenu' ? 'Marquer reçu' : 'Marquer réglé'} : ${l.name}`} disabled={blocked} onClick={() => void (done ? undo(l) : pay(l))}><i>{done && <Check />}</i></button>
+        {l.planned > 0 ? <button type="button" className="dkcheck" role="checkbox" aria-checked={done} aria-label={`${done ? 'Annuler' : 'Marquer réglé'} : ${l.name}`} disabled={blocked} onClick={() => void (done ? undo(l) : pay(l))}><i>{done && <Check />}</i></button>
           : <button type="button" className="dkcheck" aria-label={`Ajouter une dépense : ${l.name}`} disabled={blocked} onClick={() => toggle(l)}><i><Plus /></i></button>}
         <button type="button" className="dkname" aria-expanded={on} onClick={() => toggle(l)}>
           <strong>{l.name}</strong>
           {l.planned > 0 && l.paid > 0 && !done && <i className="dkgauge" aria-hidden><i style={{ width: share + '%' }} /></i>}
-          <small className={l.left < 0 && l.planned > 0 && l.kind === 'depense' ? 'error' : ''}>{status(l)}</small></button>
+          <small className={l.left < 0 && l.planned > 0 ? 'error' : ''}>{status(l)}</small></button>
         <span className="dkreal"><AmountInput id={'reel-' + l.id} aria-label={`Montant réel : ${l.name}`} aria-invalid={on && !!error} disabled={blocked} currency={v.currency} placeholder="Saisir" value={on ? amount : l.paid > 0 ? toInput(l.paid, v.currency) : ''} onFocus={() => { if (!on) { fresh.current = true; start(l) } }} onClick={(e) => { if (fresh.current) e.currentTarget.select(); fresh.current = false }} set={(t) => { fresh.current = false; setAmount(t); setError('') }} /></span>
       </div>
       {l.planned > 0 && <div className="dkunder"><PlanInline key={l.id + month} line={l} month={month} editable={editable} opening={() => { setOpen(''); setAmount(''); setError('') }} />{tick && <label className="dkunused"><input type="checkbox" aria-label={`Non utilisée : ${l.name}`} checked={!!l.unused} disabled={busy} onChange={(e) => idle(l, e.target.checked)} />Non utilisée</label>}</div>}
       {on && <div className="dkedit">
-        {l.paid > 0 && <div className="dkpills" role="group" aria-label="Sens du montant saisi"><button type="button" aria-pressed={total} onClick={() => { setTotal(true); setAmount(toInput(l.paid, v.currency)) }}>Total du mois</button><button type="button" aria-pressed={!total} onClick={() => { setTotal(false); setAmount('') }}>{l.kind === 'revenu' ? 'Reçu en plus' : 'Dépense en plus'}</button></div>}
-        {gap !== null && <p className={'dkgap' + (gap > 0 && l.kind === 'depense' ? ' error' : '')} role="status">{!total && typed ? `Total ${f(sum!)}. ` : ''}{gap > 0 ? `${f(gap)} de plus que prévu.` : gap < 0 ? `${f(-gap)} de moins que prévu.` : 'Exactement le montant prévu.'}</p>}
+        {l.paid > 0 && <div className="dkpills" role="group" aria-label="Sens du montant saisi"><button type="button" aria-pressed={total} onClick={() => { setTotal(true); setAmount(toInput(l.paid, v.currency)) }}>Total du mois</button><button type="button" aria-pressed={!total} onClick={() => { setTotal(false); setAmount('') }}>Dépense en plus</button></div>}
+        {gap !== null && <p className={'dkgap' + (gap > 0 ? ' error' : '')} role="status">{!total && typed ? `Total ${f(sum!)}. ` : ''}{gap > 0 ? `${f(gap)} de plus que prévu.` : gap < 0 ? `${f(-gap)} de moins que prévu.` : 'Exactement le montant prévu.'}</p>}
         {gap !== null && gap < 0 && sum! > 0 && <label className="check"><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /><span>C’est tout pour ce mois</span></label>}
         {error && <p role="alert" className="error">{error}</p>}
         <div className="dksend"><label>Date<input type="date" value={date} min={month + '-01'} max={month === monthOf(today) ? today : lastDay(month)} onChange={(e) => setDate(e.target.value)} /></label></div>
         <span className="actions"><button type="button" className="soft quiet" onClick={() => toggle(l)}>Fermer</button>
           {l.paid > 0 && <button type="button" className="soft quiet" onClick={() => void undo(l)}>Annuler la dernière saisie</button>}
-          <button type="button" className="soft quiet" onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month, ...(l.memberId ? { memberId: l.memberId } : {}) })}>Opérations</button></span></div>}
+          <button type="button" className="soft quiet" onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month })}>Opérations</button></span></div>}
     </form>
   }
-  const groups: [string, QuickLine[]][] = [['Salaires', v.salaries], ['Charges fixes', v.lines.filter((l) => l.fixed)], ['Dépenses variables', v.lines.filter((l) => !l.fixed)]]
+  const groups: [string, QuickLine[]][] = [['Charges fixes', v.lines.filter((l) => l.fixed)], ['Dépenses variables', v.lines.filter((l) => !l.fixed)]]
   const keep = (l: QuickLine) => filter === 'Tout' || (filter === 'Terminés' ? isDone(l) : openLeft(l) > 0)
   const shown = groups.map(([t, l]) => [t, l.filter(keep)] as const).filter(([, l]) => l.length)
 
   return <div className="dk"><Disputes /><Steps />
     <section className="dkhero">
-      <div><small>Solde du mois · {unit}</small><h2>{f(v.balance)}</h2><span>Entrées {f(v.received)} · Dépenses {f(v.spent)}{v.transfers !== 0 && ` · Virements nets ${f(v.transfers)}`}</span></div>
-      <div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : f(v.forecast)}</b><span>{v.forecast === null ? 'Aucun budget pour ce mois.' : `Budget ${f(v.planned)} · ${covered}/${counted} réglés`}</span>
+      <div><small>Dépensé · {unit}</small><h2>{f(v.spent)}</h2><span>{v.budget ? `Budget ${f(v.planned)} · ${covered}/${counted} réglés` : 'Aucun budget pour ce mois.'}</span>
         {counted > 0 && <i className="dkgauge" role="img" aria-label={`${covered} postes couverts sur ${counted}`}><i style={{ width: `${(covered * 100) / counted}%` }} /></i>}</div>
+      <div className="dkprivate"><div><small>Reste prévu après dépenses</small><b>{v.forecast === null ? 'À définir' : <Secret>{f(v.forecast)}</Secret>}</b><span>Solde du mois <Secret>{f(v.balance)}</Secret></span></div><EyeButton /></div>
     </section>
     <div className="dkpills dkjump">{canRead() && !future && <button className="dkscan" aria-label="Lire un reçu en photo" onClick={() => { document.getElementById('lire-recu')?.click(); document.getElementById('saisie')?.scrollIntoView() }}><Camera />Reçu</button>}{([['non-utilise', 'Non utilisé'], ['saisie', 'Assistant'], ...(month === monthOf(today) ? [['coach', 'Coach']] : []), ['graphique', 'Graphiques']] as [string, string][]).map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })}>{t}</button>)}</div>
-    {v.others.map((o) => <div className="note other" role="note" key={o.currency}><span>Aussi en {LABEL[o.currency]} : {[o.spent !== 0 && `${format(o.spent, o.currency)} de dépenses`, o.received !== 0 && `${format(o.received, o.currency)} de revenus`, o.planned > 0 && `${format(o.planned, o.currency)} de budget`].filter(Boolean).join(', ')}.</span>
+    {v.others.map((o) => <div className="note other" role="note" key={o.currency}><span>Aussi en {LABEL[o.currency]} : {[o.spent !== 0 && `${format(o.spent, o.currency)} de dépenses`, o.received !== 0 && `${hidden ? DOTS : format(o.received, o.currency)} de revenus`, o.planned > 0 && `${format(o.planned, o.currency)} de budget`].filter(Boolean).join(', ')}.</span>
       <span className="actions"><button className="soft" onClick={() => void mutate((d) => setSettings(d, { displayCurrency: o.currency }), `Totaux affichés en ${LABEL[o.currency]}. Vos opérations ne changent pas.`)}>Voir en {LABEL[o.currency]}</button><button className="soft" onClick={() => go('accueil')}>Vue détaillée</button></span></div>)}
     <div className="dkcols"><div>
       <section className="dkpanel" id="cocher">
@@ -141,7 +142,6 @@ export function Simple() {
         {v.budget === 'repris' && <p className="note">Montants repris du dernier budget.</p>}
         <div className="dkpills" role="group" aria-label="Filtrer les postes">{FILTERS.map((x) => <button key={x} aria-pressed={filter === x} onClick={() => setFilter(x)}>{x}</button>)}</div>
         {shown.map(([t, l]) => <div key={t}><h3 className="dkhead">{t}<small aria-hidden>Montant réel</small></h3>{l.map(row)}</div>)}
-        {filter === 'Tout' && <Permanent />}
         {!v.budget && <button className="cta wide" onClick={() => go('budget')}>Préparer le budget</button>}
         {!shown.length && !!v.budget && <p className="empty">{filter === 'À régler' ? 'Tout est couvert pour ce mois.' : 'Rien à afficher ici.'}</p>}
         <div className="dkhelp"><span className="actions"><button className="soft" onClick={() => go('budget')}>Modifier le budget</button>{month >= monthOf(today) && <button className="soft" onClick={() => show(<PasteList key={month} month={month} />)}>Coller ma liste</button>}</span></div>

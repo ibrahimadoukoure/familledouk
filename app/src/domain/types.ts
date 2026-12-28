@@ -86,6 +86,8 @@ export interface Transfer extends Base {
   /** Montant arrivé sur le compte destinataire, dans sa devise. */
   received: number
   rateDate?: ISODate; rateSource: string; note: string
+  /** Paiement de salaire que ce virement met de côté. */
+  salaryId?: string
   /** Clôture d'un mois : postes dont le reste a été mis dans la Cagnotte. */
   released?: string[]
 }
@@ -122,7 +124,11 @@ export interface Settings {
   healthStart?: true
   /** Les noms de départ des deux adultes sont en place : ils ne seront plus changés d'office. */
   namesStart?: true
-  /** Salaire mis à l'épargne dès sa réception, à partir de `since`. */
+  /** Le montant prévu du poste scolaire a été corrigé : il ne sera plus changé d'office. */
+  schoolStart?: true
+  /** Les salaires réguliers sont comptés comme reçus au jour de paie : le choix de l'utilisateur vaut ensuite. */
+  salaryStart?: true
+  /** Ancienne épargne automatique (4.6 à 5.0), encore lue puis retirée : aucun versement n'est plus décidé par l'application. */
   autoSave?: { memberId: string; accountId: string; since: ISODate }
   /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
   coach?: { week: ISODate; done: string[] }

@@ -6,7 +6,7 @@ import { parseAmount, sum, type Currency } from './money'
 import { monthOf, type ISODate, type Month } from './dates'
 import { findBudget, proposeBudget, reviseBudget } from './budget'
 import { norm, train } from './classify'
-import { InvalidError, save, type Clock } from './commands'
+import { InvalidError, save, setSettings, type Clock } from './commands'
 import { live, SALARY } from './engine'
 import { lineOf, paidOn, payDay, quickReal, quickView, type QuickLine } from './quick'
 import { changeAmount } from './recurring'
@@ -90,6 +90,8 @@ export function applyList(doc: Doc, rows: ListRow[], x: { month: Month; currency
     if (!x.accountId) throw new InvalidError({ accountId: 'Choisissez le compte qui reçoit ce salaire.' })
     next = save(next, 'recurring', { kind: 'revenu', title: r.name, amount: r.amount, currency: x.currency, categoryId: SALARY, memberId: r.memberId!, accountId: x.accountId, method: 'Virement', frequency: 'mensuel', every: 1, unit: 'mois', start: x.date, nature: 'fixe', obligatory: false, skipped: [], archived: false, note: '', ...auto }, clock)
   }
+  // La réception vient d'être choisie ici : la mise à jour unique des salaires n'a plus à la décider.
+  if (x.auto !== undefined && rows.some((r) => r.kind === 'salaire')) next = setSettings(next, { salaryStart: true })
   // Une charge récurrente seule dans son poste suit le nouveau montant : sinon l'ancien resterait attendu en facture.
   const steps = new Map<string, number>()
   for (const r of rows) if (r.kind === 'charge') {

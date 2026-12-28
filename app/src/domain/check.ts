@@ -68,7 +68,7 @@ export function checkDoc(input: unknown): Doc {
       && (r.auto === undefined || isDate(r.auto)) && Array.isArray(r.skipped) && r.skipped.every(isDate)
       && (r.former === undefined || (Array.isArray(r.former) && r.former.every((x, i, l) => isDate(x.until) && pos(x.amount) && (!i || l[i - 1]!.until < x.until)))), 'charge récurrente ' + r.title)
   for (const t of d.transfers)
-    ok(ids.accounts.has(t.fromId) && ids.accounts.has(t.toId) && t.fromId !== t.toId && isDate(t.date) && pos(t.sent) && nat(t.fees) && pos(t.received)
+    ok(ids.accounts.has(t.fromId) && ids.accounts.has(t.toId) && t.fromId !== t.toId && isDate(t.date) && (t.salaryId === undefined || text(t.salaryId)) && pos(t.sent) && nat(t.fees) && pos(t.received)
       && (currencyOf(t.fromId) !== currencyOf(t.toId) || t.sent === t.received), 'virement du ' + t.date)
   for (const a of d.adjustments) ok(ids.accounts.has(a.accountId) && isDate(a.date) && int(a.amount) && text(a.reason), 'ajustement')
   const months = new Set<string>()
@@ -84,6 +84,8 @@ export function checkDoc(input: unknown): Doc {
     && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
   ok(s.healthStart === undefined || s.healthStart === true, 'départ de la santé')
   ok(s.namesStart === undefined || s.namesStart === true, 'noms de départ')
+  ok(s.schoolStart === undefined || s.schoolStart === true, 'poste scolaire')
+  ok(s.salaryStart === undefined || s.salaryStart === true, 'réception des salaires')
   ok(s.autoSave === undefined || (text(s.autoSave.memberId, s.autoSave.accountId) && isDate(s.autoSave.since)), 'épargne automatique')
   ok(s.coach === undefined || (isDate(s.coach.week) && Array.isArray(s.coach.done) && s.coach.done.every((x: unknown) => text(x))), 'suivi du coach')
   try { new Date().toLocaleString('fr', { timeZone: s.timezone }) } catch { fail('fuseau horaire') }

@@ -202,3 +202,13 @@ Un refus du serveur pose un repère local qui empêche l'ouverture hors connexio
 - `ui/savebar.tsx` : barre du bas, au-dessus du clavier (`visualViewport`). La saisie en cours passe devant l'état du partage.
 - `domain/pastelist.ts` : `paid` (total du mois, payé ou reçu) séparé de `rows` (prévu). `applyPaid` passe par `quickReal`. `paidOn` (quick.ts) compte aussi un poste sans enveloppe.
 - `FullHouseError` (cloud.ts) : limite de quatre appareils imposée par le serveur, hors de ce dépôt.
+
+## Version 6.0
+
+- `domain/savings.ts` : versements volontaires vers l'épargne. Un salaire versé en entier donne un virement dont l'identifiant vient du salaire (`ep-…`) : deux appareils qui le versent écrivent la même fiche. Un versement partiel porte la marque du geste (`epv-…`). `followSalaries` remplace l'ancienne mise de côté automatique et ne crée jamais de versement.
+- `domain/school.ts` : migration unique du montant scolaire, marquée par `settings.schoolStart`, limitée aux budgets créés avant le 31 décembre 2026.
+- `settings.salaryStart` : passage unique des salaires réglés à la réception automatique. Un choix contraire fait ensuite est respecté.
+- `domain/mask.ts`, `ui/secret.tsx` : masquage à l'écran. `hidden` vaut vrai à chaque ouverture et n'est jamais enregistré.
+- `services/theme.ts` : Automatique, Clair, Sombre (`data-theme`). Les couleurs passent par les jetons de `styles.css`.
+- `ui/dashboard.tsx` (écran d'entrée) et `ui/savings.tsx`.
+- Un appareil resté en 5.0 garde les nouveaux champs : vérifié par `tests/e2e/mixte.cjs`. `tests/e2e/version60.cjs` rejoue la mise à jour depuis la version précédente (`ANCIEN` = son dossier).

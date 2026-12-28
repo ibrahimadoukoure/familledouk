@@ -8,7 +8,7 @@ import { LIQUID } from './defaults'
 import { balance, flows, goalView, isStale, live, rateAt, savingFlows } from './engine'
 import { disputes } from './disputes'
 import { findBudget } from './budget'
-import { monthEnd } from './forecast'
+import { asideText, monthEnd } from './forecast'
 import { quickView } from './quick'
 import { dues } from './commitments'
 import type { Doc } from './types'
@@ -49,7 +49,7 @@ export function coach(doc: Doc, today: ISODate): Coach {
   // 3. Fin de mois au rythme réel.
   const p = monthEnd(doc, today)
   if (p.ok && v.budget && p.f.left < 0) add({ id: 'fin-de-mois', tone: 'alerte', view: 'journal', title: p.f.rest > 1 && -p.f.left <= p.f.coming ? `Dépensez ${f(Math.ceil(-p.f.left / p.f.rest))} de moins par jour pour finir à l’équilibre` : `Le mois se terminerait avec ${f(-p.f.left)} de trop dépensés`,
-    why: `Au rythme actuel, les dépenses atteindraient ${f(p.f.total)} pour ${f(p.f.income)} de revenus${p.f.transfers ? ` et ${f(p.f.transfers)} de virements nets` : ''}.${-p.f.left > p.f.coming ? ' Réduire les dépenses courantes ne suffira pas : regardez aussi les charges à venir.' : ''}` })
+    why: `Au rythme actuel, les dépenses atteindraient ${f(p.f.total)} pour ${f(p.f.income)} de revenus${asideText(p.f.transfers, f)}.${-p.f.left > p.f.coming ? ' Réduire les dépenses courantes ne suffira pas : regardez aussi les charges à venir.' : ''}` })
   // 4. Poste nettement au-dessus de ses habitudes.
   const top = (id: string) => doc.categories.find((x) => x.id === id)?.parentId ?? id, spentBy = (m: string) => { const g = new Map<string, number>(); for (const x of out) if (monthOf(x.date) === m) g.set(top(x.categoryId), (g.get(top(x.categoryId)) ?? 0) + x.amount); return g }
   const past = [1, 2, 3].map((n) => spentBy(addMonths(month, -n))), high = [...spentBy(month)].flatMap(([id, a]) => {
