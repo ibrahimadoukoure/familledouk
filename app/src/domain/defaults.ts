@@ -84,6 +84,8 @@ export function emptyDoc(): Doc {
 export const ACCOUNT_TYPES: Record<AccountType, string> = {
   banque: 'Compte bancaire', especes: 'Espèces', mobile: 'Mobile Money', epargne: 'Épargne', placement: 'Placement',
 }
+/** Catégorie « Salaire ». */
+export const SALARY = 'rev-1'
 export const LIQUID: AccountType[] = ['banque', 'especes', 'mobile']
 export const FREQUENCIES: Record<Frequency, string> = {
   hebdo: 'Chaque semaine', mensuel: 'Chaque mois', trimestriel: 'Chaque trimestre', annuel: 'Chaque année', perso: 'Personnalisée',

@@ -1,5 +1,13 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 7.1.1, un salaire reçu n'est plus attendu le même mois
+
+Défaut : un salaire reçu mais non rattaché à son échéance (saisi avant le revenu régulier, ou lié à un revenu régulier archivé puis recréé) laissait cette échéance « attendue ». « Reste prévu après dépenses » et « Fin de mois estimée » le comptaient deux fois ; un revenu régulier recréé pouvait même être reçu une seconde fois à la date de paie. « Solde du mois » et « Bilan » n'étaient pas touchés.
+
+Règle (`pending`, `src/domain/recurring.ts`) : une paie enregistrée honore une seule échéance de salaire de son mois, la plus proche, pour la même personne et la même devise. Une prime de moins de la moitié du salaire n'en honore aucune. Une seconde paie du mois et un second emploi restent attendus. Aucune donnée enregistrée n'est modifiée.
+
+Statut : TERMINÉE ET TESTÉE dans Chromium (282 tests unitaires, 103 parcours, 24 à plusieurs appareils avec serveur fictif). Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 28 décembre 2026 : version 7.1, bilan du mois face au budget total
 
 | Demande | Résultat | Statut |
