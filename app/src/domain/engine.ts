@@ -5,6 +5,7 @@
 import { convert, sum, type Currency, type Money } from './money'
 import { addMonths, daysBetween, lastDay, monthOf, monthsBetween, type ISODate, type Month } from './dates'
 import { FEES_CATEGORY, LIQUID } from './defaults'
+import { debtDues, moveName } from './debts'
 import { pending, type Planned } from './recurring'
 import type { Account, Doc, Entry, Goal, Payment, Rate } from './types'
 
@@ -41,6 +42,7 @@ const allMovements = once((doc) => {
     put(t.fromId, { date: t.date, amount: -(t.sent + t.fees), label: 'Virement émis', ref: t.id })
     put(t.toId, { date: t.date, amount: t.received, label: 'Virement reçu', ref: t.id })
   }
+  for (const x of live(doc.debts)) for (const p of x.payments) put(p.accountId, { date: p.date, amount: p.way === 'in' ? p.accountAmount : -p.accountAmount, label: moveName(x, p.way), ref: x.id })
   for (const a of live(doc.adjustments)) put(a.accountId, { date: a.date, amount: a.amount, label: 'Ajustement : ' + a.reason, ref: a.id })
   for (const l of all.values()) l.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
   return all
@@ -176,7 +178,7 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
     savingRate: receivedC.total > 0 && !receivedC.missing.length && !saved.missing.length
       ? Math.round((saved.total * 1000) / receivedC.total) / 10 : null,
     treasury: cons(treasuryItems), savings: balances(['epargne']), investments: balances(['placement']),
-    projection: month === current ? cons([...treasuryItems, ...expected, ...neg(unpaid), ...neg(upcoming)]) : null,
+    projection: month === current ? cons([...treasuryItems, ...expected, ...neg(unpaid), ...neg(upcoming), ...neg(debtDues(doc, end).map((x) => ({ amount: x.amount, currency: x.debt.currency, date: today })))]) : null,
     unpaidAtClose: month < current ? cons(closed) : null,
     bills: open, planned,
   }
@@ -248,6 +250,6 @@ export const DEFINITIONS: Record<string, string> = {
   'Reste à vivre prévu': 'Revenus encaissés et attendus − dépenses obligatoires payées, dues et prévues.',
   'Capacité d’épargne': 'Revenus encaissés et attendus − toutes les dépenses payées, dues et prévues.',
   'Épargne du mois': 'Virements vers l’épargne et les placements − retraits. Le taux rapporte ce montant aux revenus encaissés.',
-  'Fin de mois estimée': 'Trésorerie + revenus attendus − factures impayées − charges prévues. Estimation, hors dépenses non enregistrées.',
+  'Fin de mois estimée': 'Trésorerie + revenus attendus − factures impayées − charges prévues − échéances de dettes et de tontines. Estimation, hors dépenses non enregistrées.',
   'Solde budgétaire': 'Budget révisé du mois − dépenses payées dans la même devise.',
 }

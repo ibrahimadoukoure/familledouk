@@ -83,7 +83,7 @@ const NAMES: Record<string, string> = { amount: 'montant', title: 'intitulé', p
   nature: 'fixe/variable', obligatory: 'obligatoire', unplanned: 'imprévue', opening: 'solde d’ouverture', name: 'nom', lines: 'enveloppes', income: 'revenus prévus', sent: 'montant envoyé', received: 'montant reçu', fees: 'frais' }
 export function History({ items, currency }: { items: HistoryItem[]; currency?: Currency }) {
   return <details className="history"><summary>Historique ({items.length})</summary><ul>{[...items].reverse().map((h, i) => <li key={i}>
-    {new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} : {h.action}
+    {new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} : {h.action}{h.by && ` · ${h.by}`}
     {h.before && ' · avant : ' + Object.entries(h.before).map(([k, v]) => `${NAMES[k] ?? k} ${typeof v === 'object' && v ? '(détail conservé)' : typeof v === 'boolean' ? (v ? 'oui' : 'non') : k === 'amount' && currency === 'CAD' ? Number(v) / 100 : v ?? 'vide'}`).join(', ')}
   </li>)}</ul></details>
 }

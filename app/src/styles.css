@@ -266,3 +266,9 @@ input,select,textarea{background-color:var(--surface);color:var(--ink)}[data-the
 .bill .line+.icon{color:var(--muted);flex:none}@media(max-width:760px){.bill:has(>.icon){flex-wrap:nowrap}.bill:has(>.icon) .line{flex-basis:0}}
 .tag.pill{color:var(--ink);background:var(--soft2)}@media(max-width:360px){.menu.all button{padding:12px 10px;gap:9px}.menu.all i{width:34px;height:34px;border-radius:11px}.menu.all b{font-size:14px;overflow-wrap:normal;hyphens:auto}}
 @media(max-width:999px){.dash>*+.herocard{margin-top:16px}}
+.menugroup+.menugroup{margin-top:18px}.menugroup h3{margin:0 0 2px;font-size:13px;color:var(--muted);font-weight:650}.menugroup .menu button{padding:10px 12px}
+.stmt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.stmt .check{margin:0}.stmt .check span{overflow-wrap:anywhere}.stmt b{white-space:nowrap;font-variant-numeric:tabular-nums}.stmt select{grid-column:1/-1;min-height:44px;padding:6px 10px}
+.dkdamaged{padding:20px}.dkdamaged .soft{margin-top:10px}.dkdamaged details{margin-top:10px}
+@media(min-width:1000px) and (max-height:860px){.side{gap:6px;padding:14px}.side button{min-height:38px}.side p{padding:4px 12px 2px}}
+@media(min-width:1000px) and (max-height:790px){.side{gap:3px;padding:10px 14px}.side button{min-height:33px}.side p{padding:2px 12px 0}}
+.dkcharts>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between}.dkcharts>summary::after{content:'▾';color:var(--muted)}.dkcharts[open]>summary::after{content:'▴'}.dkcharts>summary h2{margin:0;font-size:19px}@media(min-width:881px){.dkcharts>summary{display:none}}

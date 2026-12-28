@@ -6,6 +6,8 @@ export interface HistoryItem {
   action: 'création' | 'modification' | 'suppression' | 'autre version écartée' | 'écartée : déjà saisie sur un autre appareil' | 'restauration' | 'saisies réunies' | 'désaccord tranché' | 'rétabli après une ancienne version'
   /** Valeurs précédentes des champs modifiés. */
   before?: Record<string, unknown>
+  /** Nom de l'appareil qui a enregistré, en budget partagé. */
+  by?: string
 }
 export interface Base {
   id: string
@@ -109,6 +111,24 @@ export interface Goal extends Base {
   target: number; end?: Month; priority: 'haute' | 'normale' | 'basse'; note: string; archived: boolean
 }
 
+/** Argent entré sur le compte (emprunt reçu, remboursement encaissé, pot reçu) ou sorti (prêt accordé, remboursement, cotisation). */
+export interface DebtMove extends Payment { way: 'in' | 'out' }
+/**
+ * Dette du foyer, prêt accordé ou tontine. Ses mouvements changent le solde des comptes mais ne sont ni un revenu ni une dépense :
+ * seuls les intérêts en sont, enregistrés à part comme une opération ordinaire.
+ */
+export interface Debt extends Base {
+  kind: 'dette' | 'pret' | 'tontine'; name: string; currency: Currency
+  /** Reste dû au début du suivi. Pour une tontine : cotisations déjà versées et pas encore reçues. */
+  amount: number
+  payments: DebtMove[]
+  /** Échéance ou cotisation régulière, à partir de `first`. */
+  share?: number; every?: 'hebdo' | 'mensuel'; first?: ISODate
+  /** Tontine : nombre de tours et rang auquel le foyer reçoit le pot. */
+  rounds?: number; turn?: number
+  note: string; archived: boolean
+}
+
 export interface Rate extends Base { date: ISODate; xofPerCad: string; source: string }
 
 export interface Settings {
@@ -139,6 +159,8 @@ export interface Doc {
   members: Member[]; accounts: Account[]; categories: Category[]; entries: Entry[]
   recurring: Recurring[]; transfers: Transfer[]; adjustments: Adjustment[]
   budgets: Budget[]; goals: Goal[]; rates: Rate[]
+  /** Absent des budgets écrits avant la 7.0 : `checkDoc` le remplace par une liste vide. */
+  debts: Debt[]
   settings: Settings
   /** Notes libres par mois. Aucun effet sur les calculs. */
   monthNotes?: Record<Month, string>

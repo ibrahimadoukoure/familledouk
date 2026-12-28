@@ -78,7 +78,7 @@ export function monthEnd(doc: Doc, today: ISODate): ForecastResult {
   return { ok: true, f: { currency, elapsed, rest, spent: v.spent, committed, late, now, before: profile ? Math.round(mean('before')) : null, after: profile ? Math.round(usual) : null, coming,
     oneOff: [...odd].map((f) => ({ title: entries.get(f.ref) ?? 'Frais', amount: f.amount })), total,
     low: profile && rest ? sure + Math.round(usual * Math.min(1, ratio)) : null, high: profile && rest ? sure + Math.round(usual * Math.max(1, ratio)) : null,
-    budget: b ? sum(b.lines.map((l) => l.revised)) : null, income: v.income, transfers: v.transfers, left: v.income + v.transfers - total } }
+    budget: b ? sum(b.lines.map((l) => l.revised)) : null, income: v.income, transfers: v.transfers, left: v.income + v.transfers + v.debts - total } }
 }
 /** Phrase de méthode affichée sous la prévision. */
 /** Ce que l'épargne a pris ou rendu aux comptes courants, en toutes lettres. */

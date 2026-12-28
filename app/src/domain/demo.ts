@@ -55,6 +55,10 @@ export function demoDoc(today: ISODate): Doc {
   }
   spend('Réparation voiture', 'cat-reparations', 85_000, addDays(today, -1) >= month + '-01' ? addDays(today, -1) : today, 'd-banque', { payments: [{ id: 'd-part', date: today, accountId: 'd-banque', amount: 40_000, accountAmount: 40_000, method: 'Virement' }], due: lastDay(month), unplanned: true })
   const lines = Object.entries({ 'cat-logement': 220_000, 'cat-electricite': 35_000, 'cat-eau': 15_000, 'cat-menage': 60_000, 'cat-alimentation': 145_000, 'cat-transport': 50_000, 'cat-sante': 65_000, 'cat-loisirs': 40_000, 'cat-internet': 25_000 }).map(([categoryId, amount]) => ({ categoryId, amount }))
+  // Suivi commencé ce mois-ci : les premières échéances tombent le mois suivant.
+  const ahead = addMonths(month, 1)
+  put('debts', { kind: 'dette', name: 'Prêt pour la voiture', currency: 'XOF', amount: 600_000, payments: [], share: 75_000, every: 'mensuel', first: ahead + '-10', note: '', archived: false })
+  put('debts', { kind: 'tontine', name: 'Tontine du quartier', currency: 'XOF', amount: 150_000, payments: [], share: 25_000, every: 'mensuel', first: ahead + '-15', rounds: 12, turn: 9, note: '', archived: false })
   put('budgets', reviseBudget(undefined, month, 'XOF', 1_130_000, lines))
   return doc
 }

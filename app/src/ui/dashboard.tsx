@@ -1,9 +1,10 @@
 /** Accueil : le budget encore disponible d'abord, puis ce qui demande une action. Aucun revenu n'y est écrit en clair. */
 import { useMemo } from 'react'
-import { ArrowLeftRight, CalendarClock, Camera, ChevronRight, CircleAlert, ListChecks, PiggyBank, Plus, Wallet } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, Camera, ChevronRight, CircleAlert, HandCoins, ListChecks, PiggyBank, Plus, Wallet } from 'lucide-react'
 import { format, sum } from '../domain/money'
 import { daysBetween, lastDay, monthOf, showDate } from '../domain/dates'
 import { dues } from '../domain/commitments'
+import { debtDues } from '../domain/debts'
 import { consolidate, balance, live } from '../domain/engine'
 import { journal } from '../domain/journal'
 import { amountAt } from '../domain/recurring'
@@ -26,6 +27,7 @@ export function Dashboard() {
   const v = useMemo(() => quickView(doc, month, today), [doc, month, today]), f = (n: number) => format(n, v.currency), now = monthOf(today), current = month === now
   const due = useMemo(() => dues(doc, month, today, v.currency), [doc, month, today, v.currency])
   const recent = useMemo(() => journal(doc, { from: month + '-01', to: lastDay(month) }).filter((r) => r.paidOn.length > 0).slice(0, 5), [doc, month])
+  const owed = useMemo(() => (month < now ? [] : debtDues(doc, lastDay(month)).filter((x) => current || x.date >= month + '-01')), [doc, month, now, current])
   if (!live(doc.accounts).length) return <Steps />
   const left = v.planned - v.spent, share = v.planned > 0 ? Math.min(100, Math.max(0, Math.round((v.spent * 100) / v.planned))) : 0, days = current ? daysBetween(today, lastDay(month)) + 1 : 0
   // Obligations : charges fixes, et factures ou échéances déjà connues. Les enveloppes libres n'y sont pas.
@@ -58,7 +60,8 @@ export function Dashboard() {
       <Section title="À venir" action={<button className="soft quiet" onClick={() => go('charges')}>Tout voir</button>}>
         {due.slice(0, 4).map((d) => <button className="line" key={d.key} onClick={() => openDue(d.key)}><CategoryIcon doc={doc} id={d.categoryId} /><span><b>{d.title}</b><small className={d.date < today ? 'error' : ''}>{d.date < today ? 'En retard, ' : ''}{showDate(d.date)}</small></span><strong>{f(d.amount)}</strong></button>)}
         {fixed.slice(0, Math.max(0, 5 - Math.min(4, due.length))).map((l) => <button className="line" key={l.id} onClick={() => go('simple')}><CategoryIcon doc={doc} id={l.categoryId} /><span><b>{l.name}</b><small>À régler ce mois-ci</small></span><strong>{f(openLeft(l))}</strong></button>)}
-        {!due.length && !fixed.length && <div className="calm"><CalendarClock /><span>Rien à régler.</span></div>}</Section>
+        {owed.slice(0, 3).map((x) => <button className="line" key={x.debt.id + x.date} onClick={() => go('dettes')}><i className="cat" aria-hidden><HandCoins /></i><span><b>{x.debt.name}</b><small className={x.date < today ? 'error' : ''}>{x.date < today ? 'En retard, ' : ''}{showDate(x.date)}</small></span><strong><Secret>{format(x.amount, x.debt.currency)}</Secret></strong></button>)}
+        {!due.length && !fixed.length && !owed.length && <div className="calm"><CalendarClock /><span>Rien à régler.</span></div>}</Section>
       <Section title="Budget par poste" action={<button className="soft quiet" onClick={() => go('budget')}>Ouvrir</button>}>
         {lines.map((l) => <button className="envelope" key={l.id} onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={l.categoryId} /><span className="envname">{l.name}</span><b className={l.left < 0 ? 'error' : ''}>{l.left < 0 ? `+ ${f(-l.left)}` : f(l.left)}</b><i className="meter" aria-hidden><i className={l.left < 0 ? 'over' : ''} style={{ width: Math.min(100, (l.paid * 100) / l.planned) + '%' }} /></i><small>{f(l.paid)} sur {f(l.planned)}</small></button>)}
         {!lines.length && <Empty>Aucun budget pour ce mois.</Empty>}</Section>

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Plus, Scale, X } from 'lucide-react'
+import { ArrowLeftRight, CalendarPlus, HandCoins, Plus, Scale, X } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum, type Currency } from '../domain/money'
 import { addDays, addMonths, daysBetween, lastDay, monthOf, showDate, showMonth } from '../domain/dates'
 import { ACCOUNT_TYPES, FREQUENCIES, LIQUID } from '../domain/defaults'
@@ -13,17 +13,20 @@ import { FlowBars } from './charts'
 import { ask } from './ask'
 import { AccountForm, BudgetForm, DeleteButton, EntryForm, ReconcileForm, RecurringForm, TransferForm } from './forms'
 import { ACCOUNT_ICONS, CategoryIcon } from './icons'
-import { accountOptions, categoryOptions, memberOptions, Pick, Scroll, Sheet } from './kit'
+import { accountOptions, categoryOptions, Check, memberOptions, Pick, Scroll, Sheet } from './kit'
 import { download } from './files'
 import { Disputes } from './disputes'
 import { atClose, BillLine, billsOf, Empty, PlannedLine, Ranking, RateNote, Section } from './parts'
 import { ChargesForm } from './setup'
+import { StatementForm } from './statement'
+import { debtDues } from '../domain/debts'
+import { reminders, toIcs } from '../domain/ics'
 import { EyeButton, Secret, Veil } from './secret'
 import { Total, useApp } from './state'
 
 const dayName = (d: string, today: string) => (d === today ? 'Aujourd’hui, ' : d === addDays(today, -1) ? 'Hier, ' : '') + new Date(d + 'T00:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' })
 export function Journal() {
-  const { doc, month, today, show, filters } = useApp()
+  const { doc, month, today, show, go, filters } = useApp()
   const [f, setF] = useState<Filters>(filters), [all, setAll] = useState(false), [size, setSize] = useState(60)
   const range = all || f.paidIn ? {} : { from: month + '-01', to: lastDay(month) }
   const rows = journal(doc, { ...f, ...range, ...(f.from ? { from: f.from } : {}), ...(f.to ? { to: f.to } : {}) })
@@ -33,15 +36,16 @@ export function Journal() {
   const days = rows.slice(0, size).reduce<[string, typeof rows][]>((acc, r) => { const last = acc.at(-1); if (last?.[0] === r.date) last[1].push(r); else acc.push([r.date, [r]]); return acc }, [])
   const open = (r: (typeof rows)[number]) => {
     if (r.collection === 'entries') { const e = doc.entries.find((x) => x.id === r.id)!; show(<EntryForm key={e.id} kind={e.kind} entry={e} />) }
+    else if (r.collection === 'debts') go('dettes')
     else if (r.collection === 'transfers') show(<TransferForm key={r.id} transfer={doc.transfers.find((x) => x.id === r.id)!} />)
     else show(<Sheet title="Ajustement" dirty={false} danger={<DeleteButton name="adjustments" id={r.id} />}><p>{showDate(r.date)} · {r.accounts} · {format(r.amount, r.currency)}</p><p>{r.title}</p></Sheet>)
   }
-  return <Section title="Opérations" action={<span className="actions"><EyeButton /><button className="soft" disabled={!rows.length} onClick={async () => await ask('Le fichier CSV contient vos opérations en clair, sans mot de passe.', 'Exporter') && download(journalCsv(rows), `journal-${all ? 'complet' : month}.csv`, 'text/csv;charset=utf-8')}>Exporter en CSV</button></span>}>
+  return <Section title="Opérations" action={<span className="actions"><EyeButton /><button className="soft" onClick={() => show(<StatementForm />)}>Importer un relevé</button><button className="soft" disabled={!rows.length} onClick={async () => await ask('Le fichier CSV contient vos opérations en clair, sans mot de passe.', 'Exporter') && download(journalCsv(rows), `journal-${all ? 'complet' : month}.csv`, 'text/csv;charset=utf-8')}>Exporter en CSV</button></span>}>
     <input type="search" aria-label="Rechercher" placeholder="Rechercher un intitulé, une note, un compte…" value={f.text ?? ''} onChange={(e) => set('text')(e.target.value)} />
     {f.paidIn && <button className="chip" onClick={() => setF((x) => ({ ...x, paidIn: undefined }))}>Payé en {f.paidIn.length === 4 ? f.paidIn : showMonth(f.paidIn).toLowerCase()}{f.categoryId && ` · ${doc.categories.find((c) => c.id === f.categoryId)?.name}`}<X aria-hidden /><span className="sr">, retirer ce filtre</span></button>}
     <div className="choice period"><label><input type="radio" name="p" checked={!all && !f.paidIn} onChange={() => { setAll(false); set('paidIn')('') }} /><span>{showMonth(month)}</span></label><label><input type="radio" name="p" checked={all && !f.paidIn} onChange={() => { setAll(true); set('paidIn')('') }} /><span>Toutes les dates</span></label></div>
     <details><summary>Filtres{active ? ` (${active})` : ''}</summary><div className="filters">
-      <Pick label="Type" name="t" value={f.type ?? ''} set={set('type')} empty="Tous" options={opts(['Dépense', 'Revenu', 'Virement', 'Change', 'Ajustement'])} />
+      <Pick label="Type" name="t" value={f.type ?? ''} set={set('type')} empty="Tous" options={opts(['Dépense', 'Revenu', 'Virement', 'Change', 'Ajustement', 'Dette ou prêt'])} />
       <Pick label="Statut" name="s" value={f.status ?? ''} set={set('status')} empty="Tous" options={opts(['payée', 'partielle', 'impayée', 'encaissé', 'partiel', 'attendu', 'effectué'])} />
       <Pick label="Personne" name="m" value={f.memberId ?? ''} set={set('memberId')} empty="Tout le foyer" options={memberOptions(doc)} />
       <Pick label="Compte" name="a" value={f.accountId ?? ''} set={set('accountId')} empty="Tous" options={accountOptions(doc)} />
@@ -50,20 +54,27 @@ export function Journal() {
       <div className="field"><label htmlFor="ft">Au</label><input id="ft" type="date" value={f.to ?? ''} onChange={(e) => set('to')(e.target.value)} /></div>
       <button className="soft" onClick={() => setF({})}>Effacer</button></div></details>
     <p>{rows.length} opération{rows.length > 1 ? 's' : ''}</p>
-    {days.map(([day, list]) => <div key={day}><h3 className="day">{dayName(day, today)}</h3>{list.map((r) => <button key={r.id} className="line" onClick={() => open(r)}>{r.collection === 'entries' ? <CategoryIcon doc={doc} id={r.categoryId} /> : <i className="cat" aria-hidden>{r.collection === 'transfers' ? <ArrowLeftRight /> : <Scale />}</i>}<span><b>{r.title}</b><small>{[r.type === 'Dépense' ? r.category : r.type, r.member, r.accounts, r.refunded && `remboursé ${format(r.refunded, r.currency)}`].filter(Boolean).join(' · ')}</small></span>
+    {days.map(([day, list]) => <div key={day}><h3 className="day">{dayName(day, today)}</h3>{list.map((r) => <button key={r.id} className="line" onClick={() => open(r)}>{r.collection === 'entries' ? <CategoryIcon doc={doc} id={r.categoryId} /> : <i className="cat" aria-hidden>{r.collection === 'transfers' ? <ArrowLeftRight /> : r.collection === 'debts' ? <HandCoins /> : <Scale />}</i>}<span><b>{r.title}</b><small>{[r.type === 'Dépense' ? r.category : r.type, r.member, r.accounts, r.refunded && `remboursé ${format(r.refunded, r.currency)}`].filter(Boolean).join(' · ')}</small></span>
       <strong className={r.sign > 0 ? 'green' : ''}>{r.type === 'Dépense' ? `− ${format(r.amount, r.currency)}` : <Secret>{r.sign > 0 ? '+ ' : ''}{format(r.amount, r.currency)}</Secret>}<em className={'tag ' + (r.status === 'impayée' || r.status === 'partielle' ? 'late' : '')}>{r.status}</em></strong></button>)}</div>)}
     {!rows.length && <Empty>Aucune opération ne correspond.</Empty>}
     {rows.length > size && <button className="soft wide" onClick={() => setSize(size + 100)}>Afficher plus</button>}
   </Section>
 }
 
+/** Échéances des trois prochains mois vers l'agenda du téléphone. */
+function AgendaForm() {
+  const { doc, today, close, toast } = useApp(), [amounts, setAmounts] = useState(false), list = useMemo(() => reminders(doc, today), [doc, today])
+  return <Sheet title="Rappels dans l’agenda" dirty={false} submit={list.length ? 'Créer le fichier' : undefined} onSubmit={() => { download(toIcs(list, new Date().toISOString(), amounts), `echeances-${today}.ics`, 'text/calendar;charset=utf-8'); close(); toast('Ouvrez le fichier pour l’ajouter à votre agenda.') }}>
+    {list.length ? <><p>{list.length} échéance{list.length > 1 ? 's' : ''} jusqu’au {showDate(list.at(-1)!.date)}, rappel la veille à 9 h.</p><Check label="Écrire les montants" value={amounts} set={setAmounts} /></> : <Empty>Aucune échéance à venir.</Empty>}</Sheet>
+}
+
 export function Charges() {
-  const { doc, month, today, show } = useApp()
+  const { doc, month, today, show, go } = useApp()
   const [mode, setMode] = useState<'liste' | 'calendrier' | 'regulieres'>('liste')
   const v = monthView(doc, month, today), start = month + '-01', end = lastDay(month)
   const bills = v.bills.filter((b) => b.kind === 'depense').sort((a, b) => Number(b.obligatory) - Number(a.obligatory) || dueOf(a).localeCompare(dueOf(b)))
   const late = bills.filter((b) => dueOf(b) < today), open = bills.filter((b) => dueOf(b) >= today)
-  const planned = v.planned.filter((p) => p.recurring.kind === 'depense')
+  const planned = v.planned.filter((p) => p.recurring.kind === 'depense'), owed = month < monthOf(today) ? [] : debtDues(doc, end).filter((x) => month === monthOf(today) || x.date >= start)
   const paid = live(doc.entries).filter((e) => e.kind === 'depense' && statusOf(e) === 'payée' && (e.due || e.recurringId) && dueOf(e) >= start && dueOf(e) <= end)
   const rec = live(doc.recurring).filter((r) => r.kind === 'depense')
   const per = CURRENCIES.map((c) => {
@@ -72,14 +83,15 @@ export function Charges() {
     return { c, due, done }
   }).filter((x) => x.due)
   const Group = ({ title, children, n }: { title: string; n: number; children: ReactNode }) => n ? <><h3>{title} ({n})</h3>{children}</> : null
-  const list = <Section title="Charges à payer" action={<button className="cta small" onClick={() => show(<EntryForm kind="depense" preset={{ mode: 'impayee' }} />)}><Plus />Facture</button>}>
+  const list = <Section title="Charges à payer" action={<span className="actions"><button className="soft" onClick={() => show(<AgendaForm />)}><CalendarPlus />Agenda</button><button className="cta small" onClick={() => show(<EntryForm kind="depense" preset={{ mode: 'impayee' }} />)}><Plus />Facture</button></span>}>
       {v.unpaidAtClose && <p className="ratenote">{atClose(v, month)}</p>}
       {per.map((x) => <div className="due" key={x.c}><div className="totals"><div><small>Total dû et prévu</small><b>{format(x.due, x.c)}</b></div><div><small>Payé</small><b>{format(x.done, x.c)}</b></div><div><small>Reste</small><b>{format(x.due - x.done, x.c)}</b></div></div><progress max={x.due} value={x.done} aria-label={`Part payée en ${LABEL[x.c]}`} /></div>)}
       <Group title="En retard" n={late.length}>{late.map((e) => <BillLine key={e.id} e={e} />)}</Group>
       <Group title="Impayées et partielles" n={open.length}>{open.map((e) => <BillLine key={e.id} e={e} />)}</Group>
       <Group title="Prévues, à confirmer" n={planned.length}>{planned.map((p) => <PlannedLine key={p.recurring.id + p.date} p={p} />)}</Group>
+      <Group title="Dettes et tontines" n={owed.length}>{owed.map((x) => <button className="line" key={x.debt.id + x.date} onClick={() => go('dettes')}><i className="cat" aria-hidden><HandCoins /></i><span><b>{x.debt.name}</b><small>{showDate(x.date)}</small></span><strong><Secret>{format(x.amount, x.debt.currency)}</Secret>{x.date < today && <em className="tag late">En retard</em>}</strong></button>)}</Group>
       <Group title="Payées" n={paid.length}>{paid.map((e) => <BillLine key={e.id} e={e} />)}</Group>
-      {!bills.length && !planned.length && !paid.length && <Empty>Aucune facture ni échéance pour ce mois.</Empty>}
+      {!bills.length && !planned.length && !paid.length && !owed.length && <Empty>Aucune facture ni échéance pour ce mois.</Empty>}
     </Section>
   return <><Disputes />
     <div className="switcher" role="group" aria-label="Présentation">{([['liste', 'Liste'], ['calendrier', 'Calendrier'], ['regulieres', 'Récurrentes']] as const).map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>

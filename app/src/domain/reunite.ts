@@ -72,6 +72,7 @@ export function compare(doc: Doc, other: Doc): Reunion {
     candidates.push({ id: t.id, what: 'transfers', kind: 'virement', name: `${from.name} vers ${other.accounts.find((a) => a.id === t.toId)!.name}`, date: t.date, amount: t.sent, currency: from.currency, ...(twin ? { twin } : {}) })
     used.add(t.fromId); used.add(t.toId)
   }
+  for (const x of live(other.debts)) if (!doc.debts.some((d) => d.id === x.id)) for (const p of x.payments) used.add(p.accountId)
   const accounts = other.accounts.filter((a) => used.has(a.id)).map((account): AccountLink => {
     const options = live(doc.accounts).filter((a) => a.currency === account.currency && !a.archived), same = options.filter((a) => a.type === account.type)
     const to = options.find((a) => a.id === account.id) ?? options.find((a) => fold(a.name) === fold(account.name)) ?? (same.length === 1 ? same[0] : undefined)
@@ -176,5 +177,10 @@ export function reunite(doc: Doc, other: Doc, choice: Choice, clock: Clock): Reu
       put('transfers', () => ({ ...fields, id: newId(next.transfers, t.id), fromId: account(t.fromId), toId: account(t.toId) }))
     })
   }
+  // Les dettes et tontines suivent les autres saisies : celles que le budget ouvert ne connaît pas sont ajoutées entières.
+  if (choice.plans || choice.ids.size) for (const x of live(other.debts)) if (!next.debts.some((d) => d.id === x.id)) attempt(x.name, () => {
+    const { id: _i, createdAt: _c, updatedAt: _u, history: _h, dispute: _d, ...fields } = x
+    put('debts', () => ({ ...fields, id: x.id, payments: x.payments.map((p) => ({ ...p, accountId: account(p.accountId) })) }))
+  })
   return { doc: next === doc ? doc : checkDoc(next), added, refused }
 }

@@ -18,6 +18,10 @@ app/src/domain/    calculs et règles, sans interface ni stockage
   scan.ts          reçu vers dépenses : poste, répartition, raisons d'attendre une validation
   series.ts        séries des graphiques
   assistant.ts     réponses et saisie guidée, par règles locales, sans service d'IA
+  debts.ts         dettes, prêts, tontines : reste dû, échéances, mouvements
+  networth.ts      patrimoine net
+  statement.ts     relevé CSV : lecture, doublons, enregistrement
+  ics.ts           échéances vers un agenda
   journal.ts, csv.ts
 app/src/services/  crypto.ts (AES-GCM, PBKDF2), vault.ts (IndexedDB, copies, sauvegardes), cloud.ts (budget partagé, facultatif)
 app/src/ui/        écrans, formulaires, graphiques SVG, réglages
@@ -39,6 +43,7 @@ app/public/        manifeste, icônes et service worker (réseau d'abord, fichie
 | `adjustments` | Écarts de rapprochement motivés | compte |
 | `budgets` | Un par mois et par devise, montants initiaux et révisés | catégories |
 | `goals` | Projet ou placement adossé à un compte d'épargne ou de placement | compte |
+| `debts` | Dette, prêt accordé ou tontine, avec ses mouvements | compte par mouvement |
 | `rates` | XOF pour 1 CAD, date, source | |
 
 Chaque fiche porte un identifiant unique, ses dates et son historique. Une suppression pose `deletedAt`.
@@ -212,3 +217,12 @@ Un refus du serveur pose un repère local qui empêche l'ouverture hors connexio
 - `services/theme.ts` : Automatique, Clair, Sombre (`data-theme`). Les couleurs passent par les jetons de `styles.css`.
 - `ui/dashboard.tsx` (écran d'entrée) et `ui/savings.tsx`.
 - Un appareil resté en 5.0 garde les nouveaux champs : vérifié par `tests/e2e/mixte.cjs`. `tests/e2e/version60.cjs` rejoue la mise à jour depuis la version précédente (`ANCIEN` = son dossier).
+
+## Version 7.0
+
+- `debts` est une collection à part et le schéma garde le numéro 1. Un type de compte nouveau aurait empêché une version 6.0 d'ouvrir le budget ; une collection inconnue, elle, y est conservée sans être lue.
+- Les mouvements d'une dette passent par `allMovements` : soldes, courbe et rapprochement les voient. Revenus et dépenses ne les voient pas.
+- Deux remboursements saisis sur deux appareils sont réunis. S'ils dépassent ensemble le reste dû, les deux versions sont gardées et le foyer choisit.
+- `checkOrRescue` (`services/vault.ts`) remplace le refus d'ouverture par `DamagedError`, qui porte la dernière copie saine et l'export. La version abîmée rejoint les copies automatiques.
+- L'identifiant d'une ligne de relevé dépend du compte, de la date, du montant et du libellé : relire un relevé, même sur un autre appareil, n'ajoute rien.
+- Retour arrière : republier le commit de la version 6.0. Les données restent lisibles ; les dettes sont gardées mais n'entrent plus dans les soldes.

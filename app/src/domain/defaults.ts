@@ -76,7 +76,7 @@ export function emptyDoc(): Doc {
         ...base('rev-' + (i + 1)), name, kind: 'revenu', nature: i ? 'variable' : 'fixe', obligatory: false, archived: false,
       })),
     ],
-    entries: [], recurring: [], transfers: [], adjustments: [], budgets: [], goals: [], rates: [],
+    entries: [], recurring: [], transfers: [], adjustments: [], budgets: [], goals: [], rates: [], debts: [],
     settings: { ...DEFAULT_SETTINGS, namesStart: true, salaryStart: true },
   }
 }

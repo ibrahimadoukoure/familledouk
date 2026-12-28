@@ -5,7 +5,7 @@ import { disputes, settle, type Choice, type OpenDispute } from '../domain/dispu
 import { ask } from './ask'
 import { useApp } from './state'
 
-const KIND = { entries: 'Opération', transfers: 'Virement', adjustments: 'Ajustement', accounts: 'Compte' }
+const KIND = { entries: 'Opération', transfers: 'Virement', adjustments: 'Ajustement', accounts: 'Compte', debts: 'Dette, prêt ou tontine' }
 export function Disputes() {
   const { doc, mutate, toast } = useApp(), list = useMemo(() => disputes(doc), [doc]), [busy, setBusy] = useState(false)
   if (!list.length) return null

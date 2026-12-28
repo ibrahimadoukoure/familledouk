@@ -9,6 +9,7 @@ import { LIQUID } from './defaults'
 import { budgetView, findBudget, reviseBudget } from './budget'
 import { InvalidError, remove, save, type Clock } from './commands'
 import { dues, reserve, type Due } from './commitments'
+import { debtMonth } from './debts'
 import { dueOf, flows, live, remaining, SALARY } from './engine'
 import { entryFrom, pending, plannedSum } from './recurring'
 import { isUnused } from './unused'
@@ -31,6 +32,8 @@ export interface QuickView {
   currency: Currency
   /** `transfers` : ce que les virements ont ajouté aux comptes courants du mois. `balance` : revenus − dépenses ; un virement interne n'y compte pas. */
   received: number; spent: number; transfers: number; balance: number
+  /** Effet des dettes, prêts et tontines sur l'argent du mois. Zéro sans eux. */
+  debts: number
   /** Revenus retenus pour la prévision : le plus élevé entre ceux du budget et la somme des encaissés et des revenus réguliers encore attendus. */
   income: number
   /** Revenus − dépenses payées − enveloppes encore ouvertes − charges dues qu'elles ne couvrent pas − ce qui est déjà parti à l'épargne. Null sans budget : aucune prévision n'est inventée. */
@@ -70,6 +73,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   const liquid = new Set(doc.accounts.filter((a) => a.currency === currency && LIQUID.includes(a.type)).map((a) => a.id))
   const transfers = sum(live(doc.transfers).filter((t) => monthOf(t.date) === month)
     .map((t) => (liquid.has(t.toId) ? t.received : 0) - (liquid.has(t.fromId) ? t.sent : 0)))
+  const debts = debtMonth(doc, month, today, currency)
   const owed = reserve(doc, dues(doc, month, today, currency), view.rows, month)
   const budgeted = new Set(view.rows.map((r) => r.categoryId)), ended = new Set<string>()
   for (const e of live(doc.entries)) if (e.currency === currency && e.payments.some((p) => p.final && monthOf(p.date) === month)) {
@@ -105,8 +109,8 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   // Mois clôturé : les restes mis dans la Cagnotte ne sont plus réservés.
   const released = new Set(currency === 'XOF' ? doc.transfers.find((t) => t.id === 'cloture-' + month && !t.deletedAt)?.released : [])
   return {
-    currency, received, spent, transfers, balance: received - spent, income,
-    forecast: budget ? income - spent - sum(lines.map((l) => (released.has(l.categoryId) ? l.due ?? 0 : openLeft(l)))) - owed.extra + transfers : null,
+    currency, received, spent, transfers, debts, balance: received - spent, income,
+    forecast: budget ? income - spent - sum(lines.map((l) => (released.has(l.categoryId) ? l.due ?? 0 : openLeft(l)))) - owed.extra + transfers + debts : null,
     reserved: owed.extra, doubt: owed.doubt, uncovered: owed.outside,
     budget: budget ? (own ? 'propre' : 'repris') : null, planned: view.revised, salaries, lines, outside: view.outside,
     unplanned: [...extra].map(([id, amount]) => ({ id, amount, title: entries.get(id)!.title, categoryId: entries.get(id)!.categoryId })),

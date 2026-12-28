@@ -33,11 +33,13 @@ async function test(name, fn) {
   const NAMES = { Journal: 'Opérations', Charges: 'Factures', Accueil: 'Vue détaillée' }
   /** Salaires, soldes et épargne sont masqués à chaque ouverture : l'œil de l'en-tête les montre. */
   const reveal = async () => { const b = p.locator('header').getByRole('button', { name: 'Afficher les montants masqués' }); if (await b.count() && !(await dlg().count())) await b.click() }
+  /** Sur téléphone, les graphiques de « Mon mois » sont pliés à l'ouverture. */
+  const charts = async () => { const s = p.locator('#graphique:not([open]) > summary'); if (await s.count() && await s.isVisible()) { await s.click(); await p.evaluate(() => scrollTo(0, 0)) } }
   const tab = async (name, show = true) => {
     const n = NAMES[name] ?? name
     if (show) await reveal()
     if ((p.viewportSize()?.width ?? 0) >= 1000) return p.locator('.side button', { hasText: n }).click()
-    if (['Mon mois', 'Tableau', 'Épargne'].includes(n)) return p.locator('.tabs button', { hasText: n === 'Tableau' ? 'Accueil' : n }).click()
+    if (['Mon mois', 'Tableau', 'Épargne'].includes(n)) { await p.locator('.tabs button', { hasText: n === 'Tableau' ? 'Accueil' : n }).click(); return n === 'Mon mois' ? charts() : undefined }
     await p.locator('.tabs button', { hasText: 'Menu' }).click(); await dlg().locator('button', { hasText: n }).click(); await dlg().waitFor({ state: 'detached' })
   }
   const steps = async (n) => { await p.waitForTimeout(80); assert.equal(await p.locator('.steps li.ok').count(), n) }
@@ -48,7 +50,7 @@ async function test(name, fn) {
   const mode = (n) => dlg().locator('.choice label', { hasText: new RegExp('^' + n + '$') }).click()
   const main = async () => (await reveal(), flat(await p.locator('main').innerText()))
   /** Un graphique se dessine une fois sa largeur mesurée : attendre ses repères avant de comparer deux lectures de la page. */
-  const drawn = async () => { await p.locator('main svg text').first().waitFor(); return main() }
+  const drawn = async () => { await p.mouse.move(0, 0); await p.locator('main svg text').first().waitFor(); return main() }
   const has = async (t) => { const x = await main(); assert(x.includes(t), `attendu « ${t} », observé : ${x.slice(0, 500)}`) }
   const shot = async (n) => { if (shots) { await p.waitForTimeout(100); await p.screenshot({ path: `${shots}/${n}.png` }) } }
   const solde = async (name) => { await tab('Comptes'); return flat(await p.locator('.line', { hasText: name }).first().locator('strong').innerText()) }

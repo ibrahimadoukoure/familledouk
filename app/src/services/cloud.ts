@@ -11,7 +11,7 @@ import { emptyDoc } from '../domain/defaults'
 import { keepNewer, merge } from '../domain/merge'
 import type { Doc } from '../domain/types'
 import { deriveKey, open, parseSealed, seal, type Sealed } from './crypto'
-import { ConflictError, FullError, orFull, PassphraseError, type Snapshot, type Store } from './vault'
+import { checkOrRescue, ConflictError, FullError, orFull, PassphraseError, type Snapshot, type Store } from './vault'
 
 const SERVER: string = import.meta.env.VITE_SYNC_URL ?? ''
 export const shareable = SERVER !== ''
@@ -68,11 +68,10 @@ async function proof(user: string, password: string, salt: string) {
 const codeOf = async (code: string) => hex(await crypto.subtle.digest('SHA-256', encoder.encode('activate|' + code)))
 /** Format DK1 : celui que lisent déjà les appareils du foyer. */
 const lock = async (payload: Payload, key: CryptoKey, salt: string) => JSON.stringify({ ...(await seal(payload, key, salt)), format: 'DK1' })
-async function unlock(blob: string, key: CryptoKey): Promise<Payload> {
-  let p: Payload
-  try { p = (await open(parseSealed(blob), key)) as Payload } catch { throw new PassphraseError('Mot de passe incorrect.') }
-  return { ...p, data: checkDoc(p.data) }
+async function decode(blob: string, key: CryptoKey): Promise<Payload> {
+  try { return (await open(parseSealed(blob), key)) as Payload } catch { throw new PassphraseError('Mot de passe incorrect.') }
 }
+async function unlock(blob: string, key: CryptoKey): Promise<Payload> { const p = await decode(blob, key); return { ...p, data: checkDoc(p.data) } }
 interface Payload { data: Doc }
 
 /* ---------- Copies chiffrées gardées sur l'appareil ---------- */
@@ -179,7 +178,14 @@ export class CloudSession implements Store {
     const [key, proved] = await Promise.all([deriveKey(l.password, salt), proof(user, l.password, salt)])
     const r = await call({ action: first ? 'setup' : 'login', proof: proved, salt, device, label,
       ...(first ? { code: await codeOf(l.code.trim()), blob: await lock({ data: start }, key, salt) } : l.recover ? { recover: true, code: await codeOf(l.code.trim()) } : {}) })
-    const payload = await unlock(r.blob!, key), before = await lastCopy().catch(() => undefined)
+    const found = await decode(r.blob!, key), before = await lastCopy().catch(() => undefined)
+    const data = await checkOrRescue(found.data, l.password, async () => [...(before ? [before] : []), ...await sharedCopies()], async (doc) => {
+      mark(false); localStorage.setItem('dk3-label', label)
+      await quietly(keep(r.blob!, r.rev!, null))
+      const session = new CloudSession(user, key, salt, r.token!, device, { ...found, data: doc }, r.rev!, !!r.owner, r.expiry!)
+      await session.save(doc, 'Version illisible')
+      return { session, doc: session.local }
+    }), payload = { ...found, data }
     // Ce que cet appareil connaissait déjà, pour repérer un champ effacé par une version plus ancienne.
     const known = before?.salt === salt ? await unlock(JSON.stringify(before), key).then((p) => p.data, () => null) : null
     mark(false)

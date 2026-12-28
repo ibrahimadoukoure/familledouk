@@ -2,13 +2,16 @@
 import { MAX_MINOR, parseRate, type Currency } from './money'
 import { isDate, isMonth, monthOf, type ISODate } from './dates'
 import { live, movements, paidAmount, refundedAmount } from './engine'
+import { owedOn } from './debts'
 import { FEES_CATEGORY, LIQUID } from './defaults'
-import type { Base, Budget, CollectionName, Doc, Draft, Entry, Errors, Payment, RecordOf, Settings } from './types'
+import type { Base, Budget, CollectionName, Doc, Draft, Entry, Errors, HistoryItem, Payment, RecordOf, Settings } from './types'
 
 export class InvalidError extends Error {
   constructor(public errors: Errors) { super(Object.values(errors)[0] ?? 'Saisie invalide') }
 }
-export interface Clock { today: ISODate; now: string }
+/** `by` : appareil qui enregistre, inscrit dans l'historique en budget partagé. */
+export interface Clock { today: ISODate; now: string; by?: string }
+const step = (c: Clock, action: HistoryItem['action'], before?: Record<string, unknown>): HistoryItem => ({ at: c.now, action, ...(before ? { before } : {}), ...(c.by ? { by: c.by } : {}) })
 
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= MAX_MINOR
 const natural = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= MAX_MINOR
@@ -149,6 +152,27 @@ const validators: { [K in CollectionName]: Validator<K> } = {
     else if (live(doc.goals).some((g) => g.id !== r.id && g.accountId === r.accountId)) e.accountId = 'Ce compte est déjà associé à un autre objectif.'
     return e
   },
+  debts(doc, r, today, old) {
+    const e: Errors = {}
+    if (!r.name.trim()) e.name = r.kind === 'tontine' ? 'Donnez un nom à la tontine.' : 'Indiquez la personne ou l’organisme.'
+    if (!natural(r.amount) || (!r.amount && r.kind !== 'tontine' && !r.payments.length)) e.amount = 'Indiquez un montant supérieur à zéro.'
+    if (r.share !== undefined && !positive(r.share)) e.share = 'Indiquez un montant supérieur à zéro.'
+    if (r.kind === 'tontine' && !r.share) e.share ??= 'Indiquez la cotisation.'
+    if (r.share !== undefined && !isDate(r.first)) e.first = 'Indiquez la date de la prochaine échéance.'
+    if (r.kind === 'tontine') {
+      if (!(Number.isInteger(r.rounds) && r.rounds! >= 2 && r.rounds! <= 200)) e.rounds = 'Entre 2 et 200 tours.'
+      if (r.turn !== undefined && !(Number.isInteger(r.turn) && r.turn >= 1 && r.turn <= (r.rounds ?? 0))) e.turn = 'Votre tour doit être compris entre 1 et le nombre de tours.'
+    }
+    if (old?.payments.length && (old.currency !== r.currency || old.kind !== r.kind)) e.currency = 'Des mouvements existent déjà : le type et la devise ne changent plus.'
+    for (const p of r.payments) {
+      if (!positive(p.amount) || p.accountAmount !== p.amount) e.paid = 'Indiquez un montant supérieur à zéro.'
+      checkMove(doc, p.accountId, p.date, today, e)
+      const a = doc.accounts.find((x) => x.id === p.accountId)
+      if (a && (a.currency !== r.currency || !LIQUID.includes(a.type))) e.accountId = 'Choisissez un compte courant dans la même devise.'
+    }
+    if (!e.amount && !e.paid && r.kind !== 'tontine' && owedOn(r) < 0) e.paid = 'Ce montant dépasse ce qui reste dû.'
+    return e
+  },
   rates(doc, r, today) {
     const e: Errors = {}
     if (!parseRate(r.xofPerCad)) e.xofPerCad = 'Indiquez un taux positif, 6 décimales au plus.'
@@ -173,7 +197,7 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
     const b = draft as unknown as Draft<Budget>, twin = doc.budgets.find((x) => x.deletedAt && x.month === b.month && x.currency === b.currency)
     if (twin) {
       const { deletedAt: _d, ...kept } = twin
-      return { ...doc, budgets: doc.budgets.map((x) => (x.id === twin.id ? { ...kept, ...b, id: twin.id, updatedAt: clock.now, history: [...twin.history, { at: clock.now, action: 'restauration', before: { lines: twin.lines, income: twin.income } }] } : x)) }
+      return { ...doc, budgets: doc.budgets.map((x) => (x.id === twin.id ? { ...kept, ...b, id: twin.id, updatedAt: clock.now, history: [...twin.history, step(clock, 'restauration', { lines: twin.lines, income: twin.income })] } : x)) }
     }
   }
   const list = doc[name] as unknown as Base[]
@@ -182,7 +206,7 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
   const fields = Object.fromEntries(Object.entries(draft).filter(([k, v]) => !meta.includes(k) && v !== undefined))
   if (!old) {
     const created = { id: draft.id ?? crypto.randomUUID(), createdAt: clock.now, updatedAt: clock.now,
-      history: [{ at: clock.now, action: 'création' }], ...fields }
+      history: [step(clock, 'création')], ...fields }
     return { ...doc, [name]: [...list, created] }
   }
   const before: Record<string, unknown> = {}
@@ -191,7 +215,7 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
     if (!meta.includes(k) && JSON.stringify(o[k]) !== JSON.stringify(fields[k])) before[k] = o[k] ?? null
   if (!Object.keys(before).length) return doc
   const updated = { id: old.id, createdAt: old.createdAt, updatedAt: clock.now,
-    history: [...old.history, { at: clock.now, action: 'modification', before }], ...(old.dispute ? { dispute: old.dispute } : {}), ...fields }
+    history: [...old.history, step(clock, 'modification', before)], ...(old.dispute ? { dispute: old.dispute } : {}), ...fields }
   return { ...doc, [name]: list.map((x) => (x.id === old.id ? updated : x)) }
 }
 
@@ -217,7 +241,7 @@ export function remove(doc: Doc, name: CollectionName, id: string, clock: Clock)
   if (reason) throw new InvalidError({ _: reason })
   if (name === 'budgets' && doc.budgets.find((b) => b.id === id)!.month < monthOf(clock.today)) throw new InvalidError({ _: 'Le budget d’un mois passé est figé.' })
   return { ...doc, [name]: (doc[name] as Base[]).map((x) => (x.id === id
-    ? { ...x, deletedAt: clock.now, updatedAt: clock.now, history: [...x.history, { at: clock.now, action: 'suppression' }] } : x)) }
+    ? { ...x, deletedAt: clock.now, updatedAt: clock.now, history: [...x.history, step(clock, 'suppression')] } : x)) }
 }
 
 /** Sort une fiche de la corbeille, après les mêmes contrôles qu'une saisie. */
@@ -225,7 +249,7 @@ export function restore<K extends CollectionName>(doc: Doc, name: K, id: string,
   const { deletedAt: _d, ...r } = (doc[name] as Base[]).find((x) => x.id === id)!
   const errors = validate(doc, name, r as unknown as Draft<RecordOf<K>>, clock.today)
   if (Object.keys(errors).length) throw new InvalidError(errors)
-  const back = { ...r, updatedAt: clock.now, history: [...r.history, { at: clock.now, action: 'restauration' }] }
+  const back = { ...r, updatedAt: clock.now, history: [...r.history, step(clock, 'restauration')] }
   return { ...doc, [name]: (doc[name] as Base[]).map((x) => (x.id === id ? back : x)) }
 }
 

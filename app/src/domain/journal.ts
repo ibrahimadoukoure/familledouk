@@ -1,18 +1,21 @@
 import type { Currency } from './money'
 import type { ISODate } from './dates'
+import { moveName } from './debts'
 import { FEES_CATEGORY } from './defaults'
 import { live, paidAmount, refundedAmount, statusOf } from './engine'
 import type { Doc } from './types'
 
-export type RowType = 'Dépense' | 'Revenu' | 'Virement' | 'Change' | 'Ajustement'
+export type RowType = 'Dépense' | 'Revenu' | 'Virement' | 'Change' | 'Ajustement' | 'Dette ou prêt'
 export interface JournalRow {
-  id: string; collection: 'entries' | 'transfers' | 'adjustments'; date: ISODate; type: RowType; title: string
+  id: string; collection: 'entries' | 'transfers' | 'adjustments' | 'debts'; date: ISODate; type: RowType; title: string
   category: string; categoryId: string; member: string; memberId: string; accounts: string; accountIds: string[]
   status: string; amount: number; paid: number; currency: Currency; sign: 1 | -1 | 0; note: string; search: string
   /** Dates des paiements réels. */
   paidOn: ISODate[]
   /** Total remboursé, déjà déduit des dépenses. */
   refunded?: number
+  /** Fiche de dette dont cette ligne est un mouvement. */
+  debtId?: string
 }
 export interface Filters { from?: string; to?: string; text?: string; type?: string; status?: string; memberId?: string; accountId?: string; categoryId?: string
   /** Mois ou année des paiements : retrouve les opérations derrière un total « payé ». */
@@ -41,6 +44,10 @@ export function journal(doc: Doc, f: Filters = {}): JournalRow[] {
     const a = acc.get(x.accountId)!
     rows.push({ id: x.id, collection: 'adjustments', date: x.date, type: 'Ajustement', title: x.reason, category: '', categoryId: '', member: '', memberId: '',
       accounts: a.name, accountIds: [a.id], status: 'effectué', amount: x.amount, paid: x.amount, currency: a.currency, sign: 0, note: '', paidOn: [x.date] })
+  }
+  for (const x of live(doc.debts)) for (const p of x.payments) {
+    rows.push({ id: p.id, collection: 'debts', debtId: x.id, date: p.date, type: 'Dette ou prêt', title: moveName(x, p.way), category: '', categoryId: '', member: '', memberId: '',
+      accounts: acc.get(p.accountId)?.name ?? '', accountIds: [p.accountId], status: 'effectué', amount: p.amount, paid: p.amount, currency: x.currency, sign: 0, note: x.note, paidOn: [p.date] })
   }
   const children = new Set(doc.categories.filter((c) => c.parentId === f.categoryId).map((c) => c.id))
   const text = fold(f.text?.trim() ?? '')

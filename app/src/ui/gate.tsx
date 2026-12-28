@@ -7,7 +7,7 @@ import { demoDoc } from '../domain/demo'
 import type { Doc } from '../domain/types'
 import { CloudSession, deviceLabel, FullHouseError, hasOfflineCopy, OfflineError, OfflineSession, refused, shareable, status, type Status } from '../services/cloud'
 import { reloadTo } from '../services/update'
-import { DemoSession, exists, hasOldData, rescueOld, Session, type Store } from '../services/vault'
+import { DamagedError, DemoSession, exists, type Rescue, hasOldData, rescueOld, Session, type Store } from '../services/vault'
 import { ask } from './ask'
 import { download } from './files'
 import { Text } from './kit'
@@ -52,9 +52,20 @@ function OldData() {
     <button className="soft wide" disabled={busy}>Créer le fichier de sauvegarde</button><p role="status">{say}</p></form></details>
 }
 
+/** Mot de passe accepté, budget illisible : on repart de la dernière copie saine, ou on emporte le fichier. Rien n'est effacé. */
+function Damaged({ rescue, why, enter }: { rescue: Rescue; why: string; enter: Enter }) {
+  const [busy, setBusy] = useState(false), [say, setSay] = useState('')
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setSay(''); try { await fn() } catch (x) { setSay(Object.values(errorsOf(x))[0]!) } setBusy(false) }
+  const day = rescue.copy && new Date(rescue.copy.savedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+  return <div className="dkdamaged"><h1>Une donnée est abîmée</h1><p role="alert">Votre budget est toujours là, rien n’est effacé.</p>
+    {day ? <><button className="cta wide" disabled={busy} onClick={() => void run(async () => { if (await ask(`Repartir de la copie du ${day} ? Les saisies faites depuis seront à refaire. La version abîmée reste gardée parmi les copies.`, 'Repartir de cette copie', true)) enter(await rescue.resume()) })}>Ouvrir la copie du {day}</button></> : <p>Aucune copie saine sur cet appareil.</p>}
+    <button className="soft wide" disabled={busy} onClick={() => void run(async () => { download(await rescue.raw(), `Budget-a-reparer-${todayIn('Africa/Abidjan')}.ffos`, 'application/octet-stream'); setSay('Fichier créé, protégé par le même mot de passe.') })}>Exporter mes données</button>
+    <p role="status">{say}</p><details><summary>Détail</summary><p>{why}</p></details></div>
+}
+
 function Local({ enter, start }: { enter: Enter; start: Doc | null }) {
   const [state, setState] = useState<'chargement' | 'nouveau' | 'verrouille' | 'indisponible'>('chargement')
-  const [a, setA] = useState(''), [b, setB] = useState(''), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
+  const [a, setA] = useState(''), [b, setB] = useState(''), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false), [damaged, setDamaged] = useState<DamagedError | null>(null)
   useEffect(() => {
     if (!globalThis.crypto?.subtle) return setState('indisponible')
     exists().then((e) => setState(e ? 'verrouille' : 'nouveau'), () => setState('indisponible'))
@@ -67,8 +78,9 @@ function Local({ enter, start }: { enter: Enter; start: Doc | null }) {
     setBusy(true); setErrors({})
     try {
       if (fresh) { const doc = start ?? emptyDoc(); enter({ session: await Session.create(a, doc), doc }) } else enter(await Session.unlock(a))
-    } catch (x) { setErrors({ a: Object.values(errorsOf(x))[0]! }); setBusy(false) }
+    } catch (x) { if (x instanceof DamagedError) setDamaged(x); setErrors({ a: Object.values(errorsOf(x))[0]! }); setBusy(false) }
   }
+  if (damaged) return <Damaged rescue={damaged.rescue} why={damaged.message} enter={enter} />
   return <form onSubmit={submit} noValidate>
     <h1>{fresh ? 'Créer le budget du foyer' : 'Bon retour'}</h1>
     {state === 'chargement' ? <p>Ouverture…</p> : state === 'indisponible' ? <p role="alert" className="error">Ce navigateur bloque le stockage ou le chiffrement. Ouvrez l’application en HTTPS, hors navigation privée.</p> : <>
@@ -84,6 +96,7 @@ function Local({ enter, start }: { enter: Enter; start: Doc | null }) {
 function Shared({ enter, start, carrying }: { enter: Enter; start: Doc | null; carrying: boolean }) {
   const [now, setNow] = useState<Status | null>(null), [offline, setOffline] = useState(false), [copy, setCopy] = useState(false)
   const [full, setFull] = useState(false), [recover, setRecover] = useState(false), [errors, setErrors] = useState<Errors>({}), [busy, setBusy] = useState(false)
+  const [damaged, setDamaged] = useState<DamagedError | null>(null)
   const [f, setF] = useState({ user: '', password: '', confirm: '', code: '', label: deviceLabel() })
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
   const look = useCallback(() => {
@@ -105,8 +118,9 @@ function Shared({ enter, start, carrying }: { enter: Enter; start: Doc | null; c
     setErrors(bad)
     if (Object.keys(bad).length || (recover && !await ask('Déconnecter tous les autres appareils ? Celui-ci devient le principal. Les autres se reconnecteront avec le mot de passe du foyer.', 'Déconnecter', true))) return
     setBusy(true)
-    try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first, start ?? undefined)) } catch (x) { setFull(x instanceof FullHouseError); setErrors(errorsOf(x)); setBusy(false) }
+    try { enter(offline ? await OfflineSession.enter(f.password) : await CloudSession.enter({ ...f, recover }, first, start ?? undefined)) } catch (x) { if (x instanceof DamagedError) setDamaged(x); setFull(x instanceof FullHouseError); setErrors(errorsOf(x)); setBusy(false) }
   }
+  if (damaged) return <Damaged rescue={damaged.rescue} why={damaged.message} enter={enter} />
   return <form onSubmit={submit} noValidate>
     <h1>{offline ? 'Hors connexion' : first ? 'Activer le foyer' : recover ? 'Entrer sur cet appareil' : 'Budget du foyer'}</h1>
     {offline ? <p role="alert">Le budget partagé est injoignable.{copy ? ' Vos saisies partiront à la prochaine connexion.' : refused() ? ' Le foyer a fermé l’accès de cet appareil, ou le mot de passe a changé.' : ' Vérifiez votre connexion à Internet.'}</p>

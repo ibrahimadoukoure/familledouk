@@ -42,7 +42,7 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
   })
   await test('17. Page installée en 5.0 : la 6.0 arrive par le cache hors connexion', async () => {
     await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(300); root = next
-    let seen = ''; for (let i = 0; i < 4 && !/version 6/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version 6/.test(seen), seen.slice(0, 200))
+    let seen = ''; for (let i = 0; i < 4 && !/version [67]/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version [67]/.test(seen), seen.slice(0, 200))
   })
   await test('1 et 3. École à 55 000 dès l’ouverture, le reste intact', async () => {
     await unlock(); await p.locator('.demo.notes', { hasText: 'École du petit : 55 000 FCFA par mois' }).waitFor()
