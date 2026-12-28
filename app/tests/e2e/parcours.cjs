@@ -15,7 +15,7 @@ async function test(name, fn) {
   try { await fn(); results.push(['RÉUSSI', name]) } catch (e) { results.push(['ÉCHOUÉ', name, String(e.message).split('\n').slice(0, 4).join(' ')]); if (process.env.FAST) { for (const r of results) console.log(r.join(' | ')); process.exit(1) } }
 }
 ;(async () => {
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.bin': 'application/octet-stream' }
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.bin': 'application/octet-stream' }
   const server = http.createServer((q, r) => { if (q.url === '/api/sync') { r.setHeader('content-type', 'application/json'); return r.end('{"first":true}') } const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(f)) }).listen(0)
   const url = `http://localhost:${server.address().port}/`
   const browser = await chromium.launch(), problems = []
@@ -547,7 +547,7 @@ async function test(name, fn) {
   part = 10
   const paste = async (text, button) => { await p.getByRole('button', { name: 'Coller ma liste' }).click(); await dlg().getByLabel('Ma liste').fill(text); await send(button) }
   await test('Dépense non utilisée : montant libéré, conservé après réouverture, mis dans la Cagnotte, réversible', async () => {
-    const c = await at('2026-12-25T10:00:00Z'); await bank(); await paste('Loyer 80 000, courant 30 000, nourriture 70 000', 'Enregistrer 3 montants')
+    const c = await at('2026-12-25T10:00:00Z'); await bank(); await paste('Loyer 80 000, courant 30 000, nourriture 70 000', 'Enregistrer 3 montants'); await line('Santé').waitFor() // ajoutée d'office juste après
     const off = (n) => p.getByLabel('Non utilisée : ' + n), before = await hero(); await off('Électricité').click(); await toast('non utilisée'); assert(flat(await line('Électricité').innerText()).includes('Non utilisée ce mois-ci')); assert.notEqual(await hero(), before); await line('Électricité').scrollIntoViewIfNeeded(); await shot('10-non-utilisee')
     await p.reload(); await onDevice(p); await unlock(); assert(await off('Électricité').isChecked()); await off('Électricité').click(); await toast('de nouveau prévue'); assert.equal(await hero(), before); await off('Électricité').click(); await toast('non utilisée')
     await line('Logement').getByRole('checkbox').first().click(); await toast('80 000 FCFA'); assert.equal(await off('Logement / Loyer').count(), 0)
@@ -578,7 +578,7 @@ async function test(name, fn) {
     assert.equal(await sum(), '60 000 FCFA'); const t = flat(await corner.innerText()); assert(t.includes('Éducation Non utilisée 52 000 FCFA') && t.includes('Électricité 22 000 FCFA sur 30 000 FCFA 8 000 FCFA'), t); await corner.scrollIntoViewIfNeeded(); await shot('10-coin')
     // Le mois suivant reprend le nouveau montant ; décembre terminé, la Santé ajoutée d'office et non dépensée entre dans son total, le loyer oublié est signalé à part.
     await c.clock.setFixedTime(new Date('2027-01-05T10:00:00Z')); await p.reload(); await onDevice(p); await unlock(); assert(flat(await line('Éducation').innerText()).includes('Prévu 52 000 FCFA')); await p.getByLabel('Non utilisée : Éducation').click(); await toast('non utilisée')
-    await corner.getByText('Tous les mois : 177 000 FCFA').click(); await corner.getByRole('button', { name: 'Décembre 2026' }).click(); assert.equal(await sum(), '125 000 FCFA'); assert(flat(await corner.innerText()).includes('À vérifier, hors total : 80 000 FCFA')); await p.getByLabel('Non utilisée : Logement / Loyer').click(); await toast('non utilisée'); assert.equal(await sum(), '205 000 FCFA')
+    await corner.getByText('Tous les mois : 177 000 FCFA').click(); await corner.getByRole('button', { name: 'Décembre 2026' }).click(); assert.equal(await sum(), '125 000 FCFA'); assert(flat(await corner.innerText()).includes('À vérifier, hors total : 80 000 FCFA')); await p.getByLabel('Non utilisée : Logement / Loyer').click(); await corner.locator('.sub strong', { hasText: /^205\s000\sFCFA$/ }).waitFor() /* le message précédent, identique, est encore affiché */
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await c.close()
   })
   part = 0

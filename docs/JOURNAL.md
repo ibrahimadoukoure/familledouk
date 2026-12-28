@@ -1,5 +1,15 @@
 # Journal de développement
 
+## 28 décembre 2026 : version 4.9, mises à jour automatiques, déconnexion de tous les autres appareils
+
+| Demande | Résultat | Statut |
+|---|---|---|
+| Un téléphone affiche encore l'ancienne version | Une page laissée ouverte ne se rechargeait jamais. L'application lit `version.json` à l'ouverture, au retour sur la page, au retour du réseau et toutes les dix minutes. Sur l'écran d'entrée elle se recharge seule ; budget ouvert, elle propose « Mettre à jour » | TERMINÉE ET TESTÉE. Une page 4.8 ou antérieure encore ouverte doit être rechargée une dernière fois à la main |
+| Déconnecter tous les appareils | « Appareils », « Déconnecter tous les autres appareils », sur l'appareil principal | TERMINÉE ET TESTÉE sur serveur fictif |
+| Ne perdre aucune saisie | Une saisie enregistrée au moment même où l'appareil est déconnecté était refusée ; elle attend maintenant, chiffrée, et part à la reconnexion | TERMINÉE ET TESTÉE sur serveur fictif |
+
+Tests : 228 unitaires, 102 parcours, 23 à deux ou trois appareils avec serveur fictif, 7 de reprise de l'ancienne version, passage 4.8 vers 4.9 puis 4.9 vers une version suivante avec le service hors connexion. Deux parcours lisaient l'écran trop tôt : corrigés, sans changement de l'application. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel.
+
 ## 28 décembre 2026 : version 4.8, partage visible, réunion de deux budgets, coin « Non utilisé », textes allégés
 
 | Demande | Résultat | Statut |

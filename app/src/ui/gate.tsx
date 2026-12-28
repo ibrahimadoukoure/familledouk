@@ -6,6 +6,7 @@ import { emptyDoc } from '../domain/defaults'
 import { demoDoc } from '../domain/demo'
 import type { Doc } from '../domain/types'
 import { CloudSession, deviceLabel, hasOfflineCopy, OfflineError, OfflineSession, refused, shareable, status, type Status } from '../services/cloud'
+import { reloadTo } from '../services/update'
 import { DemoSession, exists, hasOldData, rescueOld, Session, type Store } from '../services/vault'
 import { ask } from './ask'
 import { download } from './files'
@@ -18,7 +19,7 @@ const HAS = 'Un budget existe déjà. Les modifications de l’exemple n’y son
 type Enter = (x: { session: Store; doc: Doc }) => void
 /** `start` : budget préparé depuis la découverte, utilisé seulement si l'on crée un nouveau budget. */
 
-export function Gate({ enter, start, carry }: { enter: Enter; start: Doc | null; carry: Doc | null }) {
+export function Gate({ update, enter, start, carry }: { update: string | null; enter: Enter; start: Doc | null; carry: Doc | null }) {
   const [shared, setShared] = useState<boolean | null>(carry ? true : shareable && location.protocol !== 'file:' ? null : false)
   /** Un budget déjà tenu sur cet appareil reste proposé en premier, tant que le partage n'y a jamais servi. */
   useEffect(() => {
@@ -28,6 +29,7 @@ export function Gate({ enter, start, carry }: { enter: Enter; start: Doc | null;
     <section><div className="dkcover"><img src={logo} alt="" />{APP}</div>{shared === null ? <p>Ouverture…</p> : shared ? <Shared enter={enter} start={carry ?? start} carrying={!!carry} /> : <Local enter={enter} start={start} />}
       <div className="try"><button className="soft quiet wide" onClick={() => { const doc = demoDoc(todayIn('Africa/Abidjan')); enter({ session: new DemoSession(doc), doc }) }}>Essayer avec un exemple</button></div></section>
     {shareable && shared !== null && <button className="soft quiet" onClick={() => setShared(!shared)}>{shared ? 'Budget de cet appareil' : 'Budget partagé du foyer'}</button>}
+    {update && <button className="soft" onClick={() => reloadTo(update)}>Installer la nouvelle version</button>}
     {hasOldData() && <OldData />}
     <p className="version">{APP}, {VERSION}</p></main>
 }

@@ -47,9 +47,14 @@ const receipts = (inside: boolean): Plugin => ({
   },
 })
 
+/** Numéro publié à côté de la page : un appareil resté sur une ancienne version le lit et se met à jour. */
+const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }
+const published = (): Plugin => ({ name: 'version-publiee', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) }) } })
+
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), viteSingleFile(), receipts(process.env.LECTURE === 'integree'), csp(loadEnv(mode, process.cwd(), 'VITE_').VITE_SYNC_URL ?? '')],
+  define: { __VERSION__: JSON.stringify(version) },
+  plugins: [react(), viteSingleFile(), published(), receipts(process.env.LECTURE === 'integree'), csp(loadEnv(mode, process.cwd(), 'VITE_').VITE_SYNC_URL ?? '')],
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   test: { include: ['tests/unit/**/*.test.ts'] },
 }))

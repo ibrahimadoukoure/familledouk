@@ -14,6 +14,7 @@ import type { Doc } from './domain/types'
 import { CloudSession, LOCK_EVENT, OfflineError, OfflineSession, ServerError, shareable, status } from './services/cloud'
 import { ConflictError, DemoSession, leftover, type Store } from './services/vault'
 import { installable } from './services/install'
+import { reloadTo, useUpdate } from './services/update'
 import { Ask, ask, dismiss } from './ui/ask'
 import { Devices } from './ui/devices'
 import { AddMenu } from './ui/forms'
@@ -46,11 +47,12 @@ function Root() {
   const [open, setOpen] = useState<{ session: Store; doc: Doc } | null>(null), [start, setStart] = useState<Doc | null>(null)
   /** Budget de cet appareil, ouvert, que l'on veut réunir au budget partagé : il traverse l'écran de connexion en mémoire. */
   const [carry, setCarry] = useState<Doc | null>(null)
+  const update = useUpdate(!open && !start && !carry)
   const lock = useCallback(() => { dismiss(); setOpen((o) => { if (o?.session instanceof CloudSession) o.session.end(); return null }) }, [])
-  return <>{open ? <Main session={open.session} first={open.doc} lock={lock} begin={(d) => { setStart(d); setOpen(null) }} share={(d) => { setCarry(d); setOpen(null) }} joining={open.session.shared ? carry : null} joined={() => setCarry(null)} /> : <Gate start={start} carry={carry} enter={(x) => { setStart(null); if (!x.session.shared) setCarry(null); setOpen(x) }} />}<Ask /></>
+  return <>{open ? <Main update={update} session={open.session} first={open.doc} lock={lock} begin={(d) => { setStart(d); setOpen(null) }} share={(d) => { setCarry(d); setOpen(null) }} joining={open.session.shared ? carry : null} joined={() => setCarry(null)} /> : <Gate update={update} start={start} carry={carry} enter={(x) => { setStart(null); if (!x.session.shared) setCarry(null); setOpen(x) }} />}<Ask /></>
 }
 
-function Main({ session, first, lock, begin, share, joining, joined }: { session: Store; first: Doc; lock: () => void; begin: (doc: Doc) => void; share: (doc: Doc) => void; joining: Doc | null; joined: () => void }) {
+function Main({ update, session, first, lock, begin, share, joining, joined }: { update: string | null; session: Store; first: Doc; lock: () => void; begin: (doc: Doc) => void; share: (doc: Doc) => void; joining: Doc | null; joined: () => void }) {
   const [doc, setDoc] = useState(first), [view, setView] = useState<View>('simple'), [filters, setFilters] = useState<Filters>({}), [visit, setVisit] = useState(0), [form, setForm] = useState<React.ReactNode>(null), [text, setText] = useState<{ text: string; undo?: () => void } | null>(null)
   const [notes, setNotes] = useState<string[]>(() => (session instanceof CloudSession || session instanceof OfflineSession ? session.notes.splice(0) : [])), [waiting, setWaiting] = useState(session.waiting ?? 0)
   const toast: App['toast'] = useCallback((t, undo) => setText(undo ? { text: t, undo } : { text: t }), [])
@@ -180,6 +182,7 @@ function Main({ session, first, lock, begin, share, joining, joined }: { session
     <nav className="side" aria-label="Navigation principale"><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>
       {NAV.map((g) => <div key={g.group}><p>{g.group}</p>{g.items.map((x) => nav(x))}</div>)}<small>{VERSION.replace('v', 'V')}</small></nav>
     <div className="page"><header><div className="brand"><img src={logo} alt="" /><span>{APP}</span></div>{currency}<button className="icon locknow" aria-label={session.demo ? 'Quitter la découverte' : 'Verrouiller'} onClick={lock}><LockKeyhole /></button></header>
+      {update && <div className="demo alone" role="note"><b>Nouvelle version</b><button onClick={() => { if (!writing.current) reloadTo(update) }}>Mettre à jour</button></div>}
       {session.demo && <div className="demo" role="note"><span><b>Exemple.</b> Rien n’est conservé.</span><span className="both"><button onClick={() => void adopt()}>Créer mon budget</button><button onClick={lock}>Quitter</button></span></div>}
       {!session.demo && !session.shared && !session.offline && shareable && location.protocol !== 'file:' && <div className="demo alone" role="note"><span><b>Non partagé.</b> Votre famille ne voit pas ce budget.</span><button onClick={() => share(current.current)}>Partager</button></div>}
       {cloud && aside && <div className="demo alone" role="note"><span>Un autre budget est resté sur cet appareil, <b>hors du partage</b>.</span><button onClick={() => setForm(<Reunite />)}>Réunir</button></div>}

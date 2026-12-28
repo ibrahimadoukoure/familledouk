@@ -21,11 +21,20 @@ export function Devices() {
   const [older, setOlder] = useState(0), [pass, setPass] = useState(''), [busy, setBusy] = useState(false)
   const attempt = async (fn: () => Promise<Doc>, done: string) => { setBusy(true); setError(''); try { refresh(await fn()); toast(done); setPass('') } catch (e) { setError(Object.values(errorsOf(e))[0]!) } setBusy(false); await look() }
   const look = () => cloud.older().then((l) => setOlder(l.length), () => {})
+  const alone = async () => {
+    if (!await ask('Déconnecter tous les autres appareils ? Chacun se reconnectera avec le mot de passe du foyer. Leurs saisies non envoyées partiront à ce moment-là.\n\nUne fiche ouverte mais pas encore enregistrée sur un autre appareil serait perdue.', 'Déconnecter', true)) return
+    setBusy(true); setError('')
+    let failed = ''
+    try { const n = await cloud.removeOthers(); toast(n > 1 ? `${n} appareils déconnectés.` : 'Un appareil déconnecté.') } catch (e) { failed = Object.values(errorsOf(e))[0]! }
+    await load(); if (failed) setError(failed)
+    setBusy(false)
+  }
   const load = () => sync().then(setList, (e) => setError(Object.values(errorsOf(e))[0]!))
   useEffect(() => { void load(); void look() }, [])
   return <Sheet title={list ? `Appareils : ${list.length} sur 4` : 'Appareils'} dirty={false}>
     {list?.map((d) => <div className="bill" key={d.id}><span className="line"><span><b>{d.label}</b><small>{[d.main && 'Appareil principal', d.me && 'Celui-ci'].filter(Boolean).join(' · ') || 'Autorisé'}</small></span></span>
       {cloud.owner && !d.main && <button type="button" className="soft" onClick={async () => { if (!await ask(`Retirer « ${d.label} » ? Il devra se reconnecter avec le mot de passe. Une copie chiffrée du budget peut rester sur cet appareil : s’il est perdu ou volé, changez aussi le mot de passe du foyer.`, 'Retirer', true)) return; try { await cloud.removeDevice(d.id); await load() } catch (e) { setError(Object.values(errorsOf(e))[0]!) } }}>Retirer</button>}</div>)}
+    {cloud.owner && !!list?.some((d) => !d.me) && <button type="button" className="soft wide" disabled={busy} onClick={() => void alone()}>Déconnecter tous les autres appareils</button>}
     {!list && !error && <p>Lecture…</p>}{error && <p role="alert" className="error">{error}</p>}
     {!!list && <Latest />}
     {cloud.waiting > 0 && <div className="note"><p>{cloud.waiting > 1 ? `${cloud.waiting} enregistrements attendent` : 'Un enregistrement attend'} le retour du réseau, chiffré{cloud.waiting > 1 ? 's' : ''} sur cet appareil.</p>

@@ -46,6 +46,8 @@ async function call(body: Record<string, unknown>): Promise<Reply> {
     status = r.status; reply = (await r.json()) as Reply
   } catch { throw new OfflineError() }
   if (status === 401 && body.token && body.action !== 'logout') { mark(true); window.dispatchEvent(new CustomEvent(LOCK_EVENT, { detail: body.token })) }
+  // Appareil refusé : ce qu'il venait d'enregistrer reste en attente, chiffré, et partira à sa prochaine connexion.
+  if (status === 401 && body.token && reply.error !== 'password') throw new ServerError('appareil déconnecté')
   if (reply.error === 'conflict') throw new ConflictError(MESSAGES.conflict)
   if (reply.error && MESSAGES[reply.error]) throw new Error(MESSAGES[reply.error])
   if (status >= 400 || reply.error) throw new ServerError([status, reply.error].filter(Boolean).join(', ').slice(0, 60))
@@ -299,6 +301,13 @@ export class CloudSession implements Store {
     })
   }
   removeDevice = (id: string) => this.call('remove', { id })
+  /** Déconnecte tous les autres appareils. Ce qui attend ici est d'abord envoyé ; ce qui attend chez eux y reste, chiffré, jusqu'à leur reconnexion. */
+  async removeOthers(): Promise<number> {
+    if (!this.owner) throw new Error(MESSAGES.main)
+    const others = (await this.pull()).devices.filter((d) => !d.me)
+    for (const d of others) await this.removeDevice(d.id)
+    return others.length
+  }
   copies = sharedCopies
   end() { void this.alone(() => quietly(this.call('logout'))) }
 }

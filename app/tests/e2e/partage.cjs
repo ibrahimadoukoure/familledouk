@@ -18,7 +18,7 @@ function api(b) {
     x.label = b.label; x.token = crypto.randomUUID()
     return [200, { blob: state.home.blob, rev: state.home.rev, token: x.token, owner: x.main, expiry: Date.parse('2027-01-01') }]
   }
-  if (!d) return [401, { error: 'session' }]
+  if (!d) return [401, { error: 'denied' }]
   if (b.action === 'read') return [200, { rev: h.rev, ...(h.rev > b.rev ? { blob: h.blob } : {}), devices: state.devices.map((x) => ({ id: x.id, label: x.label, main: x.main, me: x === d })) }]
   if (b.action === 'save' && state.broken) return [507, { error: 'stockage' }]
   if (b.action === 'save') { if (b.rev !== h.rev) return [409, { error: 'conflict' }]; h.blob = b.blob; h.rev++; return [200, { rev: h.rev }] }
@@ -32,6 +32,7 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
 ;(async () => {
   const server = http.createServer((q, r) => {
     if (q.url === '/api/sync') { if (state.down) return q.socket.destroy(); let t = ''; q.on('data', (c) => (t += c)).on('end', () => { state.seen.push(t); const body = JSON.parse(t), [s, x] = api(body); if (state.mute && body.action === 'save') return q.socket.destroy(); r.statusCode = s; r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(x)) }); return }
+    if (q.url === '/version.json' && state.version) { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ version: state.version })) }
     const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-type', f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(fs.readFileSync(f))
   }).listen(0)
   const url = `http://localhost:${server.address().port}/`, browser = await chromium.launch(), errors = [], outside = []
@@ -94,6 +95,17 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     await a.reload(); await a.getByRole('button', { name: 'Ouvrir hors connexion' }).waitFor(); state.down = false; await a.reload(); await login(a, PASS); await a.locator('.dk').waitFor(); await b.reload(); await login(b, PASS); await b.locator('.dk').waitFor()
     state.down = true; await b.reload(); await b.getByRole('button', { name: 'Ouvrir hors connexion' }).waitFor(); state.down = false; await b.reload(); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
   })
+  await test('Déconnecter tous les autres : la saisie non envoyée d’un appareil revient à sa reconnexion', async () => {
+    await login(b, PASS); await b.locator('.dk').waitFor(); await b.locator('.dknet').click(); await b.getByText('Appareils : 2 sur 4').waitFor(); assert.equal(await b.getByRole('button', { name: 'Déconnecter tous les autres appareils' }).count(), 0); await b.getByRole('button', { name: 'Fermer' }).click()
+    const c = await open(); await login(c, PASS, 'Troisieme'); await c.locator('.dk').waitFor()
+    state.down = true; await spend(b, '71', 'GardeeAvant'); await ok(b); state.down = false
+    await a.locator('.dknet').click(); await a.getByText('Appareils : 3 sur 4').waitFor(); await a.getByRole('button', { name: 'Déconnecter tous les autres appareils' }).click(); await answer(a, 'Déconnecter'); await a.getByText('Appareils : 1 sur 4').waitFor(); await a.getByRole('button', { name: 'Fermer' }).click()
+    await spend(c, '72', 'GardeePendant'); await c.getByRole('button', { name: 'Enregistrer', exact: true }).click(); await c.getByRole('button', { name: 'Se connecter' }).waitFor()
+    await ops(b).catch(() => {}); await tick(b); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
+    await login(b, PASS); await b.locator('.dk').waitFor(); await login(c, PASS); await c.locator('.dk').waitFor(); for (const p of [a, b, c]) { await ops(p); await tick(p); const t = await ops(p); for (const x of ['GardeeAvant', 'GardeePendant']) assert.equal(times(t, x), 1, x) }
+    await a.locator('.dknet').click(); await a.locator('.bill', { hasText: 'Troisieme' }).getByRole('button', { name: 'Retirer' }).click(); await answer(a, 'Retirer'); await a.getByText('Appareils : 2 sur 4').waitFor(); await a.getByRole('button', { name: 'Fermer' }).click(); await c.close()
+    await b.reload(); await b.getByRole('button', { name: 'Se connecter' }).waitFor()
+  })
   await test('Mot de passe changé pendant une coupure ailleurs : saisies récupérées avec l’ancien', async () => {
     await login(b, PASS); await b.locator('.dk').waitFor(); await spend(b, '6', 'Ancienne'); state.down = true; await ok(b); await b.locator('.dknet', { hasText: '1 en attente' }).waitFor(); await b.goto('about:blank'); state.down = false
     await a.locator('.dknet').click(); await a.getByRole('button', { name: 'Changer le mot de passe' }).click(); await a.getByLabel('Mot de passe actuel').fill(PASS); await a.getByLabel('Nouveau mot de passe').fill('mot intermediaire'); await a.getByLabel('Confirmer').fill('mot intermediaire'); await a.getByRole('button', { name: 'Changer', exact: true }).click(); await a.locator('dialog').waitFor({ state: 'detached' })
@@ -132,6 +144,12 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     const settings = async (p) => { await p.locator('.tabs button', { hasText: 'Menu' }).click(); await p.locator('dialog button', { hasText: 'Réglages' }).click() }; await settings(side); await side.getByRole('button', { name: 'Exporter' }).click(); await side.locator('dialog').getByLabel('Phrase secrète du fichier').fill(LOCAL); await side.locator('dialog').getByLabel('Confirmer').fill(LOCAL); const file = side.waitForEvent('download'); await side.getByRole('button', { name: 'Créer le fichier' }).click(); const saved = await (await file).path()
     for (const text of ['1 saisie ajoutée', 'Tout est déjà dans le budget ouvert']) { await settings(a); await a.getByRole('button', { name: 'Réunir', exact: true }).click(); const d = a.locator('dialog'); await d.getByLabel('Fichier de sauvegarde').setInputFiles({ name: 'x.ffos', mimeType: 'application/octet-stream', buffer: fs.readFileSync(saved) }); await d.getByLabel('Phrase secrète du fichier').fill(LOCAL); await d.getByRole('button', { name: 'Ouvrir' }).click(); if (text.startsWith('1')) await d.getByRole('button', { name: 'Ajouter 1 saisie' }).click(); await d.getByText(text).waitFor(); await d.getByRole('button', { name: 'Terminer' }).click() }
     await ops(b); await tick(b); assert.equal(times(await ops(b), 'Du fichier'), 1)
+  })
+  await test('Nouvelle version : proposée sans interrompre un budget ouvert, installée seule sur l’écran d’entrée, une fois', async () => {
+    let loads = 0; b.on('load', () => loads++); state.version = '99.0.0'; await ops(b); await b.clock.runFor(31_000); await b.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); const strip = b.locator('.demo', { hasText: 'Nouvelle version' }); await strip.waitFor(); await spend(b, '64', 'AvantMaj'); await ok(b); assert.equal(loads, 0)
+    await strip.getByRole('button', { name: 'Mettre à jour' }).click(); await b.getByRole('button', { name: 'Se connecter' }).waitFor(); assert.equal(loads, 1); await login(b, 'autre mot fictif'); await b.locator('.dk').waitFor(); assert.equal(times(await ops(b), 'AvantMaj'), 1)
+    const c = await open(); let n = 0; c.on('load', () => n++); await c.waitForTimeout(600); await c.getByRole('button', { name: 'Se connecter' }).waitFor(); assert(n <= 1); assert.equal(await c.evaluate(() => sessionStorage.getItem('dk-maj')), '99.0.0'); await c.getByLabel('Mot de passe', { exact: true }).fill('en cours'); await c.waitForTimeout(400); assert.equal(await c.getByLabel('Mot de passe', { exact: true }).inputValue(), 'en cours')
+    state.version = '1.0.0'; const d = await open(); await d.waitForTimeout(300); assert.equal(await d.getByRole('button', { name: 'Installer la nouvelle version' }).count(), 0); state.version = null
   })
   await test('Le serveur ne reçoit ni donnée, ni mot de passe, ni code en clair', async () => { const all = state.seen.join('\n'); assert(state.seen.length > 20); for (const w of ['BanqueSecrete', 'tablette"', 'Coupure', 'Voyage', 'Pain de Madame', LOCAL, PASS, CODE, 'autre mot', 'foyer']) assert(!all.includes(w), w) })
   await test('Aucun contact extérieur, aucune erreur JavaScript', async () => { assert.deepEqual(outside, []); assert.deepEqual(errors, []) })

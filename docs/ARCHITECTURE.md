@@ -190,3 +190,9 @@ Un refus du serveur pose un repère local qui empêche l'ouverture hors connexio
 - `leftover` / `markJoined` (`vault.ts`) : le budget local est proposé à la réunion tant que sa révision n'a pas été vue. Il n'est jamais effacé.
 - `CloudSession.save` garde la saisie chiffrée avant l'envoi. `ServerError` distingue un refus du serveur d'une coupure ; dans les deux cas la saisie attend.
 - `domain/unspent.ts` calcule le coin « Non utilisé » avec les mêmes restes que la clôture. `domain/plan.ts` change un montant prévu en s'appuyant sur `applyList`.
+
+## Version 4.9
+
+- `services/update.ts` : compare `version.json` (écrit à la construction depuis `package.json`, seul endroit où le numéro se change) à la version chargée. Une seule tentative de rechargement automatique par version (`sessionStorage`, clé `dk-maj`), jamais si quelque chose a été tapé ni si un budget est ouvert.
+- `sw.js` demande la page sans passer par le cache du navigateur.
+- `CloudSession.removeOthers` : envoie ce qui attend, puis retire chaque autre appareil. Un refus 401 laisse la saisie en attente au lieu de l'annuler.

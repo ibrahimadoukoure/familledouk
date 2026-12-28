@@ -11,7 +11,9 @@ self.addEventListener('fetch', (e) => {
   const app = new URL('./', self.location).pathname
   if (page && ![app, app + 'index.html'].includes(new URL(e.request.url).pathname)) return
   const key = page ? './' : e.request
-  e.respondWith(fetch(e.request).then((r) => {
+  // La page elle-même ne vient jamais du cache du navigateur : une version publiée arrive dès l'ouverture suivante.
+  const fresh = page || new URL(e.request.url).pathname.endsWith('.html')
+  e.respondWith((fresh ? fetch(e.request, { cache: 'no-store' }) : fetch(e.request)).then((r) => {
     if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))) }
     return r
   }).catch(async () => (await caches.match(key)) ?? Response.error()))

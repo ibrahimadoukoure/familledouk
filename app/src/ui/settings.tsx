@@ -13,13 +13,14 @@ import { CategoryForm, DeleteButton, RateForm, RateSites } from './forms'
 import { Check, Pick, Sheet, Text, useSubmit } from './kit'
 import { download, lastBackup, markBackup } from './files'
 import { forget, isHeld } from '../services/remember'
+import { CURRENT } from '../services/update'
 import { APP, errorsOf, useApp } from './state'
 import { Section } from './parts'
 import { Reunite } from './reunite'
 import { CategoryIcon } from './icons'
 
 export const PASS_MIN = 12
-export const VERSION = 'version 4.8'
+export const VERSION = 'version ' + CURRENT.replace(/\.0$/, '')
 function MemberForm({ member }: { member?: Member }) {
   const { errors, busy, run } = useSubmit()
   const [name, setName] = useState(member?.name ?? '')
