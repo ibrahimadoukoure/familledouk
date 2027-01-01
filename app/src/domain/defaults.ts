@@ -78,7 +78,7 @@ export function emptyDoc(): Doc {
       })),
     ],
     entries: [], recurring: [], transfers: [], adjustments: [], budgets: [], goals: [], rates: [], debts: [], checks: [], reports: [],
-    settings: { ...DEFAULT_SETTINGS, namesStart: true, salaryStart: true, waterStart: true },
+    settings: { ...DEFAULT_SETTINGS, namesStart: true, salaryStart: true, waterStart: true, mineralStart: true },
   }
 }
 

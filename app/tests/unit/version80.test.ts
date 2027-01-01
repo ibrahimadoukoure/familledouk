@@ -16,7 +16,7 @@ import { quickExtra, quickPay, quickReal, quickUndo, quickView, tickRecap } from
 import { monthReport } from '../../src/domain/report'
 import { average, compare, monthsOf, period } from '../../src/domain/review'
 import { upkeep } from '../../src/domain/upkeep'
-import { awaitsWater, splitWater, WATER } from '../../src/domain/water'
+import { addMineral, awaitsMineral, awaitsWater, splitWater, WATER } from '../../src/domain/water'
 import { rebuildSavings, savingsMonth, setSavingPlan, spendSavings, withdrawals, withdrawSavings, type Withdraw } from '../../src/domain/withdrawals'
 import type { Doc } from '../../src/domain/types'
 import { at, D, entry, home, pay, recurring, transfer } from './helpers'
@@ -297,4 +297,65 @@ describe('registre, export et partage', () => {
     expect(y).toEqual(JSON.parse(JSON.stringify(z)))
   })
   it('un budget neuf a déjà ses deux lignes', () => { expect(emptyDoc().settings.waterStart).toBe(true); expect(setSettings(emptyDoc(), {}).settings.waterStart).toBe(true); expect(at(T).today).toBe(T) })
+})
+
+describe('eau minérale absente du budget', () => {
+  const bare = (d: Doc): Doc => ({ ...d, settings: (({ mineralStart: _m, ...x }) => x)(d.settings) })
+  const amounts = (d: Doc, month = M) => findBudget(d, month, 'XOF')!.lines.map((l) => [d.categories.find((c) => c.id === l.categoryId)!.name, l.revised])
+  const base = () => bare(plan(home(), { 'cat-logement': 150_000, 'cat-eau': 12_000, 'cat-electricite': 30_000 }))
+  it('ajoutée une seule fois, à côté de SODECI, sans toucher au reste', () => {
+    const { doc, notes } = upkeep(base(), D)
+    expect(amounts(doc).filter(([n]) => n !== 'Santé')).toEqual([['Logement / Loyer', 150_000], ['SODECI', 12_000], ['Eau minérale', WATER], ['Électricité', 30_000]])
+    expect(notes.join(' ')).toContain('Eau minérale')
+    expect(awaitsMineral(doc)).toBe(false)
+    expect(addMineral(doc, D).doc).toBe(doc)
+  })
+  it('un montant déjà choisi reste, même sous un nom proche', () => {
+    let d = save(home(), 'categories', { id: 'eau-b', name: 'Bonbonnes d’eau', kind: 'depense', nature: 'variable', obligatory: false, archived: false }, D)
+    d = bare(plan(d, { 'eau-b': 15_000 }))
+    const r = addMineral(d, D)
+    expect(r.added).toBe(false)
+    expect(amounts(r.doc)).toEqual([['Bonbonnes d’eau', 15_000]])
+  })
+  it('mois préparé complété, mois clôturé et mois passés inchangés, retrait respecté ensuite', () => {
+    let d = plan(base(), { 'cat-eau': 20_000 }, '2026-11', at('2026-11-10'))
+    d = plan(d, { 'cat-eau': 20_000 }, '2027-01')
+    const r = addMineral(d, D).doc
+    expect(amounts(r, '2026-11')).toHaveLength(1)
+    expect(amounts(r, '2027-01')).toEqual([['SODECI', 20_000], ['Eau minérale', WATER]])
+    const cut = plan(r, { 'cat-eau': 20_000 }, M)
+    expect(amounts(upkeep(cut, D).doc).some(([n]) => n === 'Eau minérale')).toBe(false)
+  })
+  it('un poste archivé du même nom ressort au lieu de bloquer la mise à jour', () => {
+    let d = old(home())
+    d = save(d, 'categories', { id: 'em', name: 'Eau minérale', kind: 'depense', nature: 'variable', obligatory: false, archived: true }, D)
+    d = bare(plan(d, { 'cat-eau': 20_000 }))
+    const r = upkeep(d, D).doc
+    expect(amounts(r).filter(([n]) => n === 'Eau minérale')).toEqual([['Eau minérale', WATER]])
+    expect(r.categories.find((c) => c.id === 'em')!.archived).toBe(false)
+  })
+  it('un budget écarté à la fusion ne fait pas disparaître la ligne', () => {
+    const b = base(), mine = addMineral(b, D).doc, theirs = plan(b, { 'cat-logement': 160_000, 'cat-eau': 12_000 }, M, { ...D, now: '2026-12-25T18:00:00.000Z' })
+    const m = merge(b, mine, theirs, '2026-12-25T19:00:00.000Z').doc
+    expect(awaitsMineral(m)).toBe(true)
+    expect(amounts(upkeep(m, D).doc).filter(([n]) => n === 'Eau minérale')).toHaveLength(1)
+  })
+  it('décembre 2026 la reçoit aussi, ouvert ou clôturé, sans changer paiements, versements ni soldes', () => {
+    const J = at('2027-01-04')
+    let d = tick(base(), 'cat-logement')
+    for (const shut of [false, true]) {
+      const x = shut ? closeMonth(d, { month: M, fromId: 'courant', amount: 5_000, released: ['cat-electricite'] }, J) : d
+      const r = upkeep(x, J).doc
+      expect(amounts(r).filter(([n]) => n === 'Eau minérale')).toEqual([['Eau minérale', WATER]])
+      expect(amounts(r, '2027-01').filter(([n]) => n === 'Eau minérale')).toEqual([['Eau minérale', WATER]])
+      expect(r.entries).toEqual(x.entries)
+      expect(r.transfers).toEqual(x.transfers)
+      expect(!!closureOf(r, M)).toBe(shut)
+      expect(bal(r, 'courant', J.today)).toBe(bal(x, 'courant', J.today))
+      expect(findBudget(r, M, 'XOF')!.changes!.at(-1)).toMatchObject({ from: 0, to: WATER, reason: 'Eau minérale ajoutée au budget' })
+      if (shut) expect(r.reports.find((y) => y.month === M)!.rows.find((y) => y.name === 'Eau minérale')).toMatchObject({ revised: WATER, actual: 0 })
+      expect(() => checkDoc(r)).not.toThrow()
+      expect(upkeep(r, J).doc).toBe(r)
+    }
+  })
 })

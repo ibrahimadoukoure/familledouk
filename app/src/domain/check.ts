@@ -102,6 +102,7 @@ export function checkDoc(input: unknown): Doc {
   ok(s.namesStart === undefined || s.namesStart === true, 'noms de départ')
   ok(s.schoolStart === undefined || s.schoolStart === true, 'poste scolaire')
   ok(s.waterStart === undefined || s.waterStart === true, 'lignes de l’eau')
+  ok(s.mineralStart === undefined || s.mineralStart === true, 'ligne de l’eau minérale')
   ok(s.salaryStart === undefined || s.salaryStart === true, 'réception des salaires')
   ok(s.autoSave === undefined || (text(s.autoSave.memberId, s.autoSave.accountId) && isDate(s.autoSave.since)), 'épargne automatique')
   ok(s.coach === undefined || (isDate(s.coach.week) && Array.isArray(s.coach.done) && s.coach.done.every((x: unknown) => text(x))), 'suivi du coach')
