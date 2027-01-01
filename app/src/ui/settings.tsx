@@ -173,7 +173,7 @@ function Appearance() {
   const [t, setT] = useState<Theme>(currentTheme)
   return <Section title="Apparence"><div className="switcher" role="group" aria-label="Apparence">{([['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']] as const).map(([k, l]) => <button key={k} aria-pressed={t === k} onClick={() => { setTheme(k); setT(k) }}>{l}</button>)}</div></Section>
 }
-const TRASH: [CollectionName, string][] = [['entries', 'Opération'], ['transfers', 'Virement'], ['adjustments', 'Ajustement'], ['recurring', 'Récurrence'], ['accounts', 'Compte'], ['categories', 'Catégorie'], ['goals', 'Objectif'], ['debts', 'Dette, prêt ou tontine'], ['rates', 'Taux'], ['members', 'Personne'], ['budgets', 'Budget']]
+const TRASH: [CollectionName, string][] = [['entries', 'Opération'], ['transfers', 'Virement'], ['adjustments', 'Ajustement'], ['recurring', 'Récurrence'], ['accounts', 'Compte'], ['categories', 'Catégorie'], ['goals', 'Objectif'], ['debts', 'Dette, prêt ou tontine'], ['rates', 'Taux'], ['checks', 'Relevé de solde'], ['members', 'Personne'], ['budgets', 'Budget']]
 export function SettingsScreen() {
   const { doc, mutate, show, toast, session, go } = useApp()
   const s = doc.settings

@@ -100,19 +100,22 @@ export interface Flow extends Money {
   real?: Money
   date: ISODate; kind: 'depense' | 'revenu'; categoryId: string; memberId: string
   nature: 'fixe' | 'variable'; obligatory: boolean; ref: string
+  /** Mois dont le budget porte ce flux : celui du paiement, sauf choix contraire sur la fiche. */
+  month: Month
 }
+export const budgetMonthOf = (e: Pick<Entry, 'budgetMonth'>, p: { date: ISODate }): Month => e.budgetMonth || monthOf(p.date)
 /** Encaissements et décaissements réels. Un remboursement est une dépense négative, à sa date. Virements, soldes d'ouverture et ajustements en sont exclus ; seuls les frais de virement comptent. */
 export const flows = once((doc): Flow[] => {
   const out: Flow[] = [], currencyOf = new Map(doc.accounts.map((a) => [a.id, a.currency]))
   for (const e of live(doc.entries)) {
-    const flow = (p: Payment): Flow => { const c = currencyOf.get(p.accountId)!; return { date: p.date, kind: e.kind, amount: p.amount, currency: e.currency, ...(c !== e.currency ? { real: { amount: p.accountAmount, currency: c } } : {}),
+    const flow = (p: Payment): Flow => { const c = currencyOf.get(p.accountId)!; return { date: p.date, month: budgetMonthOf(e, p), kind: e.kind, amount: p.amount, currency: e.currency, ...(c !== e.currency ? { real: { amount: p.accountAmount, currency: c } } : {}),
       categoryId: e.categoryId, memberId: e.memberId, nature: e.nature, obligatory: e.obligatory, ref: e.id } }
     for (const p of e.payments) out.push(flow(p))
     for (const p of e.refunds ?? []) out.push(negate(flow(p)))
   }
   for (const t of live(doc.transfers)) if (t.fees > 0) {
     const from = doc.accounts.find((a) => a.id === t.fromId)!
-    out.push({ date: t.date, kind: 'depense', amount: t.fees, currency: from.currency, categoryId: FEES_CATEGORY,
+    out.push({ date: t.date, month: monthOf(t.date), kind: 'depense', amount: t.fees, currency: from.currency, categoryId: FEES_CATEGORY,
       memberId: from.ownerId, nature: 'variable', obligatory: false, ref: t.id })
   }
   return out

@@ -6,8 +6,9 @@ import { monthOf, showMonth, type ISODate, type Month } from './dates'
 import { InvalidError, remove, save, type Clock } from './commands'
 import { balance, live } from './engine'
 import { closureOf, findBudget } from './budget'
+import { keepReport } from './report'
 import { adoptBudget, monthBalance, payDay, quickView } from './quick'
-import type { Account, Doc, Transfer } from './types'
+import type { Account, Doc, MonthLog, Transfer } from './types'
 
 export const CAGNOTTE = 'acc-cagnotte', SAVINGS = 'acc-epargne'
 export const closureId = (month: Month) => 'cloture-' + month
@@ -67,6 +68,11 @@ export function awaitingOver(doc: Doc, month: Month, today: ISODate): number {
   return v.currency !== 'XOF' || v.budget !== 'propre' || closureOf(doc, month) ? 0 : Math.max(0, -monthBalance(doc, v).left)
 }
 
+/** Inscrit la clôture ou la réouverture au suivi du mois. */
+function logMonth(doc: Doc, month: Month, action: MonthLog['action'], reason: string, clock: Clock): Doc {
+  const b = findBudget(doc, month, 'XOF')
+  return b ? save(doc, 'budgets', { ...b, log: [...(b.log ?? []), { id: crypto.randomUUID(), at: clock.now, action, reason: reason.trim(), ...(clock.by ? { by: clock.by } : {}) }] }, clock) : doc
+}
 /** Un montant nul clôture sans rien verser : budget dépassé, ou argent laissé sur le compte. */
 export function closeMonth(doc: Doc, x: { month: Month; fromId: string; amount: number; released: string[] }, clock: Clock): Doc {
   if (x.month > monthOf(clock.today)) throw new InvalidError({ _: 'Ce mois n’a pas encore commencé.' })
@@ -75,15 +81,17 @@ export function closeMonth(doc: Doc, x: { month: Month; fromId: string; amount: 
   if (!x.amount) {
     const next = adoptBudget(doc, x.month, 'XOF', clock), b = findBudget(next, x.month, 'XOF')
     if (!b) throw new InvalidError({ _: 'Ce mois n’a pas de budget à clôturer.' })
-    return save(next, 'budgets', { ...b, closed: { released: x.released } }, clock)
+    return keepReport(logMonth(save(next, 'budgets', { ...b, closed: { released: x.released } }, clock), x.month, 'clôture', '', clock), x.month, clock)
   }
   if (x.amount > availableFor(doc, x.fromId, x.month, clock.today)) throw new InvalidError({ _: 'Ce compte n’a pas assez d’argent disponible pour ce montant.' })
   const date = payDay(x.month, clock.today)
   const next = ensureAccount(doc, CAGNOTTE, 'Cagnotte', x.month + '-01', clock)
-  return put(next, 'transfers', { id: closureId(x.month), fromId: x.fromId, toId: CAGNOTTE, date, sent: x.amount, fees: 0, received: x.amount,
+  const done = put(next, 'transfers', { id: closureId(x.month), fromId: x.fromId, toId: CAGNOTTE, date, sent: x.amount, fees: 0, received: x.amount,
     rateSource: '', note: `Clôture de ${showMonth(x.month).toLowerCase()}`, released: x.released }, clock)
+  return keepReport(logMonth(done, x.month, 'clôture', '', clock), x.month, clock)
 }
-export function reopenMonth(doc: Doc, month: Month, clock: Clock): Doc {
-  const b = findBudget(doc, month, 'XOF'), open = b?.closed ? save(doc, 'budgets', (({ closed: _c, ...r }) => r)(b), clock) : doc
+/** Réouverture voulue : le motif et la date restent écrits, le rapport de la clôture aussi. */
+export function reopenMonth(given: Doc, month: Month, clock: Clock, reason = ''): Doc {
+  const doc = logMonth(given, month, 'réouverture', reason, clock), b = findBudget(doc, month, 'XOF'), open = b?.closed ? save(doc, 'budgets', (({ closed: _c, ...r }) => r)(b), clock) : doc
   return live(open.transfers).some((t) => t.id === closureId(month)) ? remove(open, 'transfers', closureId(month), clock) : open
 }

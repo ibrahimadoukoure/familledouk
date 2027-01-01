@@ -5,7 +5,7 @@ import { addMonths, monthOf, showMonth } from '../domain/dates'
 import { monthBalance, quickView } from '../domain/quick'
 import { availableFor, awaitingClosure, awaitingOver, closeMonth, closureOf, closureView, reopenMonth } from '../domain/pots'
 import { AmountInput } from './amount'
-import { ask as confirmed } from './ask'
+import { ReconcileHint } from './reconcile'
 import { Secret } from './secret'
 import { useApp } from './state'
 
@@ -17,7 +17,7 @@ export function Balance() {
   return <section className="dkpanel dkbalance" id="bilan-mois"><h2>Bilan de {showMonth(month).toLowerCase()}</h2>
     <ul><li><span>Budget du mois</span><b>{f(b.budget)}</b></li><li><span>Dépenses prévues</span><b>{f(-b.planned)}</b></li><li><span>Dépenses en plus</span><b>{f(-b.extra)}</b></li>
       <li className={'end' + (over ? ' over' : '')}><span>{over ? 'Budget dépassé de' : 'Reste du budget'}</span><b>{f(Math.abs(b.left))}</b></li>
-      {b.awaited > 0 && <li><span>Encore à régler</span><b>{f(b.awaited)}</b></li>}</ul></section>
+      {b.awaited > 0 && <li><span>Charges fixes et factures à régler</span><b>{f(b.awaited)}</b></li>}</ul></section>
 }
 
 /** Rappel du mois précédent, tant qu'il n'est pas clôturé : argent non utilisé, ou budget dépassé. */
@@ -28,13 +28,16 @@ export function Pots() {
 }
 
 export function Closure() {
-  const { doc, month, today, mutate } = useApp()
+  const { doc, month, today, mutate, go } = useApp(), [why, setWhy] = useState('')
   const c = closureView(doc, month, today), done = closureOf(doc, month)
   const [picked, setPicked] = useState<Record<string, boolean>>({}), [typed, setTyped] = useState<string | null>(null), [account, setAccount] = useState(''), [error, setError] = useState(''), [open, setOpen] = useState(false)
   if (month > monthOf(today) || c.currency !== 'XOF' || (!done && !c.hasBudget)) return null
   const name = showMonth(month).toLowerCase(), f = (n: number) => format(n, 'XOF')
   if (done) return <section className="dkextra"><p>{showMonth(month)} est clôturé{done.received ? ` : ${f(done.received)} mis dans la Cagnotte` : ', sans versement dans la Cagnotte'}.</p>
-    <button className="soft" onClick={async () => { if (await confirmed(done.received ? `Rouvrir ${name} ? Les ${f(done.received)} reviennent sur le compte.` : `Rouvrir ${name} ?`, 'Rouvrir')) void mutate((d, k) => reopenMonth(d, month, k), 'Mois rouvert.') }}>Rouvrir le mois</button></section>
+    <span className="actions"><button className="soft" onClick={() => go('bilan', { text: 'rapport' })}>Voir le rapport</button>{!open && <button className="soft quiet" onClick={() => setOpen(true)}>Rouvrir le mois</button>}</span>
+    {open && <form onSubmit={async (e) => { e.preventDefault(); if (!why.trim()) return setError('Indiquez pourquoi vous rouvrez ce mois.'); const x = await mutate((d, k) => reopenMonth(d, month, k, why), 'Mois rouvert.'); setError(x ? Object.values(x)[0]! : ''); if (!x) { setWhy(''); setOpen(false) } }} noValidate>
+      {done.received > 0 && <p>Les {f(done.received)} reviennent sur le compte.</p>}<label>Motif de la réouverture<input maxLength={120} value={why} onChange={(e) => setWhy(e.target.value)} /></label>{error && <p role="alert" className="error">{error}</p>}
+      <span className="actions"><button className="cta small">Rouvrir</button><button type="button" className="soft" onClick={() => { setOpen(false); setError('') }}>Annuler</button></span></form>}</section>
   const on = (id: string, keep: boolean) => picked[id] ?? !keep
   const released = c.rests.filter((r) => on(r.id, r.keep))
   const from = c.accounts.find((a) => a.id === account) ?? [...c.accounts].sort((a, b) => availableFor(doc, b.id, month, today) - availableFor(doc, a.id, month, today))[0]
@@ -56,6 +59,7 @@ export function Closure() {
       <p>Non dépensé {f(unused)}, moins {f(c.over)} de dépassements : {unused < c.over ? `dépassement de ${f(c.over - unused)}` : `${f(unused - c.over)} à mettre de côté`}. Disponible sur le compte : <Secret>{f(available)}</Secret>.</p>
       {c.accounts.length > 1 && <label>Compte<select value={from?.id} onChange={(e) => { setAccount(e.target.value); setTyped(null) }}>{c.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
       <label>Montant pour la Cagnotte en {LABEL.XOF}<AmountInput currency="XOF" value={amount} set={(t) => { setTyped(t); setError('') }} /></label>
+      <ReconcileHint />
       {error && <p role="alert" className="error">{error}</p>}
       <button className="cta">Confirmer la clôture</button></form>}
   </section>

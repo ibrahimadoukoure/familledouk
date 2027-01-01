@@ -43,7 +43,7 @@ const PPP: Record<Currency, number> = { XOF: 216.221332, CAD: 1.166683 }
 export const PARITY = (PPP.XOF / PPP.CAD).toFixed(2)
 
 const BY_ID: Record<string, Group> = {
-  logement: 'logement', electricite: 'logement', eau: 'logement', 'ca-hydro': 'logement', 'ca-eau': 'logement', 'ca-chauffage': 'logement', alimentation: 'alimentation', marche: 'alimentation', transport: 'transport', carburant: 'transport', 'ca-transport': 'transport',
+  logement: 'logement', electricite: 'logement', eau: 'logement', 'ca-hydro': 'logement', 'ca-eau': 'logement', 'ca-chauffage': 'logement', 'eau-minerale': 'alimentation', alimentation: 'alimentation', marche: 'alimentation', transport: 'transport', carburant: 'transport', 'ca-transport': 'transport',
   internet: 'maison', telephone: 'maison', menage: 'maison', entretien: 'maison', abonnements: 'maison', loisirs: 'loisirs', sante: 'sante', pharmacie: 'sante', consultations: 'sante', examens: 'sante',
 }
 export function groupOf(doc: Doc, id: string): Group {

@@ -226,3 +226,19 @@ Un refus du serveur pose un repère local qui empêche l'ouverture hors connexio
 - `checkOrRescue` (`services/vault.ts`) remplace le refus d'ouverture par `DamagedError`, qui porte la dernière copie saine et l'export. La version abîmée rejoint les copies automatiques.
 - L'identifiant d'une ligne de relevé dépend du compte, de la date, du montant et du libellé : relire un relevé, même sur un autre appareil, n'ajoute rien.
 - Retour arrière : republier le commit de la version 6.0. Les données restent lisibles ; les dettes sont gardées mais n'entrent plus dans les soldes.
+
+## Version 8.0
+
+Schéma toujours 1 : seuls des champs et collections facultatifs s'ajoutent. Un appareil en 7.1.1 continue d'ouvrir le budget.
+
+- `water.ts` : migration SODECI et eau minérale, une seule fois (`settings.waterStart`), après la copie automatique « Avant la mise à jour 8.0 ».
+- `pilot.ts` : source unique des montants de l'accueil, de la ligne de budget et du rapport.
+- `withdrawals.ts` : retraits, utilisations, reconstitutions et objectif mensuel d'épargne.
+- `checks.ts` : relevés de soldes réels. Un écart n'écrit jamais de dépense ; seul un ajustement voulu et motivé corrige un compte.
+- `afford.ts` : simulation pure, sans écriture. `review.ts` : comparaisons. `insights.ts` : constats chiffrés. `report.ts` : rapport, figé à la clôture (`bilan-<mois>`).
+
+Règles de calcul :
+- Budget non consommé = révisé − réel. Écart = réel − prévu. Argent libre = comptes courants − engagements ouverts. Revenus attendus et épargne n'y entrent pas.
+- Le budget initial suit le révisé tant que le mois n'a pas commencé. Un poste ajouté en cours de mois a un initial nul : il apparaît dans le révisé et dans les changements.
+- Un retrait d'épargne est un virement. La dépense reliée compte une fois. Payée directement depuis une épargne, elle compte comme retrait et comme dépense, sans double débit.
+- Une reconstitution est un versement : elle entre dans l'épargne nette du mois.

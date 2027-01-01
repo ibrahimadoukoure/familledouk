@@ -1,5 +1,5 @@
 import { sum, type Currency } from './money'
-import { addMonths, lastDay, monthOf, type Month } from './dates'
+import { addMonths, lastDay, type Month } from './dates'
 import { flows, live } from './engine'
 import { plannedSum } from './recurring'
 import type { Budget, Doc } from './types'
@@ -24,7 +24,7 @@ export function budgetView(doc: Doc, budget: Budget): BudgetView {
   const lines = new Map(budget.lines.map((l) => [l.categoryId, 0]))
   const outside = new Map<string, number>()
   for (const f of flows(doc)) {
-    if (f.kind !== 'depense' || f.currency !== budget.currency || monthOf(f.date) !== budget.month) continue
+    if (f.kind !== 'depense' || f.currency !== budget.currency || f.month !== budget.month) continue
     const parent = doc.categories.find((c) => c.id === f.categoryId)?.parentId
     const key = lines.has(f.categoryId) ? f.categoryId : parent && lines.has(parent) ? parent : null
     if (key) lines.set(key, lines.get(key)! + f.amount)

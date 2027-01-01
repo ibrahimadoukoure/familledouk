@@ -5,7 +5,7 @@ import { paidAmount, refundedAmount } from './engine'
 import { parseRate } from './money'
 import type { Base, CollectionName, Doc } from './types'
 
-const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'entries', 'recurring', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts']
+const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'entries', 'recurring', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts', 'checks', 'reports']
 
 export function checkDoc(input: unknown): Doc {
   const fail = (why: string): never => { throw new Error('Données incohérentes : ' + why) }
@@ -13,7 +13,7 @@ export function checkDoc(input: unknown): Doc {
   const given = input as Doc
   ok(given && typeof given === 'object' && given.schema === 1, 'version inconnue')
   // Un budget écrit avant la 7.0 n'a pas de liste de dettes.
-  const d: Doc = given.debts === undefined ? { ...given, debts: [] } : given
+  const d: Doc = given.debts && given.checks && given.reports ? given : { ...given, debts: given.debts ?? [], checks: given.checks ?? [], reports: given.reports ?? [] }
   const text = (...v: unknown[]) => v.every((x) => typeof x === 'string')
   const ids = {} as Record<CollectionName, Set<string>>
   for (const n of NAMES) {
@@ -85,12 +85,23 @@ export function checkDoc(input: unknown): Doc {
   // Volontairement souple : une dette douteuse ne doit pas empêcher d'ouvrir tout le budget.
   for (const x of d.debts) ok(text(x.name, x.note) && ['dette', 'pret', 'tontine'].includes(x.kind) && cur(x.currency) && nat(x.amount) && (x.share === undefined || (pos(x.share) && isDate(x.first))) && Array.isArray(x.payments)
     && x.payments.every((p) => pos(p.amount) && pos(p.accountAmount) && isDate(p.date) && ids.accounts.has(p.accountId) && (p.way === 'in' || p.way === 'out')), 'dette ' + x.name)
+  // Les ajouts de la 8.0 sont contrôlés sans excès : ils éclairent les calculs, ils ne portent aucun solde.
+  for (const x of d.checks) ok(ids.accounts.has(x.accountId) && isDate(x.date) && int(x.real) && int(x.expected), 'rapprochement du ' + x.date)
+  for (const x of d.reports) ok(isMonth(x.month) && cur(x.currency) && !!x.figures && Object.values(x.figures).every(int) && Array.isArray(x.rows) && Array.isArray(x.watch), 'rapport de ' + x.month)
+  for (const t of d.transfers) ok(t.use === undefined || (text(t.use?.reason, t.use?.categoryId, t.use?.destination) && int(t.use.before) && int(t.use.after) && (t.use.rebuildBy === undefined || isDate(t.use.rebuildBy))), 'motif du retrait du ' + t.date)
+  for (const e of d.entries) {
+    ok(!e.budgetMonth || isMonth(e.budgetMonth), 'mois budgétaire de ' + e.title)
+    ok(e.use === undefined || (text(e.use?.reason, e.use?.destination) && int(e.use.before) && int(e.use.after)), 'motif du retrait, ' + e.title)
+  }
+  for (const b of d.budgets) ok((b.changes === undefined || (Array.isArray(b.changes) && b.changes.every((x) => text(x.id, x.at, x.categoryId, x.reason) && nat(x.from) && nat(x.to)))) && (b.log === undefined || Array.isArray(b.log))
+    && (b.saving === undefined || (nat(b.saving?.goal) && nat(b.saving?.planned))) && (b.lineNotes === undefined || (typeof b.lineNotes === 'object' && Object.values(b.lineNotes).every((x) => text(x)))), 'suivi du budget ' + b.month)
   const s = d.settings
   ok(s && cur(s.displayCurrency) && text(s.timezone) && ['historique', 'rapport'].includes(s.valuation)
     && [s.staleDays, s.alertDays, s.lockMinutes].every(int), 'réglages')
   ok(s.healthStart === undefined || s.healthStart === true, 'départ de la santé')
   ok(s.namesStart === undefined || s.namesStart === true, 'noms de départ')
   ok(s.schoolStart === undefined || s.schoolStart === true, 'poste scolaire')
+  ok(s.waterStart === undefined || s.waterStart === true, 'lignes de l’eau')
   ok(s.salaryStart === undefined || s.salaryStart === true, 'réception des salaires')
   ok(s.autoSave === undefined || (text(s.autoSave.memberId, s.autoSave.accountId) && isDate(s.autoSave.since)), 'épargne automatique')
   ok(s.coach === undefined || (isDate(s.coach.week) && Array.isArray(s.coach.done) && s.coach.done.every((x: unknown) => text(x))), 'suivi du coach')

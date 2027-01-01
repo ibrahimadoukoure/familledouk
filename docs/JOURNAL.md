@@ -1,5 +1,25 @@
 # Journal de développement
 
+## 1er janvier 2027 : version 8.0, pilotage du mois, registre, épargne justifiée, rapprochement, simulateur, rapport
+
+Publication soumise à l'accord explicite de l'utilisateur.
+
+| Sujet | Résultat | Statut |
+|---|---|---|
+| SODECI et eau minérale | Deux lignes de 20 000 FCFA. L'ancienne ligne d'eau devient SODECI avec ses paiements. Mois passés et clôturés inchangés | TERMINÉE ET TESTÉE |
+| Sous-total des cases cochées | Récapitulatif fixe en haut de « À cocher » : prévu coché, payé, reste à payer, pourcentage | TERMINÉE ET TESTÉE |
+| Budget initial, révisé, réel | Chaque changement en cours de mois garde l'ancien montant, le nouveau, la date et le motif | TERMINÉE ET TESTÉE |
+| Registre | Bénéficiaire, motif, source, mois budgétaire, référence du justificatif, filtres et 22 colonnes en CSV | TERMINÉE ET TESTÉE |
+| Retraits d'épargne | Motif, catégorie, destination, avant et après, à reconstituer, part non dépensée. Retrait supérieur au solde refusé | TERMINÉE ET TESTÉE |
+| Accueil | Quatre blocs, chaque montant ouvre les opérations correspondantes. Graphiques à la demande | TERMINÉE ET TESTÉE |
+| Clôture | Mois clôturé protégé, réouverture avec motif, rapport figé | TERMINÉE ET TESTÉE |
+| Rapprochement, simulateur, rapport, comparaison | Écrans « Comptes », « Simuler » et « Bilan » | TERMINÉE ET TESTÉE |
+| Justificatif en pièce jointe | Une référence écrite seulement : des fichiers alourdiraient le budget chiffré partagé | PARTIELLEMENT IMPLÉMENTÉE |
+
+Tests exécutés dans Chromium, données fictives : 316 unitaires, 103 parcours, 31 de la 7.1.1 vers la 8.0 (`version80.cjs`), 24 à plusieurs appareils et 6 entre 7.1.1 et 8.0 avec serveur fictif, 14 et 15 depuis la 5.0 et la 6.0. Non exécutés : vrais téléphones, Safari, Firefox, serveur réel, impression sur papier.
+
+Parcours adaptés parce que la demande change le comportement : motif exigé pour réviser un mois commencé et pour rouvrir un mois, relevé de compte séparé de l'ajustement.
+
 ## 28 décembre 2026 : version 7.1.1, un salaire reçu n'est plus attendu le même mois
 
 Défaut : un salaire reçu mais non rattaché à son échéance (saisi avant le revenu régulier, ou lié à un revenu régulier archivé puis recréé) laissait cette échéance « attendue ». « Reste prévu après dépenses » et « Fin de mois estimée » le comptaient deux fois ; un revenu régulier recréé pouvait même être reçu une seconde fois à la date de paie. « Solde du mois » et « Bilan » n'étaient pas touchés.

@@ -8,6 +8,7 @@ import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
 import { fromDemo } from './domain/start'
 import { awaitsUpkeep, upkeep } from './domain/upkeep'
+import { awaitsWater } from './domain/water'
 import { followSalaries } from './domain/savings'
 import type { Filters } from './domain/journal'
 import type { Doc } from './domain/types'
@@ -45,7 +46,7 @@ const NAV: { group: string; items: [View, string, LucideIcon][] }[] = [
 const ITEMS = NAV.flatMap((g) => g.items), BOTTOM: View[] = ['tableau', 'simple', 'epargne']
 const TITLES = Object.fromEntries(ITEMS.map(([v, l]) => [v, l])) as Record<View, string>
 const SCREENS: Record<View, () => React.ReactNode> = { tableau: Dashboard, simple: Simple, epargne: Savings, accueil: Home, journal: Journal, revenus: Incomes, charges: Charges, budget: BudgetScreen, comptes: Accounts, projets: Projects, dettes: Debts, bilan: Reports, vie: LivingCost, devises: Currencies, categories: Categories, reglages: SettingsScreen }
-const MONTHLY: View[] = ['tableau', 'simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'bilan']
+const MONTHLY: View[] = ['tableau', 'simple', 'accueil', 'journal', 'revenus', 'charges', 'budget', 'comptes', 'epargne', 'bilan']
 installable()
 watchTheme()
 /** État du partage montré en haut de chaque écran. */
@@ -135,7 +136,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
   useEffect(() => {
     if (session.demo || session.offline || typing || tries.current > 3 || !awaitsUpkeep(doc, today)) return
     let done: string[] = []
-    void mutate((d, c) => { const r = upkeep(d, c); done = r.notes; return r.doc }).then((e) => { if (e) tries.current++; else { tries.current = 0; tell(done) } })
+    void mutate((d, c) => { const r = upkeep(d, c); done = r.notes; return r.doc }, undefined, awaitsWater(doc) ? 'Avant la mise à jour 8.0' : undefined).then((e) => { if (e) tries.current++; else { tries.current = 0; tell(done) } })
   }, [doc, today, typing])
   const adopt = async () => {
     if (!(session instanceof DemoSession)) return

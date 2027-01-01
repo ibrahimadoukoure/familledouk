@@ -1,16 +1,16 @@
 /** Toutes les écritures passent par ici : validation, identifiant, horodatage et historique. */
-import { MAX_MINOR, parseRate, type Currency } from './money'
-import { isDate, isMonth, monthOf, type ISODate } from './dates'
-import { live, movements, paidAmount, refundedAmount } from './engine'
+import { format, MAX_MINOR, parseRate, type Currency } from './money'
+import { isDate, isMonth, monthOf, showMonth, type ISODate, type Month } from './dates'
+import { balance, live, movements, paidAmount, refundedAmount } from './engine'
 import { owedOn } from './debts'
 import { FEES_CATEGORY, LIQUID } from './defaults'
-import type { Base, Budget, CollectionName, Doc, Draft, Entry, Errors, HistoryItem, Payment, RecordOf, Settings } from './types'
+import type { Adjustment, Base, Budget, BudgetChange, CollectionName, Debt, Transfer, Doc, Draft, Entry, Errors, HistoryItem, Payment, RecordOf, Settings } from './types'
 
 export class InvalidError extends Error {
   constructor(public errors: Errors) { super(Object.values(errors)[0] ?? 'Saisie invalide') }
 }
 /** `by` : appareil qui enregistre, inscrit dans l'historique en budget partagé. */
-export interface Clock { today: ISODate; now: string; by?: string }
+export interface Clock { today: ISODate; now: string; by?: string; /** Motif d'un changement de budget, inscrit dans son suivi. */ reason?: string }
 const step = (c: Clock, action: HistoryItem['action'], before?: Record<string, unknown>): HistoryItem => ({ at: c.now, action, ...(before ? { before } : {}), ...(c.by ? { by: c.by } : {}) })
 
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= MAX_MINOR
@@ -69,6 +69,7 @@ const validators: { [K in CollectionName]: Validator<K> } = {
     if (!positive(r.amount)) e.amount = 'Indiquez un montant supérieur à zéro.'
     if (!isDate(r.date)) e.date = 'Indiquez une date valide.'
     if (r.due !== undefined && !isDate(r.due)) e.due = 'Indiquez une échéance valide.'
+    if (r.budgetMonth && !isMonth(r.budgetMonth)) e.budgetMonth = 'Indiquez un mois valide.'
     if (!live(doc.categories).some((c) => c.id === r.categoryId && c.kind === r.kind)) e.categoryId = 'Choisissez une catégorie.'
     if (!alive(doc.members, r.memberId)) e.memberId = 'Choisissez une personne ou « Commun ».'
     for (const p of r.payments) {
@@ -173,6 +174,13 @@ const validators: { [K in CollectionName]: Validator<K> } = {
     if (!e.amount && !e.paid && r.kind !== 'tontine' && owedOn(r) < 0) e.paid = 'Ce montant dépasse ce qui reste dû.'
     return e
   },
+  checks(doc, r, today) {
+    const e: Errors = {}
+    checkMove(doc, r.accountId, r.date, today, e)
+    if (!Number.isSafeInteger(r.real) || Math.abs(r.real) > MAX_MINOR) e.real = 'Indiquez le solde réel.'
+    return e
+  },
+  reports: () => ({}),
   rates(doc, r, today) {
     const e: Errors = {}
     if (!parseRate(r.xofPerCad)) e.xofPerCad = 'Indiquez un taux positif, 6 décimales au plus.'
@@ -188,6 +196,52 @@ export function validate<K extends CollectionName>(doc: Doc, name: K, draft: Dra
   return validators[name](doc, draft, today, old)
 }
 
+/* ---------- Mois clôturé ---------- */
+const closedMonths = (doc: Doc): Set<Month> => new Set([...live(doc.transfers).filter((t) => t.id.startsWith('cloture-')).map((t) => t.id.slice(8)), ...live(doc.budgets).filter((b) => b.closed && b.currency === 'XOF').map((b) => b.month)])
+/** Ce qu'une fiche pèse dans chaque mois clôturé : mouvements de comptes, poste et budget. Une facture encore due n'y pèse rien. */
+function weight(name: CollectionName, r: Base | undefined, closed: Set<Month>): string {
+  if (!r || r.deletedAt) return ''
+  const moves = (l: Payment[], about: unknown[] = [], own?: string) => l.filter((p) => closed.has(monthOf(p.date)) || (!!own && closed.has(own))).map((p) => JSON.stringify([p.date, p.accountId, p.amount, p.accountAmount, ...about])).sort().join('\n')
+  switch (name) {
+    case 'entries': { const e = r as Entry, about = [e.kind, e.currency, e.categoryId, e.unplanned, e.budgetMonth || '']; return moves(e.payments, about, e.budgetMonth) + '|' + moves(e.refunds ?? [], about, e.budgetMonth) }
+    case 'transfers': { const t = r as Transfer; return closed.has(monthOf(t.date)) && !t.id.startsWith('cloture-') ? JSON.stringify([t.date, t.fromId, t.toId, t.sent, t.fees, t.received]) : '' }
+    case 'adjustments': { const a = r as Adjustment; return closed.has(monthOf(a.date)) ? JSON.stringify([a.date, a.accountId, a.amount]) : '' }
+    case 'debts': return moves((r as Debt).payments)
+    case 'budgets': { const b = r as Budget; return closed.has(b.month) && b.currency === 'XOF' ? JSON.stringify([b.lines, b.income]) : '' }
+    default: return ''
+  }
+}
+/** Un mois clôturé ne change plus par accident : il faut d'abord le rouvrir, ce qui reste écrit. */
+function guardClosed(doc: Doc, name: CollectionName, before: Base | undefined, after: Base | undefined) {
+  const closed = closedMonths(doc)
+  if (!closed.size) return
+  const none = name === 'entries' ? '|' : '', was = weight(name, before, closed) || none, now = weight(name, after, closed) || none
+  if (was === now) return
+  const touched = [...closed].filter((m) => { const one = new Set([m]); return (weight(name, before, one) || none) !== (weight(name, after, one) || none) }).sort()
+  throw new InvalidError({ _: `${touched.map(showMonth).join(' et ')} ${touched.length > 1 ? 'sont clôturés' : 'est clôturé'}. Rouvrez ${touched.length > 1 ? 'ces mois' : 'ce mois'} dans « Mon mois » pour modifier ses opérations.` })
+}
+/** Une épargne ne peut pas descendre sous zéro : ni aujourd'hui, ni entre la date du retrait et aujourd'hui. */
+function guardSavings(doc: Doc, next: Doc, r: Base, name: CollectionName, today: ISODate) {
+  const pockets = new Set(live(doc.accounts).filter((a) => a.type === 'epargne').map((a) => a.id))
+  const ids = name === 'transfers' ? [(r as Transfer).fromId] : name === 'entries' ? (r as Entry).kind === 'depense' ? (r as Entry).payments.map((p) => p.accountId) : [] : []
+  for (const id of new Set(ids)) {
+    if (!pockets.has(id)) continue
+    const a = next.accounts.find((x) => x.id === id)!, lowest = (d: Doc) => Math.min(...[...new Set([today, ...movements(d, id).map((m) => m.date).filter((x) => x <= today)])].map((x) => (x < a.openingDate ? Infinity : balance(d, a, x))))
+    const low = lowest(next)
+    if (low < 0 && low < lowest(doc)) throw new InvalidError({ [name === 'transfers' ? 'sent' : 'accountId']: `« ${a.name} » n’a pas assez d’argent : il manque ${format(-low, a.currency)}.` })
+  }
+}
+/** Montants prévus qui changent en cours de mois : ancien, nouveau, date et motif. Un mois pas encore commencé se prépare librement, son initial suit. */
+function traceBudget(old: Budget, next: Budget, clock: Clock): Budget {
+  const kept = { ...(old.changes ? { changes: old.changes } : {}), ...(old.lineNotes ? { lineNotes: old.lineNotes } : {}), ...(old.saving ? { saving: old.saving } : {}), ...(old.log ? { log: old.log } : {}), ...next }
+  if (next.month > monthOf(clock.today)) return { ...kept, income: { initial: next.income.revised, revised: next.income.revised }, lines: next.lines.map((l) => ({ ...l, initial: l.revised })) }
+  const was = new Map(old.lines.map((l) => [l.categoryId, l.revised])), now = new Map(next.lines.map((l) => [l.categoryId, l.revised])), list: BudgetChange[] = []
+  const add = (categoryId: string, from: number, to: number) => { if (from !== to) list.push({ id: crypto.randomUUID(), at: clock.now, categoryId, from, to, reason: clock.reason?.trim() ?? '', ...(clock.by ? { by: clock.by } : {}) }) }
+  for (const id of new Set([...was.keys(), ...now.keys()])) add(id, was.get(id) ?? 0, now.get(id) ?? 0)
+  add('revenus', old.income.revised, next.income.revised)
+  return list.length ? { ...kept, changes: [...(old.changes ?? []), ...list] } : kept
+}
+
 /** Crée ou modifie une fiche. Lève InvalidError sans rien changer si la saisie est refusée. */
 export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<RecordOf<K>>, clock: Clock): Doc {
   const errors = validate(doc, name, draft, clock.today)
@@ -196,6 +250,7 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
   if (name === 'budgets' && !draft.id) {
     const b = draft as unknown as Draft<Budget>, twin = doc.budgets.find((x) => x.deletedAt && x.month === b.month && x.currency === b.currency)
     if (twin) {
+      guardClosed(doc, name, twin, { ...twin, ...b, deletedAt: undefined } as unknown as Base)
       const { deletedAt: _d, ...kept } = twin
       return { ...doc, budgets: doc.budgets.map((x) => (x.id === twin.id ? { ...kept, ...b, id: twin.id, updatedAt: clock.now, history: [...twin.history, step(clock, 'restauration', { lines: twin.lines, income: twin.income })] } : x)) }
     }
@@ -207,16 +262,25 @@ export function save<K extends CollectionName>(doc: Doc, name: K, draft: Draft<R
   if (!old) {
     const created = { id: draft.id ?? crypto.randomUUID(), createdAt: clock.now, updatedAt: clock.now,
       history: [step(clock, 'création')], ...fields }
-    return { ...doc, [name]: [...list, created] }
+    const next = { ...doc, [name]: [...list, created] }
+    guardClosed(doc, name, undefined, created)
+    guardSavings(doc, next, created, name, clock.today)
+    return next
   }
+  if (name === 'budgets') Object.assign(fields, Object.fromEntries(Object.entries(traceBudget(old as unknown as Budget, fields as unknown as Budget, clock)).filter(([k]) => !meta.includes(k))))
   const before: Record<string, unknown> = {}
   const o = old as unknown as Record<string, unknown>
   for (const k of new Set([...Object.keys(o), ...Object.keys(fields)]))
     if (!meta.includes(k) && JSON.stringify(o[k]) !== JSON.stringify(fields[k])) before[k] = o[k] ?? null
   if (!Object.keys(before).length) return doc
+  // Le suivi du budget se suffit : il n'est pas recopié une seconde fois dans l'historique.
+  if (name === 'budgets') delete before.changes
   const updated = { id: old.id, createdAt: old.createdAt, updatedAt: clock.now,
     history: [...old.history, step(clock, 'modification', before)], ...(old.dispute ? { dispute: old.dispute } : {}), ...fields }
-  return { ...doc, [name]: list.map((x) => (x.id === old.id ? updated : x)) }
+  const next = { ...doc, [name]: list.map((x) => (x.id === old.id ? updated : x)) }
+  guardClosed(doc, name, old, updated)
+  guardSavings(doc, next, updated, name, clock.today)
+  return next
 }
 
 /** Une fiche utilisée ailleurs ne peut pas être supprimée : elle s'archive. */
@@ -240,6 +304,7 @@ export function remove(doc: Doc, name: CollectionName, id: string, clock: Clock)
   const reason = usage(doc, name, id)
   if (reason) throw new InvalidError({ _: reason })
   if (name === 'budgets' && doc.budgets.find((b) => b.id === id)!.month < monthOf(clock.today)) throw new InvalidError({ _: 'Le budget d’un mois passé est figé.' })
+  guardClosed(doc, name, (doc[name] as Base[]).find((x) => x.id === id), undefined)
   return { ...doc, [name]: (doc[name] as Base[]).map((x) => (x.id === id
     ? { ...x, deletedAt: clock.now, updatedAt: clock.now, history: [...x.history, step(clock, 'suppression')] } : x)) }
 }
@@ -250,6 +315,7 @@ export function restore<K extends CollectionName>(doc: Doc, name: K, id: string,
   const errors = validate(doc, name, r as unknown as Draft<RecordOf<K>>, clock.today)
   if (Object.keys(errors).length) throw new InvalidError(errors)
   const back = { ...r, updatedAt: clock.now, history: [...r.history, step(clock, 'restauration')] }
+  guardClosed(doc, name, undefined, back)
   return { ...doc, [name]: (doc[name] as Base[]).map((x) => (x.id === id ? back : x)) }
 }
 

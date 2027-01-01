@@ -133,7 +133,7 @@ export function Assistant({ account }: { account: string }) {
     {drafts[0] && <Review key={`${drafts.length}|${drafts[0].label}|${drafts[0].amount}`} draft={drafts[0]} left={drafts.length} account={account} skip={next} done={next} mutate={mutate} toast={toast} />}
     {!drafts.length && !photo && <>
       {last && <div className="dktip" aria-live="polite"><small>{last.q}</small><div className="withEye"><b>{last.r.head}</b>{last.private && <EyeButton />}</div>{last.r.items.map((x, i) => <p key={i}>{x}</p>)}{last.r.foot && <small>{last.r.foot}</small>}
-        {last.r.beyond && <button className="soft" onClick={() => show(<DossierForm question={last.q} />)}>Préparer un dossier pour une IA</button>}
+        {last.r.beyond && <button className="soft" onClick={() => show(<DossierForm question={last.q} />)}>Préparer un dossier anonyme</button>}
         {last.r.talk && ['spent', 'compare', 'top', 'income', 'salary', 'balance'].includes(last.r.talk.mode) && last.r.talk.months.length === 1 && <span className="actions"><button className="soft" onClick={() => send('Et le mois dernier ?')}>Et le mois dernier ?</button></span>}</div>}
       <div className="dkpills">{CHIPS.map((q) => <button key={q} onClick={() => send(q)}>{q}</button>)}</div>
       {answers.length > 1 && <details><summary>Questions précédentes ({answers.length - 1})</summary>{answers.slice(1).map((x, i) => <div className="dktip" key={i}><small>{x.q}</small><b>{x.r.head}</b>{x.r.items.map((y, j) => <p key={j}>{y}</p>)}</div>)}<button className="soft quiet" onClick={() => setLog([])}>Effacer</button></details>}
