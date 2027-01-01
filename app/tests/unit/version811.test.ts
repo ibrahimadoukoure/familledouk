@@ -1,5 +1,6 @@
 /** 8.1.1 : un salaire compté d'office à une mauvaise date de paie se corrige, sans toucher aux mois passés. */
 import { describe, expect, it } from 'vitest'
+import { reviseBudget } from '../../src/domain/budget'
 import { checkDoc } from '../../src/domain/check'
 import { save } from '../../src/domain/commands'
 import { merge } from '../../src/domain/merge'
@@ -39,6 +40,11 @@ describe('Date de paie réelle', () => {
       const k = at('2027-01-31'), z = upkeep(u.doc, k).doc; expect(bal(z, k.today)).toBe(base + 500_000); expect(upkeep(z, k).notes).toEqual([])
     }
     const m = merge(d, upkeep(d, J).doc, upkeep(d, J).doc, J.now).doc; checkDoc(m); expect(bal(m, J.today)).toBe(base); expect(live(m.recurring).filter((r) => r.kind === 'revenu' && !r.archived)).toHaveLength(2)
+  })
+  it('décembre clôturé, et un autre appareil en 8.1 qui écrit en même temps : le retrait tient', () => {
+    const d = receiveIncomes(save(two(), 'budgets', { ...reviseBudget(undefined, '2026-12', 'XOF', 0, [{ categoryId: 'cat-sante', amount: 1_000 }]), closed: { released: [] } }, D), J).doc, fixed = upkeep(d, J).doc; expect(bal(fixed, J.today)).toBe(base)
+    const other = save(d, 'entries', { kind: 'depense', title: 'Pain', amount: 500, currency: 'XOF', categoryId: 'cat-sante', memberId: 'mem-1', date: J.today, nature: 'variable', obligatory: false, unplanned: false, note: '', payments: [{ id: 'p', date: J.today, accountId: 'courant', amount: 500, accountAmount: 500, method: 'Espèces' }] }, J)
+    for (const m of [merge(d, fixed, other, J.now).doc, merge(d, other, fixed, J.now).doc]) { checkDoc(m); expect(bal(upkeep(m, J).doc, J.today)).toBe(base - 500) }
   })
   it('ne touche ni un salaire saisi à la main, ni modifié, ni un budget neuf, ni un autre mois', () => {
     const hand = old(save(home(), 'entries', { kind: 'revenu', title: 'Salaire', amount: 300_000, currency: 'XOF', categoryId: 'rev-1', memberId: 'mem-1', date: '2027-01-01', nature: 'fixe', obligatory: false, unplanned: false, note: '', payments: [{ id: 'm', date: '2027-01-01', accountId: 'courant', amount: 300_000, accountAmount: 300_000, method: 'Virement' }] }, J))

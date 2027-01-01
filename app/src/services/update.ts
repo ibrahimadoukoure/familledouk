@@ -1,6 +1,6 @@
 /**
  * Nouvelle version publiée. Une page laissée ouverte ne se recharge pas seule : le numéro en ligne (`version.json`) est comparé
- * au sien à l'ouverture, au retour sur la page, au retour du réseau et toutes les dix minutes.
+ * au sien à l'ouverture, au retour sur la page, au retour du réseau et toutes les minutes.
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -40,7 +40,7 @@ export function useUpdate(idle: boolean): string | null {
     let last = 0
     const look = () => { if (document.hidden || Date.now() - last < 30_000) return; last = Date.now(); void published().then((v) => v && setFound(v)) }
     look()
-    const t = setInterval(look, 600_000), back: [EventTarget, string][] = [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]
+    const t = setInterval(look, 60_000), back: [EventTarget, string][] = [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]
     back.forEach(([on, e]) => on.addEventListener(e, look))
     return () => { clearInterval(t); back.forEach(([on, e]) => on.removeEventListener(e, look)) }
   }, [])
