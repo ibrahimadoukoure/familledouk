@@ -5,7 +5,7 @@
 import { addDays, monthOf, type ISODate, type Month } from './dates'
 import { InvalidError, remove, save, setSettings, type Clock } from './commands'
 import { balance, consolidate, live, movements, SALARY, type Consolidated } from './engine'
-import { LIQUID } from './defaults'
+import { isSaving, isUnused, LIQUID } from './defaults'
 import { lastMonths } from './series'
 import { ensureAccount, put, SAVINGS, WITHDRAWN } from './pots'
 import type { Currency } from './money'
@@ -107,10 +107,12 @@ export interface SavingsView {
   moves: SavingsMove[]
   months: { month: Month; in: number; out: number; total: number }[]
 }
-export const pocketsOf = (doc: Doc) => live(doc.accounts).filter((a) => a.type === 'epargne' && !a.archived)
+export const pocketsOf = (doc: Doc) => live(doc.accounts).filter((a) => isSaving(a) && !a.archived)
+/** Argent prévu et non utilisé, mis à part à la clôture : jamais compté dans l'épargne. */
+export const unusedHeld = (doc: Doc, day: ISODate, today = day): Consolidated => consolidate(doc, live(doc.accounts).filter(isUnused).map((a) => ({ amount: balance(doc, a, day), currency: a.currency, date: day })), today)
 
-export function savingsView(doc: Doc, month: Month, today: ISODate): SavingsView {
-  const all = live(doc.accounts).filter((a) => a.type === 'epargne'), ids = new Set(all.map((a) => a.id)), name = (id: string) => doc.accounts.find((a) => a.id === id)?.name ?? ''
+export function savingsView(doc: Doc, month: Month, today: ISODate, mixed = false): SavingsView {
+  const all = live(doc.accounts).filter((a) => isSaving(a) || (mixed && isUnused(a))), ids = new Set(all.map((a) => a.id)), name = (id: string) => doc.accounts.find((a) => a.id === id)?.name ?? ''
   const transfers = new Map(live(doc.transfers).map((t) => [t.id, t])), moves: SavingsMove[] = []
   for (const a of all) for (const m of movements(doc, a.id)) {
     const t = transfers.get(m.ref), base = { key: a.id + m.ref + moves.length, amount: Math.abs(m.amount), currency: a.currency, date: m.date, pocket: a.name }

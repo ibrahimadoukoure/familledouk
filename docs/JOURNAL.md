@@ -1,5 +1,17 @@
 # Journal de développement
 
+## 1er janvier 2027 : version 8.1, épargne et argent non utilisé séparés
+
+Demande : voir l'épargne d'un côté et le budget non utilisé de l'autre.
+
+- Cause : la Cagnotte est un compte de type épargne. Elle entrait dans le total épargné, les versements et l'objectif du mois.
+- `isSaving` et `isUnused` (`defaults.ts`) la sortent de tous les calculs d'épargne. Elle a son montant sur l'accueil, « Épargne », « Comptes », « Mon mois », la vue détaillée, le rapport et le simulateur.
+- La passer à l'épargne est un versement. La dépenser ne touche pas l'épargne.
+- « Solde du mois » s'appelle maintenant « Reçu moins dépensé ».
+- Aucune donnée modifiée, schéma 1, type du compte conservé pour les versions installées. Un rapport gardé avant la 8.1 se compare avec l'ancien calcul.
+
+Statut : TERMINÉE ET TESTÉE dans Chromium, données fictives (327 unitaires, 7 étapes `version81.cjs`, anciens parcours rejoués). Non exécutés : vrais téléphones, Safari, Firefox, serveur réel. Publication soumise à l'accord de l'utilisateur.
+
 ## 1er janvier 2027 : version 8.0.1, eau minérale au budget partout où elle manque
 
 Demande : 20 000 FCFA d'eau minérale dans tous les mois, décembre 2026 compris.

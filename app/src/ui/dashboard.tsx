@@ -1,8 +1,8 @@
 /** Accueil : le budget encore disponible d'abord, puis ce qui demande une action. Aucun revenu n'y est écrit en clair. */
 import { useMemo } from 'react'
-import { ArrowLeftRight, CalendarClock, Camera, ChevronRight, HandCoins, ListChecks, PiggyBank, Plus, Scale, Wallet } from 'lucide-react'
+import { Archive, ArrowLeftRight, CalendarClock, Camera, ChevronRight, HandCoins, ListChecks, PiggyBank, Plus, Scale, Wallet } from 'lucide-react'
 import { format } from '../domain/money'
-import { daysBetween, lastDay, monthOf, showDate } from '../domain/dates'
+import { addMonths, daysBetween, lastDay, monthOf, showDate } from '../domain/dates'
 import { dues } from '../domain/commitments'
 import { debtDues } from '../domain/debts'
 import { consolidate, balance, live } from '../domain/engine'
@@ -12,7 +12,8 @@ import { openLeft } from '../domain/quick'
 import { pilot } from '../domain/pilot'
 import { AffordForm } from './afford'
 import { Actions, Charts, Execution, SavingBlock, Situation } from './blocks'
-import { pocketsOf } from '../domain/savings'
+import { pocketsOf, unusedHeld } from '../domain/savings'
+import { awaitingClosure } from '../domain/pots'
 import { LIQUID } from '../domain/defaults'
 import { canRead } from '../services/ocr'
 import { Disputes } from './disputes'
@@ -37,6 +38,7 @@ export function Dashboard() {
   const known = new Set(due.map((d) => d.categoryId)), fixed = v.lines.filter((l) => l.fixed && openLeft(l) > 0 && !known.has(l.categoryId) && !l.due)
   const lines = [...v.lines].filter((l) => l.planned > 0).sort((a, b) => Number(a.left === 0) - Number(b.left === 0) || b.paid / b.planned - a.paid / a.planned || b.planned - a.planned).slice(0, 5)
   const goals = live(doc.goals).filter((g) => !g.archived).slice(0, 3)
+  const waiting = awaitingClosure(doc, addMonths(monthOf(today), -1), today)
   const held = (l: ReturnType<typeof pocketsOf>) => consolidate(doc, l.map((a) => ({ amount: balance(doc, a, today), currency: a.currency, date: today })), today)
   const openDue = (key: string) => {
     const e = doc.entries.find((x) => x.id === key)
@@ -54,6 +56,7 @@ export function Dashboard() {
       <button onClick={() => go('simple')}><i><ListChecks /></i>Cocher</button><button onClick={() => show(<TransferForm key="t" />)}><i><ArrowLeftRight /></i>Virement</button><button onClick={() => show(<AffordForm />)}><i><Scale /></i>Simuler</button></div>
     <div className="cols pilot"><Situation p={p} /><Execution p={p} /><SavingBlock p={p} /><Actions p={p} /></div>
     <section className="card saver"><button className="saverinfo" onClick={() => go('epargne')}><i className="cat gold" aria-hidden><PiggyBank /></i><span><b>Mon épargne</b><small><Secret><Total v={held(pocketsOf(doc))} /></Secret></small></span></button><EyeButton /><button className="soft" aria-label="Alimenter mon épargne" onClick={() => show(<FeedSheet />)}>Alimenter</button>
+      <button className="saverinfo" onClick={() => go('epargne')}><i className="cat" aria-hidden><Archive /></i><span><b>Non utilisé</b><small><Secret><Total v={unusedHeld(doc, today)} /></Secret>{waiting > 0 && <> · à mettre à part <Secret>{format(waiting, 'XOF')}</Secret></>}</small></span><ChevronRight /></button>
       <button className="saverinfo" onClick={() => go('comptes')}><i className="cat" aria-hidden><Wallet /></i><span><b>Comptes courants</b><small><Secret><Total v={held(live(doc.accounts).filter((a) => LIQUID.includes(a.type) && !a.archived))} /></Secret></small></span><ChevronRight /></button></section>
     <Charts p={p} />
     <div className="cols">

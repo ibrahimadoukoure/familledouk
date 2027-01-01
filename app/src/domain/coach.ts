@@ -4,7 +4,7 @@
  */
 import { format, sum } from './money'
 import { addDays, addMonths, daysBetween, lastDay, monthOf, showDate, type ISODate } from './dates'
-import { LIQUID } from './defaults'
+import { isSaving, LIQUID } from './defaults'
 import { balance, flows, goalView, isStale, live, rateAt, savingFlows } from './engine'
 import { disputes } from './disputes'
 import { findBudget } from './budget'
@@ -69,7 +69,7 @@ export function coach(doc: Doc, today: ISODate): Coach {
   // 6. Réserve face aux dépenses obligatoires.
   const must = [1, 2, 3].map((n) => addMonths(month, -n)).map((m) => total(out.filter((x) => x.obligatory && monthOf(x.date) === m))).filter((n) => n > 0)
   if (must.length >= 2) {
-    const mean = Math.round(sum(must) / must.length), stock = sum(live(doc.accounts).filter((a) => a.currency === c && a.type === 'epargne').map((a) => balance(doc, a, today)))
+    const mean = Math.round(sum(must) / must.length), stock = sum(live(doc.accounts).filter((a) => a.currency === c && isSaving(a)).map((a) => balance(doc, a, today)))
     if (stock < mean) add({ id: 'reserve', tone: 'action', view: 'projets', title: `Portez votre épargne à ${f(mean)}, soit un mois de charges obligatoires`, why: `Vos dépenses obligatoires s’élèvent à ${f(mean)} par mois en moyenne ; votre épargne en ${c === 'XOF' ? 'FCFA' : 'dollars canadiens'} est de ${f(stock)}.` })
   }
   // 7. Tenue du budget : sans saisie récente, les autres conseils perdent leur valeur.

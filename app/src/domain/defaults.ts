@@ -88,6 +88,10 @@ export const ACCOUNT_TYPES: Record<AccountType, string> = {
 /** Catégorie « Salaire ». */
 export const SALARY = 'rev-1'
 export const LIQUID: AccountType[] = ['banque', 'especes', 'mobile']
+/** Compte de l'argent prévu et non utilisé. Son type reste « épargne » pour les versions déjà installées, mais il n'est jamais compté dans l'épargne. */
+export const CAGNOTTE = 'acc-cagnotte'
+export const isUnused = (a: { id: string } | undefined) => a?.id === CAGNOTTE
+export const isSaving = (a: { id: string; type: AccountType } | undefined) => a?.type === 'epargne' && !isUnused(a)
 export const FREQUENCIES: Record<Frequency, string> = {
   hebdo: 'Chaque semaine', mensuel: 'Chaque mois', trimestriel: 'Chaque trimestre', annuel: 'Chaque année', perso: 'Personnalisée',
 }

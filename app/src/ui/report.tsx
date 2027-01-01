@@ -34,8 +34,8 @@ export function ReportScreen() {
       <span className="actions noprint"><EyeButton /><button className="cta small" disabled={hidden} onClick={() => window.print()}><Printer />Imprimer ou PDF</button></span></div>
       <Veil>
         {r.drift.length > 0 && <div className="note warn"><b>Corrigé depuis la clôture</b>{r.drift.map((d) => <div key={d.name}>{d.name} : {f(d.was)} à la clôture, {f(d.is)} aujourd’hui.</div>)}</div>}
-        <div className="reportcols"><section><h3>Ouverture</h3>{dl([['Argent disponible', p.cashStart], ['Épargne', s.opening]])}</section>
-          <section><h3>{ended ? 'Clôture' : 'À ce jour'}</h3>{dl([['Argent disponible', p.cash], ['Épargne', s.closing], ['Liquidités et épargne', p.cash + s.closing]])}</section>
+        <div className="reportcols"><section><h3>Ouverture</h3>{dl([['Argent disponible', p.cashStart], ['Épargne', s.opening], ['Non utilisé, mis à part', p.unusedStart]])}</section>
+          <section><h3>{ended ? 'Clôture' : 'À ce jour'}</h3>{dl([['Argent disponible', p.cash], ['Épargne', s.closing], ['Non utilisé, mis à part', p.unused], ['Total', p.cash + s.closing + p.unused]])}</section>
           <section><h3>Revenus</h3>{dl([['Prévus', p.incomePlanned], ['Reçus', p.received], ['Écart', p.received - p.incomePlanned, p.received < p.incomePlanned ? 'over' : '']])}</section>
           <section><h3>Budget</h3>{dl([['Initial', p.initial], ['Révisé', p.revised], ['Dépenses réelles', p.spent], [p.revised - p.spent < 0 ? 'Dépassement du budget' : 'Budget non consommé', Math.abs(p.revised - p.spent), p.revised - p.spent < 0 ? 'over' : ''], ['Consommation', pct(p.rate)]])}</section></div>
         <h3>Budget par poste</h3><Scroll label="Budget par poste"><table><thead><tr><th>Poste</th><th>Initial</th><th>Révisé</th><th>Réel</th><th>Écart</th><th>État</th></tr></thead><tbody>{r.lines.map((l) => <tr key={l.categoryId}><td>{l.name}</td><td>{f(l.initial)}</td><td>{f(l.revised)}</td><td>{f(l.actual)}</td><td className={l.gap > 0 ? 'error' : ''}>{l.gap > 0 ? '+ ' : ''}{f(l.gap)}{l.gapRate !== null && l.gapRate !== 0 && ` (${l.gapRate} %)`}</td><td><Status light={l.light} text={l.text} /></td></tr>)}

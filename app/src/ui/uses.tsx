@@ -4,7 +4,7 @@ import { ArrowUpRight, RotateCcw } from 'lucide-react'
 import { format, parseAmount, toInput, type Currency } from '../domain/money'
 import { showDate, showMonth, type Month } from '../domain/dates'
 import { balance, live } from '../domain/engine'
-import { LIQUID } from '../domain/defaults'
+import { CAGNOTTE, LIQUID } from '../domain/defaults'
 import { InvalidError } from '../domain/commands'
 import { rebuildSavings, savingPlan, savingsMonth, setSavingPlan, withdrawals, type Withdrawal } from '../domain/withdrawals'
 import type { Errors, SavingUse } from '../domain/types'
@@ -19,7 +19,7 @@ export const useOf = (u?: SavingUse, categoryId = ''): Use => ({ reason: u?.reas
 /** Précisions obligatoires de tout argent qui sort d'une épargne. */
 export function UseFields({ value, set, errors, accountId, amount, date, category = true }: { value: Use; set: (u: Use) => void; errors?: Errors; accountId: string; amount: number | null; date: string; category?: boolean }) {
   const { doc } = useApp(), a = doc.accounts.find((x) => x.id === accountId), put = (k: keyof Use) => (v: string | boolean) => set({ ...value, [k]: v }), before = a ? balance(doc, a, date) : 0
-  return <fieldset className="usebox"><legend>Retrait d’épargne</legend>
+  return <fieldset className="usebox"><legend>{accountId === CAGNOTTE ? 'Argent non utilisé' : 'Retrait d’épargne'}</legend>
     <Text label="Motif précis" name="reason" value={value.reason} set={put('reason')} errors={errors} />
     {category && <Pick label="Catégorie de la dépense" name="categoryId" value={value.categoryId} set={put('categoryId')} errors={errors} empty="Choisir" options={categoryOptions(doc, 'depense', value.categoryId)} />}
     <Text label="Où va cet argent" name="destination" value={value.destination} set={put('destination')} errors={errors} />
@@ -33,7 +33,7 @@ export function RebuildForm({ w }: { w: Withdrawal }) {
   const { doc, today } = useApp(), { errors, busy, run } = useSubmit(), op = useRef(crypto.randomUUID()).current
   const accounts = live(doc.accounts).filter((a) => LIQUID.includes(a.type) && !a.archived && a.currency === w.currency)
   const [fromId, setFrom] = useState(accounts[0]?.id ?? ''), [text, setText] = useState(toInput(w.toRebuild, w.currency)), [date, setDate] = useState(today)
-  return <Sheet title="Reconstituer mon épargne" submit="Verser" errors={errors} busy={busy} onSubmit={() => void run((d, c) => { const n = parseAmount(text, w.currency); if (n === null) throw new InvalidError({ amount: 'Montant illisible.' }); return rebuildSavings(d, { op, withdrawalId: w.id, fromId, amount: n, date }, c) }, 'Épargne reconstituée.')}>
+  return <Sheet title={w.unused ? 'Remettre à part' : 'Reconstituer mon épargne'} submit="Verser" errors={errors} busy={busy} onSubmit={() => void run((d, c) => { const n = parseAmount(text, w.currency); if (n === null) throw new InvalidError({ amount: 'Montant illisible.' }); return rebuildSavings(d, { op, withdrawalId: w.id, fromId, amount: n, date }, c) }, w.unused ? 'Argent remis à part.' : 'Épargne reconstituée.')}>
     <p>Retrait du {showDate(w.date)}{w.reason && ` : ${w.reason}`}. Reste à reconstituer <b><Secret>{format(w.toRebuild, w.currency)}</Secret></b>.</p>
     <Amount label="Montant" name="amount" currency={w.currency} value={text} set={setText} errors={errors} />
     <Pick label="Depuis" name="fromId" value={fromId} set={setFrom} errors={errors} empty={accounts.length ? undefined : 'Aucun compte'} options={accounts.map((a): [string, string] => [a.id, a.name])} />
@@ -64,10 +64,11 @@ export function SavingMonth() {
     <ul>{row('Objectif du mois', s.goal)}{row('Versement prévu', s.planned)}{row('Épargne au début du mois', s.opening)}{row('Versé', s.deposits)}{s.rebuilt > 0 && row('dont reconstitutions', s.rebuilt)}{row('Retiré', -s.withdrawn)}{row('Épargne nette du mois', s.net, { end: true, red: s.net < 0 })}{s.other !== 0 && row('Ouvertures et ajustements', s.other)}{row('Épargne à la fin du mois', s.closing, { end: true })}{s.spent > 0 && row('Dépenses payées par l’épargne', s.spent)}{s.toRebuild > 0 && row('À reconstituer', s.toRebuild, { red: true })}{row(`Progression depuis janvier ${month.slice(0, 4)}`, s.year)}</ul></Section>
 }
 
-export function UsesSection() {
-  const { doc, show } = useApp(), list = useMemo(() => withdrawals(doc), [doc]), [size, setSize] = useState(6), cat = (id: string) => doc.categories.find((c) => c.id === id)?.name
+export function UsesSection({ unused = false }: { unused?: boolean }) {
+  const { doc, show } = useApp(), list = useMemo(() => withdrawals(doc).filter((w) => w.unused === unused), [doc, unused]), [size, setSize] = useState(6), cat = (id: string) => doc.categories.find((c) => c.id === id)?.name
   const f = (n: number, c: Currency) => format(n, c)
-  return <Section title="Utilisations de l’épargne">{list.slice(0, size).map((w) => <div className="usecard" key={w.id + w.pocketId}>
+  if (unused && !list.length) return null
+  return <Section title={unused ? 'Utilisations du non utilisé' : 'Utilisations de l’épargne'}>{list.slice(0, size).map((w) => <div className="usecard" key={w.id + w.pocketId}>
     <button className="line" onClick={() => show(w.transfer ? <TransferForm key={w.id} transfer={w.transfer} /> : <EntryForm key={w.id} kind="depense" entry={w.entry!} />)}><i className="cat" aria-hidden><ArrowUpRight /></i><span><b>{w.reason || 'Motif à préciser'}</b><small>{[showDate(w.date), w.pocket, cat(w.categoryId), w.destination && `vers ${w.destination}`].filter(Boolean).join(' · ')}</small></span><strong><Secret>− {f(w.amount, w.currency)}</Secret>{!w.justified && <em className="tag late">À justifier</em>}</strong></button>
     <p><Secret>Avant {f(w.before, w.currency)}, après {f(w.after, w.currency)}.{w.unspent !== null && w.transfer ? ` Dépensé ${f(w.spent, w.currency)}${w.unspent ? `, encore disponible ${f(w.unspent, w.currency)}` : ''}.` : ''}{w.rebuild ? w.toRebuild ? ` À reconstituer ${f(w.toRebuild, w.currency)}${w.rebuildBy ? ` avant le ${showDate(w.rebuildBy)}` : ''}.` : ' Reconstitué.' : ''}</Secret></p>
     {(w.toRebuild > 0 || (w.transfer && !w.expenses.length)) && <span className="actions">{w.toRebuild > 0 && <button className="soft" onClick={() => show(<RebuildForm w={w} />)}><RotateCcw />Reconstituer</button>}{w.transfer && !w.expenses.length && <button className="soft quiet" onClick={() => show(<EntryForm key={'u' + w.id} kind="depense" preset={{ categoryId: w.categoryId, accountId: w.transfer!.toId, withdrawalId: w.id, title: w.reason, beneficiary: w.destination }} />)}>Noter la dépense</button>}</span>}</div>)}

@@ -4,7 +4,7 @@
  */
 import { convert, sum, type Currency, type Money } from './money'
 import { addMonths, daysBetween, lastDay, monthOf, monthsBetween, type ISODate, type Month } from './dates'
-import { FEES_CATEGORY, LIQUID, SALARY } from './defaults'
+import { FEES_CATEGORY, isSaving, isUnused, LIQUID, SALARY } from './defaults'
 import { debtDues, moveName } from './debts'
 import { pending, type Planned } from './recurring'
 import type { Account, Doc, Entry, Goal, Payment, Rate } from './types'
@@ -121,9 +121,9 @@ export const flows = once((doc): Flow[] => {
   return out
 })
 
-/** Versements nets de la trésorerie vers l'épargne et les placements, valeur reçue. */
+/** Versements nets vers l'épargne et les placements, valeur reçue. L'argent non utilisé mis à part n'en est pas un ; le passer ensuite à l'épargne, si. */
 export function savingFlows(doc: Doc): Dated[] {
-  const liquid = (id: string) => LIQUID.includes(doc.accounts.find((a) => a.id === id)!.type)
+  const liquid = (id: string) => { const a = doc.accounts.find((x) => x.id === id)!; return LIQUID.includes(a.type) || isUnused(a) }
   const cur = (id: string) => doc.accounts.find((a) => a.id === id)!.currency
   return live(doc.transfers).flatMap((t): Dated[] => {
     if (liquid(t.fromId) && !liquid(t.toId)) return [{ amount: t.received, currency: cur(t.toId), date: t.date }]
@@ -137,7 +137,7 @@ export interface MonthView {
   received: Consolidated; expected: Consolidated; spent: Consolidated; unpaid: Consolidated; upcoming: Consolidated
   livingActual: Consolidated; livingForecast: Consolidated; savingCapacity: Consolidated
   saved: Consolidated; savingRate: number | null
-  treasury: Consolidated; savings: Consolidated; investments: Consolidated
+  treasury: Consolidated; savings: Consolidated; unused: Consolidated; investments: Consolidated
   projection: Consolidated | null
   /** Mois terminé : reste dû au dernier jour. `unpaid` donne ce qui reste dû aujourd'hui. */
   unpaidAtClose: Consolidated | null
@@ -165,7 +165,7 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
   const must = <T extends { obligatory: boolean }>(l: T[]) => l.filter((x) => x.obligatory)
 
   const asOf = month === current ? today : end < today ? end : today
-  const balances = (types: string[]) => cons(live(doc.accounts).filter((a) => types.includes(a.type))
+  const balances = (of: (a: Account) => boolean) => cons(live(doc.accounts).filter(of)
     .map((a) => ({ amount: balance(doc, a, asOf), currency: a.currency, date: asOf })))
   const treasuryItems: Dated[] = live(doc.accounts).filter((a) => LIQUID.includes(a.type))
     .map((a) => ({ amount: balance(doc, a, asOf), currency: a.currency, date: asOf }))
@@ -180,7 +180,7 @@ export function monthView(doc: Doc, month: Month, today: ISODate): MonthView {
     saved,
     savingRate: receivedC.total > 0 && !receivedC.missing.length && !saved.missing.length
       ? Math.round((saved.total * 1000) / receivedC.total) / 10 : null,
-    treasury: cons(treasuryItems), savings: balances(['epargne']), investments: balances(['placement']),
+    treasury: cons(treasuryItems), savings: balances(isSaving), unused: balances(isUnused), investments: balances((a) => a.type === 'placement'),
     projection: month === current ? cons([...treasuryItems, ...expected, ...neg(unpaid), ...neg(upcoming), ...neg(debtDues(doc, end).map((x) => ({ amount: x.amount, currency: x.debt.currency, date: today })))]) : null,
     unpaidAtClose: month < current ? cons(closed) : null,
     bills: open, planned,
