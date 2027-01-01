@@ -40,7 +40,7 @@ const test = async (n, f) => { if (process.env.FAST && results.some((r) => r[0] 
     await tab('Budget'); await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByRole('button', { name: 'Préparer' }).click(); await send('Accepter ce budget'); await p.getByRole('button', { name: 'Mois précédent' }).click(); assert(!(await main()).includes('Eau minérale'))
   })
   await test('La mise à jour ajoute la ligne une seule fois, au budget de janvier, février et mars', async () => {
-    root = next; let seen = ''; for (let i = 0; i < 6 && !/version 8\.0\.1/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version 8\.0\.1/.test(seen), seen.slice(0, 200)); await unlock(); await eye()
+    root = next; let seen = ''; for (let i = 0; i < 6 && !/version 8\.1/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version 8\.1/.test(seen), seen.slice(0, 200)); await unlock(); await eye()
     await p.reload(); await unlock(); await eye(); await tab('Budget')
     assert((await here()).includes('Révisé 285 000 FCFA')); await p.getByRole('button', { name: 'Mois suivant' }).click(); assert((await here()).includes('285 000 FCFA'))
     await p.getByRole('button', { name: 'Mois suivant' }).click(); await p.getByRole('button', { name: 'Préparer' }).click(); assert.equal(num(await dlg().getByLabel('Eau minérale (FCFA)').inputValue()), 20000); await send('Accepter ce budget'); await here(); await p.getByRole('button', { name: 'Mois précédent' }).click(); await p.getByRole('button', { name: 'Mois précédent' }).click()

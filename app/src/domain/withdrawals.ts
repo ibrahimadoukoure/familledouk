@@ -6,7 +6,7 @@
 import { sum, type Currency } from './money'
 import { addDays, monthOf, showDate, type ISODate, type Month } from './dates'
 import { InvalidError, save, type Clock } from './commands'
-import { LIQUID } from './defaults'
+import { CAGNOTTE, isSaving, isUnused, LIQUID } from './defaults'
 import { balance, consolidate, live, paidAmount, refundedAmount } from './engine'
 import { findBudget } from './budget'
 import { adoptBudget } from './quick'
@@ -50,6 +50,7 @@ export function withdrawSavings(doc: Doc, x: Withdraw, clock: Clock, id = 'ret-'
 
 /** D'où vient vraiment cet argent : des versements de ce mois-ci tant qu'ils suffisent, sinon des mois précédents. */
 export function sourceOf(doc: Doc, accountId: string, amount: number, date: ISODate): FundingSource {
+  if (accountId === CAGNOTTE) return 'report'
   const month = monthOf(date), a = doc.accounts.find((x) => x.id === accountId)
   if (a && /urgence/i.test(a.name)) return 'urgence'
   const moved = sum(live(doc.transfers).filter((t) => monthOf(t.date) === month).map((t) => (t.toId === accountId ? t.received : t.fromId === accountId ? -t.sent - t.fees : 0)))
@@ -87,6 +88,8 @@ export interface Withdrawal {
   /** Motif, catégorie et destination sont tous connus. */
   justified: boolean
   transfer?: Transfer; entry?: Entry
+  /** Pris sur l'argent non utilisé, pas sur l'épargne. */
+  unused: boolean
 }
 /** Tout ce qui est sorti des épargnes, du plus récent au plus ancien, retraits d'avant la 8.0 compris. */
 export function withdrawals(doc: Doc): Withdrawal[] {
@@ -97,7 +100,7 @@ export function withdrawals(doc: Doc): Withdrawal[] {
     if (!isWithdrawal(doc, t)) continue
     const a = doc.accounts.find((x) => x.id === t.fromId)!, amount = t.sent + t.fees, expenses = live(doc.entries).filter((e) => e.withdrawalId === t.id), spent = sum(expenses.map((e) => paidAmount(e) - refundedAmount(e))), rebuilt = back.get(t.id) ?? 0, before = t.use?.before ?? balance(doc, a, t.date) + amount
     out.push({ id: t.id, date: t.date, amount, currency: a.currency, pocketId: a.id, pocket: a.name, reason: t.use?.reason ?? '', categoryId: t.use?.categoryId ?? '', destination: t.use?.destination ?? name(t.toId), before, after: t.use?.after ?? before - amount,
-      rebuild: !!t.use?.rebuild, ...(t.use?.rebuildBy ? { rebuildBy: t.use.rebuildBy } : {}), rebuilt, toRebuild: t.use?.rebuild ? Math.max(0, amount - rebuilt) : 0, expenses, spent, unspent: expenses.length ? Math.max(0, t.received - spent) : null, justified: !!t.use, transfer: t })
+      rebuild: !!t.use?.rebuild, ...(t.use?.rebuildBy ? { rebuildBy: t.use.rebuildBy } : {}), rebuilt, toRebuild: t.use?.rebuild ? Math.max(0, amount - rebuilt) : 0, expenses, spent, unspent: expenses.length ? Math.max(0, t.received - spent) : null, justified: !!t.use, transfer: t, unused: isUnused(a) })
   }
   // Dépense payée directement depuis une épargne, comme les versions précédentes le permettaient.
   for (const e of live(doc.entries)) if (e.kind === 'depense') for (const p of e.payments) {
@@ -105,7 +108,7 @@ export function withdrawals(doc: Doc): Withdrawal[] {
     if (!isPocket(a)) continue
     const after = balance(doc, a!, p.date)
     out.push({ id: p.id, date: p.date, amount: p.accountAmount, currency: a!.currency, pocketId: a!.id, pocket: a!.name, reason: e.use?.reason || e.reason || e.title, categoryId: e.categoryId, destination: e.use?.destination || e.beneficiary || e.title, before: e.use?.before ?? after + p.accountAmount, after: e.use?.after ?? after,
-      rebuild: !!e.use?.rebuild, ...(e.use?.rebuildBy ? { rebuildBy: e.use.rebuildBy } : {}), rebuilt: back.get(p.id) ?? 0, toRebuild: e.use?.rebuild ? Math.max(0, p.accountAmount - (back.get(p.id) ?? 0)) : 0, expenses: [e], spent: p.accountAmount, unspent: 0, justified: true, entry: e })
+      rebuild: !!e.use?.rebuild, ...(e.use?.rebuildBy ? { rebuildBy: e.use.rebuildBy } : {}), rebuilt: back.get(p.id) ?? 0, toRebuild: e.use?.rebuild ? Math.max(0, p.accountAmount - (back.get(p.id) ?? 0)) : 0, expenses: [e], spent: p.accountAmount, unspent: 0, justified: true, entry: e, unused: isUnused(a) })
   }
   return out.sort((a, b) => b.date.localeCompare(a.date))
 }
@@ -145,13 +148,14 @@ export interface SavingsMonth {
   /** Retraits qui ont payé des dépenses, et reste à reconstituer, tous mois confondus. */
   spent: number; toRebuild: number; list: Withdrawal[]; yearStart: number; year: number
 }
-export function savingsMonth(doc: Doc, month: Month, today: ISODate): SavingsMonth {
-  const currency = doc.settings.displayCurrency, v = savingsView(doc, month, today), plan = savingPlan(doc, month), all = live(doc.accounts).filter((a) => a.type === 'epargne')
+/** `mixed` : ancien calcul, argent non utilisé compris. Il ne sert qu'à relire un rapport gardé avant la 8.1. */
+export function savingsMonth(doc: Doc, month: Month, today: ISODate, mixed = false): SavingsMonth {
+  const currency = doc.settings.displayCurrency, v = savingsView(doc, month, today, mixed), plan = savingPlan(doc, month), all = live(doc.accounts).filter(mixed ? isPocket : isSaving)
   const total = (l: { amount: number; currency: Currency; date?: ISODate }[]) => consolidate(doc, l, today).total, held = (d: ISODate) => total(all.map((a) => ({ amount: balance(doc, a, d), currency: a.currency, date: d })))
   const first = month + '-01', next = addDays(month + '-28', 4).slice(0, 7) + '-01', end = addDays(next, -1), closing = held(end < today ? end : today), inMonth = v.moves.filter((m) => monthOf(m.date) === month)
   // Un compte ouvert dans le mois apporte son solde d'ouverture : il figure à part, ce n'est pas un versement.
   const opening = held(addDays(first, -1)), deposits = total(inMonth.filter((m) => m.kind === 'versement')), withdrawn = total(inMonth.filter((m) => m.kind === 'retrait')), net = deposits - withdrawn
-  const list = withdrawals(doc), here = list.filter((w) => monthOf(w.date) === month), goal = plan?.goal ?? null, yearStart = held(addDays(month.slice(0, 4) + '-01-01', -1))
+  const list = withdrawals(doc).filter((w) => mixed || !w.unused), here = list.filter((w) => monthOf(w.date) === month), goal = plan?.goal ?? null, yearStart = held(addDays(month.slice(0, 4) + '-01-01', -1))
   return { currency, goal, planned: plan?.planned ?? null, opening, deposits, rebuilt: total(inMonth.filter((m) => m.transfer?.rebuilds)), withdrawn, other: closing - opening - net, closing, net,
     rate: goal ? Math.round((net * 1000) / goal) / 10 : null, left: Math.max(0, (goal ?? 0) - net), spent: total(here.map((w) => ({ amount: w.spent, currency: w.currency }))), toRebuild: total(list.map((w) => ({ amount: w.toRebuild, currency: w.currency }))), list: here, yearStart, year: closing - yearStart }
 }

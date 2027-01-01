@@ -11,6 +11,7 @@ import { balance, live } from './engine'
 import { InvalidError, save, type Clock } from './commands'
 import { adoptBudget, beyondPlan, openLeft, quickView, tickRecap, type QuickView } from './quick'
 import { findBudget } from './budget'
+import { unusedHeld } from './savings'
 import { savingsMonth, type SavingsMonth } from './withdrawals'
 import type { Budget, Doc } from './types'
 
@@ -19,6 +20,8 @@ export interface Pilot {
   v: QuickView; ticks: ReturnType<typeof tickRecap>; savings: SavingsMonth
   /** Argent des comptes courants et espèces : au premier jour, puis aujourd'hui ou au dernier jour du mois. */
   cashStart: number; cash: number
+  /** Argent non utilisé mis à part, aux mêmes dates. Il n'est ni dans les comptes courants ni dans l'épargne. */
+  unusedStart: number; unused: number
   incomePlanned: number; received: number; awaited: number
   initial: number; revised: number; spent: number; unplanned: number; over: number
   /** Dépenses faites dans le budget, puis toutes dépenses : rapportées au budget révisé. */
@@ -45,7 +48,7 @@ export function pilot(doc: Doc, month: Month, today: ISODate): Pilot {
   const debtsLeft = phase === 'passé' ? 0 : sum(debtDues(doc, end).filter((d) => d.debt.currency === currency && (phase === 'en cours' || d.date >= month + '-01')).map((d) => d.amount))
   const commitments = planLeft + billsLeft + debtsLeft, musts = phase === 'passé' ? commitments : sum(v.lines.map((l) => (released.has(l.categoryId) ? 0 : l.fixed ? openLeft(l) : Math.min(l.due ?? 0, openLeft(l))))) + billsLeft + debtsLeft
   const days = phase === 'en cours' ? daysBetween(today, end) + 1 : 0, savingLeft = savings.goal === null || phase === 'passé' ? 0 : savings.left, beyond = beyondPlan(doc, v)
-  return { month, currency, phase, v, ticks, savings, cashStart: liquidAt(doc, currency, addDays(month + '-01', -1)), cash, incomePlanned: budget?.income.revised ?? v.income, received: v.received, awaited: v.awaited,
+  return { month, currency, phase, v, ticks, savings, cashStart: liquidAt(doc, currency, addDays(month + '-01', -1)), cash, incomePlanned: budget?.income.revised ?? v.income, received: v.received, awaited: v.awaited, unusedStart: unusedHeld(doc, addDays(month + '-01', -1), today).total, unused: unusedHeld(doc, phase === 'passé' ? end : today, today).total,
     initial: budget ? sum(budget.lines.map((l) => l.initial)) : v.planned, revised: v.planned, spent: v.spent, unplanned: beyond.extra, over: beyond.excess, rate: v.planned > 0 ? Math.round((v.spent * 1000) / v.planned) / 10 : null,
     commitments, planLeft, billsLeft, debtsLeft, musts, free: cash - commitments, end: phase === 'en cours' ? cash + v.awaited - commitments : null,
     days, daily: days ? Math.max(0, Math.floor((cash - musts - savingLeft) / days)) : null, savingLeft }

@@ -55,7 +55,7 @@ export function Home() {
         <button onClick={() => show(<EntryForm key="d" kind="depense" />)}><i className="out"><BanknoteArrowUp /></i>Dépense</button><button onClick={() => show(<EntryForm key="r" kind="revenu" />)}><i className="in"><BanknoteArrowDown /></i>Revenu</button>
         <button onClick={() => show(<EntryForm key="f" kind="depense" preset={{ mode: 'impayee' }} />)}><i><ReceiptText /></i>Facture</button><button onClick={() => show(<TransferForm key="t" />)}><i><ArrowLeftRight /></i>Virement</button></div>
         {people.map((m) => <SalaryCard key={m.id} m={m} v={v} />)}</div></div>
-    <RateNote v={[v.treasury, v.spent, v.received, v.savings, v.investments]} />
+    <RateNote v={[v.treasury, v.spent, v.received, v.savings, v.unused, v.investments]} />
     {list.length > 0 && <ul className="alerts" aria-label="Alertes">{list.map((a) => <li key={a.text} className={a.strong ? 'strong' : ''}><button onClick={() => go(a.view)}>{a.text}<span aria-hidden>›</span></button></li>)}</ul>}
     <div className="tiles"><Tile name="Revenus encaissés" v={v.received} /><Tile name="Dépenses payées" v={v.spent} /><Tile name="Factures impayées" v={v.unpaid} tone="soon" extra={atClose(v, month)} /><Tile name="Capacité d’épargne" v={v.savingCapacity} tone="soon" /></div>
     <details className="more"><summary>Tous les indicateurs du mois</summary><div className="tiles">
@@ -68,7 +68,7 @@ export function Home() {
       <Section title="Entrées et sorties sur six mois">{sum(six.map((x) => x.received + x.spent)) ? <><Veil><FlowBars rows={six} currency={doc.settings.displayCurrency} selected={month} onPick={setMonth} /></Veil></> : <Empty>Le graphique apparaîtra avec vos premières opérations.</Empty>}</Section>
       <Section title="Prochaines charges" action={<button className="soft" onClick={() => go('charges')}>Tout voir</button>}>{next.length ? next.slice(0, 5).map((x) => x.n) : <Empty>Rien à payer sur {showMonth(month).toLowerCase()}.</Empty>}</Section>
       <Section title="Épargne et projets" className="span" action={<button className="soft" onClick={() => go('projets')}>Gérer</button>}>
-        <div className="pairs"><div><small>Épargne</small><b><Secret><Total v={v.savings} /></Secret></b></div><div><small>Placements, capital</small><b><Secret><Total v={v.investments} /></Secret></b></div></div>
+        <div className="pairs"><div><small>Épargne</small><b><Secret><Total v={v.savings} /></Secret></b></div><div><small>Non utilisé</small><b><Secret><Total v={v.unused} /></Secret></b></div><div><small>Placements, capital</small><b><Secret><Total v={v.investments} /></Secret></b></div></div>
         <div className="goals">{goals.slice(0, 4).map((g) => <GoalLine key={g.id} g={g} />)}</div></Section>
     </div></>
 }

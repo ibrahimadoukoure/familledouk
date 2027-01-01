@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, ReceiptText, Scale, Target, type LucideIcon } from 'lucide-react'
 import { DECIMALS, effectiveRate, format, LABEL, parseAmount, readRate, sum, toInput, type Currency } from '../domain/money'
 import { isDate, monthOf, showDate, showMonth, type Month } from '../domain/dates'
-import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS, SOURCES } from '../domain/defaults'
+import { ACCOUNT_TYPES, CAGNOTTE, FREQUENCIES, LIQUID, METHODS, SOURCES } from '../domain/defaults'
 import { live, paidAmount, refundedAmount, remaining } from '../domain/engine'
 import { setSettings, InvalidError, paymentsFor, remove, restore, save, type PayMode } from '../domain/commands'
 import { carryForward, HEALTH, HEALTH_START, lacksHealth, laterBudgets } from '../domain/start'
@@ -149,7 +149,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
           <Text label="Bénéficiaire ou fournisseur" name="beneficiary" value={f.beneficiary} set={set('beneficiary')} />
           {!fromSavings && <Text label="Motif" name="why" value={f.why} set={set('why')} max={200} />}
           <Pick label="Source du financement" name="source" value={f.source} set={set('source')} empty="Non précisée" options={Object.entries(SOURCES)} />
-          {drawn.length > 0 && !fromSavings && <Pick label="Payée avec un retrait d’épargne" name="withdrawalId" value={f.withdrawalId} set={set('withdrawalId')} empty="Non" options={drawn.map((w): [string, string] => [w.id, `${showDate(w.date)}, ${w.reason || w.pocket}`])} />}
+          {drawn.length > 0 && !fromSavings && <Pick label="Payée avec un retrait déjà fait" name="withdrawalId" value={f.withdrawalId} set={set('withdrawalId')} empty="Non" options={drawn.map((w): [string, string] => [w.id, `${showDate(w.date)}, ${w.reason || w.pocket}`])} />}
           <Text label="Mois budgétaire" name="budgetMonth" type="month" value={f.budgetMonth} set={set('budgetMonth')} errors={errors} hint="Vide : le mois du paiement." />
           <Text label="Justificatif" name="proof" value={f.proof} set={set('proof')} max={200} hint="Numéro ou emplacement du reçu." />
         </>}
@@ -236,7 +236,7 @@ export function TransferForm({ transfer, fromId, toId }: { transfer?: Transfer; 
   }, out ? (spend ? 'Retrait et dépense enregistrés.' : 'Retrait enregistré.') : exchange ? 'Change enregistré.' : 'Virement enregistré.')
   if (accounts.length < 2 && !transfer) return <Sheet title="Virement" dirty={false}><p>Il faut au moins deux comptes. Créez-les dans l’onglet Comptes.</p></Sheet>
   return (
-    <Sheet title={out ? (transfer ? 'Modifier le retrait' : 'Retirer de l’épargne') : transfer ? 'Modifier le virement' : 'Virement ou change'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={transfer && <DeleteButton name="transfers" id={transfer.id} />}>
+    <Sheet title={out ? (transfer ? 'Modifier le retrait' : f.fromId === CAGNOTTE ? 'Utiliser l’argent non utilisé' : 'Retirer de l’épargne') : transfer ? 'Modifier le virement' : 'Virement ou change'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={transfer && <DeleteButton name="transfers" id={transfer.id} />}>
       <Pick label="Depuis" name="fromId" value={f.fromId} set={set('fromId')} errors={errors} options={accounts} />
       <Pick label="Vers" name="toId" value={f.toId} set={set('toId')} errors={errors} options={accounts} />
       <Amount label="Montant envoyé, hors frais" name="sent" currency={from} value={f.sent} set={set('sent')} errors={errors} />

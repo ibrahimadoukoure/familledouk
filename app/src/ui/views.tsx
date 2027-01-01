@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, CalendarPlus, HandCoins, Plus, Scale, X } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum, type Currency } from '../domain/money'
 import { addDays, addMonths, daysBetween, lastDay, monthOf, showDate, showMonth } from '../domain/dates'
-import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, SOURCES } from '../domain/defaults'
+import { ACCOUNT_TYPES, FREQUENCIES, isSaving, isUnused, LIQUID, SOURCES } from '../domain/defaults'
 import { balance, breakdown, consolidate, dueOf, flows, live, monthView, movements, remaining, statusOf, yearRows } from '../domain/engine'
 import { budgetView, findBudget } from '../domain/budget'
 import { journal, type Filters } from '../domain/journal'
@@ -166,11 +166,11 @@ export function BudgetScreen() {
 export function Accounts() {
   const { doc, today, show } = useApp()
   const list = live(doc.accounts), cons = (l: Account[]) => consolidate(doc, l.map((a) => ({ amount: balance(doc, a, today), currency: a.currency, date: today })), today)
-  const groups: [string, Account[]][] = [['Trésorerie', list.filter((a) => LIQUID.includes(a.type) && !a.archived)], ['Épargne', list.filter((a) => a.type === 'epargne' && !a.archived)], ['Placements', list.filter((a) => a.type === 'placement' && !a.archived)], ['Archivés', list.filter((a) => a.archived)]]
+  const groups: [string, Account[]][] = [['Trésorerie', list.filter((a) => LIQUID.includes(a.type) && !a.archived)], ['Épargne', list.filter((a) => isSaving(a) && !a.archived)], ['Non utilisé', list.filter((a) => isUnused(a) && !a.archived)], ['Placements', list.filter((a) => a.type === 'placement' && !a.archived)], ['Archivés', list.filter((a) => a.archived)]]
   return <>
     <div className="toolbar"><EyeButton /><button className="soft" onClick={() => show(<TransferForm />)}><ArrowLeftRight />Virement ou change</button><button className="cta small" onClick={() => show(<AccountForm />)}><Plus />Compte</button></div>
     {groups.map(([title, l]) => { const total = cons(l); return l.length ? <Section key={title} title={title} action={<b className="sum"><Secret><Total v={total} /></Secret></b>}><div className="accounts">{l.map((a) => { const Icon = ACCOUNT_ICONS[a.type], b = balance(doc, a, today)
-      return <button key={a.id} className="line account" onClick={() => show(<AccountSheet key={a.id} account={a} />)}><i className="cat" aria-hidden><Icon /></i><span><b>{a.name}</b><small>{ACCOUNT_TYPES[a.type]} · {doc.members.find((m) => m.id === a.ownerId)?.name}</small></span><strong className={b < 0 ? 'error' : ''}><Secret>{format(b, a.currency)}</Secret></strong></button> })}</div></Section> : null })}
+      return <button key={a.id} className="line account" onClick={() => show(<AccountSheet key={a.id} account={a} />)}><i className="cat" aria-hidden><Icon /></i><span><b>{a.name}</b><small>{isUnused(a) ? 'Budget non utilisé' : ACCOUNT_TYPES[a.type]} · {doc.members.find((m) => m.id === a.ownerId)?.name}</small></span><strong className={b < 0 ? 'error' : ''}><Secret>{format(b, a.currency)}</Secret></strong></button> })}</div></Section> : null })}
     {!list.length && <Section title="Comptes"><Empty>Aucun compte.</Empty></Section>}
     <Reconciliation />
     <RateNote v={groups.map(([, l]) => cons(l))} /></>
@@ -178,7 +178,7 @@ export function Accounts() {
 function AccountSheet({ account }: { account: Account }) {
   const { doc, today, show } = useApp()
   const [n, setN] = useState(30), m = movements(doc, account.id)
-  return <Sheet title={account.name} dirty={false}><p>{ACCOUNT_TYPES[account.type]} · solde calculé au {showDate(today)}</p><div className="withEye"><strong className="big dark"><Secret>{format(balance(doc, account, today), account.currency)}</Secret></strong><EyeButton /></div>
+  return <Sheet title={account.name} dirty={false}><p>{isUnused(account) ? 'Budget non utilisé' : ACCOUNT_TYPES[account.type]} · solde calculé au {showDate(today)}</p><div className="withEye"><strong className="big dark"><Secret>{format(balance(doc, account, today), account.currency)}</Secret></strong><EyeButton /></div>
     <span className="actions"><button type="button" className="soft" onClick={() => show(<TransferForm fromId={account.id} />)}>Virement</button><button type="button" className="soft" onClick={() => show(<ReconcileForm account={account} />)}>Rapprocher</button><button type="button" className="soft" onClick={() => show(<AccountForm key={account.id} account={account} />)}>Modifier</button></span>
     <div className="moves">{m.slice(0, n).map((x, i) => <div className="move" key={i}><span>{x.label}<small>{showDate(x.date)}</small></span><b className={x.amount > 0 ? 'green' : ''}>{x.amount > 0 ? <Secret>+ {format(x.amount, account.currency)}</Secret> : format(x.amount, account.currency)}</b></div>)}
       <div className="move"><span>Solde d’ouverture<small>{showDate(account.openingDate)}</small></span><b><Secret>{format(account.opening, account.currency)}</Secret></b></div></div>

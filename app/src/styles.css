@@ -305,3 +305,7 @@ input,select,textarea{background-color:var(--surface);color:var(--ink)}[data-the
 @media screen and (max-width:600px){.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.stack table,.stack tbody,.stack tr,.stack td{display:block;min-width:0;width:auto}.stack tr{padding:9px 0;border-top:1px solid var(--line)}.stack tbody tr:first-child{border-top:0}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 2px;text-align:right;white-space:normal;overflow-wrap:anywhere}.stack td:before{content:attr(data-label);color:var(--muted);text-align:left;flex:0 0 auto}.stack td:first-child{font-weight:650;text-align:left}.stack td:first-child:before{content:none}.stack td:empty{display:none}}
 .alerts.toned .bien button,.alerts.toned .info button{background:var(--soft2)}.alerts.toned .info button{border-left-color:var(--edge)}
 .dkline+.changes{margin:0}.field+.soft,textarea+.soft{margin-top:10px}
+/* 8.1 : argent non utilisé à part */
+.saverinfo:nth-last-child(2){flex:1 0 100%;border-top:1px solid var(--line);border-radius:0;padding-top:6px}@media(min-width:1000px){.saver .saverinfo:nth-last-child(2){flex:1 1 220px;border:0;padding:0}}
+.unusedcard .sub{margin:0}.unusedcard .sub strong{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.unusedcard .actions{margin-top:12px}
+button.dkunspentline{width:100%;text-align:left}

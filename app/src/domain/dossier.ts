@@ -5,12 +5,12 @@
 import { CURRENCIES, format, LABEL, sum, type Currency } from './money'
 import { dues } from './commitments'
 import { addMonths, monthOf, showMonth, type ISODate } from './dates'
-import { LIQUID } from './defaults'
+import { isSaving, isUnused, LIQUID } from './defaults'
 import { canadaCategories, emptyDoc } from './defaults'
 import { balance, consolidate, flows, goalView, live, rateAt, type Consolidated } from './engine'
 import { monthEnd } from './forecast'
 import { quickView } from './quick'
-import type { Doc } from './types'
+import type { Account, Doc } from './types'
 
 const STANDARD = new Map([...emptyDoc().categories, ...canadaCategories()].map((c) => [c.id, c.name]))
 /** Deux chiffres significatifs : l'ordre de grandeur suffit au conseil et empêche de rapprocher un relevé. */
@@ -29,7 +29,7 @@ export function dossier(doc: Doc, today: ISODate, question: string, rounded: boo
   const label = (id: string) => STANDARD.get(id) ?? 'Autre poste'
   const posts = new Map<string, number>()
   for (const id of new Set(all.filter((x) => x.kind === 'depense' && known.includes(monthOf(x.date))).map((x) => parent(x.categoryId)))) posts.set(label(id), (posts.get(label(id)) ?? 0) + Math.round(sum(known.map((m) => total('depense', m, id).total)) / (known.length || 1)))
-  const held = (types: string[]) => consolidate(doc, live(doc.accounts).filter((a) => types.includes(a.type)).map((a) => ({ amount: balance(doc, a, today), currency: a.currency })), today)
+  const held = (of: (a: Account) => boolean) => consolidate(doc, live(doc.accounts).filter(of).map((a) => ({ amount: balance(doc, a, today), currency: a.currency })), today)
   const rate = rateAt(doc.rates, today), unconverted = [...new Set(known.flatMap((m) => total('depense', m).missing.map((x) => x.currency)))]
   const mine = all.filter((x) => x.kind === 'depense' && monthOf(x.date) === now), abroad = CURRENCIES.filter((k) => k !== c).flatMap((k) => {
     const l = mine.filter((x) => x.currency === k), real = l.filter((x) => x.real?.currency === c), n = (y: typeof l) => sum(y.map((x) => x.amount))
@@ -42,7 +42,7 @@ export function dossier(doc: Doc, today: ISODate, question: string, rounded: boo
       `Dépense mensuelle moyenne par poste${unconverted.length ? `, hors montants en ${unconverted.map((k) => LABEL[k]).join(', ')} sans taux` : ''} :`, ...[...posts].sort((a, b) => b[1] - a[1]).map(([n, a]) => `- ${n} : ${f(a)}`), ''] : []),
     `Mois en cours (${showMonth(now).toLowerCase()}, au ${Number(today.slice(8))}) : revenus reçus ${whole(total('revenu', now))}, dépenses payées ${whole(total('depense', now))}${v.budget ? `, budget ${f(v.planned)}` : ', sans budget'}.${p.ok ? ` Dépenses estimées en fin de mois : ${f(p.f.total)}, opérations en ${LABEL[c]} seulement.` : ''}${owed.length ? ` Charges connues restant à payer : ${CURRENCIES.flatMap((k) => { const n = sum(owed.filter((x) => x.k === k).map((x) => x.amount)); return n ? [g(n, k)] : [] }).join(' et ')}.` : ''}`,
     ...abroad,
-    `Disponible sur les comptes courants : ${whole(held(LIQUID))}. Épargne : ${whole(held(['epargne']))}. Placements : ${whole(held(['placement']))}.`,
+    `Disponible sur les comptes courants : ${whole(held((a) => LIQUID.includes(a.type)))}. Épargne : ${whole(held(isSaving))}. Prévu et non utilisé, mis à part : ${whole(held(isUnused))}. Placements : ${whole(held((a) => a.type === 'placement'))}.`,
     ...(goals.length ? ['', 'Objectifs d’épargne :', ...goals.map((g, i) => { const x = goalView(doc, g, today), h = (n: number) => format(rounded ? coarse(n) : n, x.currency); return `- Projet ${i + 1} : ${h(x.saved)} sur ${h(g.target)}${g.end ? `, échéance ${showMonth(g.end).toLowerCase()}` : ', sans échéance'}` })] : []),
     '', 'Consigne : réponds en français, appuie chaque conseil sur ces chiffres, signale les données manquantes au lieu de les supposer et indique ce qui demande l’avis d’un professionnel.',
   ].join('\n')

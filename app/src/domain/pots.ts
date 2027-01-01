@@ -5,12 +5,14 @@
 import { monthOf, showMonth, type ISODate, type Month } from './dates'
 import { InvalidError, remove, save, type Clock } from './commands'
 import { balance, live } from './engine'
+import { CAGNOTTE } from './defaults'
 import { closureOf, findBudget } from './budget'
 import { keepReport } from './report'
 import { adoptBudget, monthBalance, payDay, quickView } from './quick'
 import type { Account, Doc, MonthLog, Transfer } from './types'
 
-export const CAGNOTTE = 'acc-cagnotte', SAVINGS = 'acc-epargne'
+export const SAVINGS = 'acc-epargne'
+export { CAGNOTTE }
 export const closureId = (month: Month) => 'cloture-' + month
 export { closureOf }
 /** Note posée quand le virement est retiré avec son salaire : il pourra revenir avec lui. */

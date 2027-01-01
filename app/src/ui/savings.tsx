@@ -1,11 +1,12 @@
 /** « Épargne » : ce qui est mis de côté, d'où cela vient, et le geste pour l'alimenter. */
 import { useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, PiggyBank, Scale, Undo2 } from 'lucide-react'
+import { Archive, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, PiggyBank, Scale, Undo2 } from 'lucide-react'
 import { format, parseAmount } from '../domain/money'
-import { monthOf, showDate, showMonth } from '../domain/dates'
-import { live } from '../domain/engine'
-import { LIQUID } from '../domain/defaults'
-import { cancelFeed, feedSavings, pocketsOf, salarySources, savingsView, spendable, type MoveKind, type SavingsMove } from '../domain/savings'
+import { addMonths, monthOf, showDate, showMonth } from '../domain/dates'
+import { balance, live } from '../domain/engine'
+import { isUnused, LIQUID } from '../domain/defaults'
+import { awaitingClosure } from '../domain/pots'
+import { cancelFeed, feedSavings, pocketsOf, salarySources, savingsView, spendable, unusedHeld, type MoveKind, type SavingsMove } from '../domain/savings'
 import { InvalidError } from '../domain/commands'
 import type { Errors } from '../domain/types'
 import { ask } from './ask'
@@ -27,7 +28,7 @@ export function FeedSheet() {
   const [source, setSource] = useState(salaries.find((s) => s.entry.memberId === 'mem-1')?.id ?? salaries[0]?.id ?? (accounts[0] ? FREE + accounts[0].id : ''))
   const salary = salaries.find((s) => s.id === source), from = accounts.find((a) => a.id === (salary?.accountId ?? source.slice(FREE.length))), currency = from?.currency ?? 'XOF'
   const pockets = pocketsOf(doc).filter((a) => a.currency === currency)
-  const [chosen, setChosen] = useState(''), toId = pockets.some((a) => a.id === chosen) ? chosen : chosen === 'nouveau' ? '' : pockets.find((a) => !live(doc.goals).some((g) => g.accountId === a.id) && a.id !== 'acc-cagnotte')?.id ?? pockets[0]?.id ?? ''
+  const [chosen, setChosen] = useState(''), toId = pockets.some((a) => a.id === chosen) ? chosen : chosen === 'nouveau' ? '' : pockets.find((a) => !live(doc.goals).some((g) => g.accountId === a.id))?.id ?? pockets[0]?.id ?? ''
   const [partial, setPartial] = useState(!salary), [text, setText] = useState(''), [date, setDate] = useState(today), [note, setNote] = useState(''), [check, setCheck] = useState(false)
   const most = salary ? salary.left : from ? spendable(doc, from.id, today, today) : 0, free = partial || !salary, amount = free ? parseAmount(text, currency) : most
   const f = (n: number) => format(n, currency), nameTo = pockets.find((a) => a.id === toId)?.name ?? 'Épargne du foyer'
@@ -58,6 +59,15 @@ export function FeedSheet() {
   </Sheet>
 }
 
+/** L'argent prévu et non utilisé, à côté de l'épargne et jamais dedans. */
+function UnusedCard() {
+  const { doc, today, show, setMonth, go } = useApp(), a = live(doc.accounts).find(isUnused), last = addMonths(monthOf(today), -1), waiting = awaitingClosure(doc, last, today), has = !!a && balance(doc, a, today) > 0, pocket = pocketsOf(doc).find((p) => p.currency === a?.currency)
+  return <section className="card unusedcard" aria-label="Non utilisé"><div className="sub"><h2>Non utilisé</h2><strong><Secret><Total v={unusedHeld(doc, today)} /></Secret></strong></div>
+    <small>Cagnotte : budget prévu, pas dépensé. Hors épargne.</small>
+    {waiting > 0 && <button className="line" onClick={() => { setMonth(last); go('simple'); setTimeout(() => document.getElementById('non-utilise')?.scrollIntoView(), 60) }}><i className="cat gold" aria-hidden><Archive /></i><span><b>{showMonth(last)}</b><small>À mettre à part</small></span><strong><Secret>{format(waiting, 'XOF')}</Secret></strong></button>}
+    {has && <span className="actions"><button className="soft" onClick={() => show(<TransferForm key="utiliser" fromId={a.id} />)}>Utiliser</button>{pocket && <button className="soft" onClick={() => show(<TransferForm key="verser" fromId={a.id} toId={pocket.id} />)}>Mettre à l’épargne</button>}</span>}</section>
+}
+
 const ICON: Record<MoveKind, typeof ArrowDownLeft> = { versement: ArrowDownLeft, retrait: ArrowUpRight, interne: ArrowLeftRight, ajustement: Scale }
 const LABELS: Record<MoveKind, string> = { versement: 'Versement', retrait: 'Retrait', interne: 'Entre épargnes', ajustement: 'Ajustement' }
 export function Savings() {
@@ -70,10 +80,12 @@ export function Savings() {
   return <>
     <section className="purse"><div className="pursetop"><span>Total épargné</span><EyeButton /></div><strong className="big"><Secret><Total v={v.total} /></Secret></strong>
       <div className="purseacts"><button className="cta gold" onClick={() => show(<FeedSheet />)}><PiggyBank />Alimenter mon épargne</button><button className="ghost" disabled={!v.pockets.some((p) => p.balance > 0)} onClick={() => show(<TransferForm key="retrait" fromId={v.pockets.find((p) => p.balance > 0)?.account.id} />)}>Retirer</button></div></section>
+    <UnusedCard />
     <div className="stats"><div><small>Versé en {showMonth(month).split(' ')[0]!.toLowerCase()}</small><b><Secret><Total v={v.monthIn} /></Secret></b></div><div><small>Versé en tout</small><b><Secret><Total v={v.allIn} /></Secret></b></div><div><small>Retiré en tout</small><b><Secret><Total v={v.allOut} /></Secret></b></div></div>
     <RateNote v={[v.total, v.allIn, v.allOut]} />
     <SavingMonth />
     <UsesSection />
+    <UsesSection unused />
     {v.pockets.length > 0 && <Section title="Disponible par épargne">{v.pockets.map(({ account: a, balance: b }) => <button className="line" key={a.id} onClick={() => show(<TransferForm key={a.id} toId={a.id} />)}><i className="cat" aria-hidden><PiggyBank /></i><span><b>{a.name}</b></span><strong><Secret>{format(b, a.currency)}</Secret></strong></button>)}</Section>}
     <Section title="Objectifs" action={<span className="actions"><button className="soft" onClick={() => go('projets')}>Gérer</button><button className="soft" onClick={() => show(<GoalForm key="g" kind="projet" />)}>Ajouter</button></span>}>
       {goals.length ? <div className="goals">{goals.map((g) => <GoalLine key={g.id} g={g} />)}</div> : <Empty>Aucun objectif.</Empty>}</Section>

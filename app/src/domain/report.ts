@@ -12,6 +12,7 @@ import { live } from './engine'
 import { insights } from './insights'
 import { budgetChanges, budgetLines, pilot, type BudgetLineView, type ChangeView, type Pilot } from './pilot'
 import { average, hasData, lastThree, period, type Period } from './review'
+import { savingsMonth } from './withdrawals'
 import type { ClosedReport, Doc, Entry, MonthLog } from './types'
 
 export interface Report {
@@ -27,10 +28,10 @@ export interface Report {
 }
 export const reportId = (m: Month) => 'bilan-' + m
 const FIGURES: Record<string, string> = { cashStart: 'Argent disponible au début', incomePlanned: 'Revenus prévus', received: 'Revenus reçus', initial: 'Budget initial', revised: 'Budget révisé', spent: 'Dépenses réelles', unplanned: 'Dépenses non prévues', over: 'Dépassements', commitments: 'Engagements non réglés',
-  savingStart: 'Épargne au début', deposits: 'Versements à l’épargne', withdrawn: 'Retraits d’épargne', savingEnd: 'Épargne à la fin', toRebuild: 'À reconstituer', gap: 'Écart non expliqué', cashEnd: 'Argent disponible à la fin' }
+  savingStart: 'Épargne au début', deposits: 'Versements à l’épargne', withdrawn: 'Retraits d’épargne', savingEnd: 'Épargne à la fin', unusedEnd: 'Non utilisé, mis à part', toRebuild: 'À reconstituer', gap: 'Écart non expliqué', cashEnd: 'Argent disponible à la fin' }
 export const figureName = (k: string) => FIGURES[k] ?? k
 const figures = (p: Pilot, c: CheckView): Record<string, number> => ({ cashStart: p.cashStart, incomePlanned: p.incomePlanned, received: p.received, initial: p.initial, revised: p.revised, spent: p.spent, unplanned: p.unplanned, over: p.over, commitments: p.commitments,
-  savingStart: p.savings.opening, deposits: p.savings.deposits, withdrawn: p.savings.withdrawn, savingEnd: p.savings.closing, toRebuild: p.savings.toRebuild, gap: c.unexplained, cashEnd: p.cash })
+  savingStart: p.savings.opening, deposits: p.savings.deposits, withdrawn: p.savings.withdrawn, savingEnd: p.savings.closing, toRebuild: p.savings.toRebuild, unusedEnd: p.unused, gap: c.unexplained, cashEnd: p.cash })
 
 export function monthReport(doc: Doc, month: Month, today: ISODate): Report {
   const p = pilot(doc, month, today), currency = p.currency, f = (n: number) => format(n, currency), name = (id: string) => doc.categories.find((c) => c.id === id)?.name ?? '', checks = checkView(doc, month, today), b = findBudget(doc, month, currency), before = addMonths(month, -1), three = lastThree(doc, month)
@@ -44,7 +45,8 @@ export function monthReport(doc: Doc, month: Month, today: ISODate): Report {
   if (checks.unexplained) watch.push(`${f(checks.unexplained)} d’écart non expliqué entre les comptes et leurs soldes réels.`)
   else if (checks.rows.some((r) => !r.check)) watch.push(`Soldes réels non relevés : ${checks.rows.filter((r) => !r.check).map((r) => r.account.name).join(', ')}.`)
   for (const i of insights(doc, p, today)) if (i.id.startsWith('up') || i.id === 'reasons') watch.push(i.text)
-  const frozen = live(doc.reports).find((r) => r.id === reportId(month) && r.currency === currency) ?? null, now = figures(p, checks), closed = currency === 'XOF' && !!closureOf(doc, month)
+  // Un rapport gardé avant la 8.1 comptait l'argent non utilisé dans l'épargne : il se compare au même calcul.
+  const frozen = live(doc.reports).find((r) => r.id === reportId(month) && r.currency === currency) ?? null, now = figures(frozen && !('unusedEnd' in frozen.figures) ? { ...p, savings: savingsMonth(doc, month, today, true) } : p, checks), closed = currency === 'XOF' && !!closureOf(doc, month)
   return { month, currency, p, lines, outside: p.v.outside.map((o) => ({ ...o, name: name(o.categoryId) })), expenses, changes: b ? budgetChanges(b) : [], unsettled, checks, previous: hasData(doc, before) ? period(doc, [before], today) : null, mean: three.length >= 2 ? average(period(doc, three, today)) : null, watch, log: b?.log ?? [], closed, frozen,
     drift: frozen ? Object.entries(now).filter(([k, n]) => k in frozen.figures && frozen.figures[k] !== n).map(([k, n]) => ({ name: figureName(k), was: frozen.figures[k]!, is: n })) : [] }
 }

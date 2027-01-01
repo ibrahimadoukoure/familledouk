@@ -4,7 +4,7 @@
  */
 import { CURRENCIES, format, LABEL, parseAmount, sum, toInput, type Currency } from './money'
 import { addDays, addMonths, daysBetween, isDate, lastDay, monthOf, showDate, showMonth, type ISODate, type Month } from './dates'
-import { LIQUID } from './defaults'
+import { isSaving, isUnused, LIQUID } from './defaults'
 import { disputes } from './disputes'
 import { dues } from './commitments'
 import { balance, flows, live, SALARY, savingFlows } from './engine'
@@ -12,7 +12,7 @@ import { asideText, howForecast, monthEnd } from './forecast'
 import { openLeft, quickView } from './quick'
 import { norm, terms, train } from './classify'
 import { digits } from './spoken'
-import type { Doc } from './types'
+import type { Account, Doc } from './types'
 
 /* ---------- Montants et dates dans une phrase ---------- */
 const NUMBER = /\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?!\d)(?:,\d{1,2})?|\d+(?:[.,]\d{1,2}(?!\d))?/g
@@ -210,10 +210,10 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
     }
     case 'runway': {
       if (!mean) return noMean()
-      const get = (types: string[]) => sum(live(doc.accounts).filter((a) => a.currency === currency && types.includes(a.type)).map((a) => balance(doc, a, today))), cash = get(LIQUID), kept2 = get(['epargne'])
+      const get = (of: (a: Account) => boolean) => sum(live(doc.accounts).filter((a) => a.currency === currency && of(a)).map((a) => balance(doc, a, today))), cash = get((a) => LIQUID.includes(a.type)), put = get(isSaving), aside = get(isUnused), kept2 = put + aside
       const must = Math.round(total(pick(mean.months, 'depense').filter((x) => x.obligatory)) / mean.months.length), n = (d: number) => (d > 0 ? String(Math.round(((cash + kept2) * 10) / d) / 10).replace('.', ',') : '')
       if (cash + kept2 <= 0) return say('Aucune réserve disponible', ['Les comptes courants et l’épargne sont vides ou négatifs.'], base)
-      return say(`${n(mean.spent)} mois sans revenu`, [`Réserve : ${f(cash)} sur les comptes courants et ${f(kept2)} d’épargne.`, `Dépenses moyennes : ${f(mean.spent)} par mois.`, ...(must > 0 ? [`En ne gardant que les dépenses obligatoires, ${f(must)} par mois : ${n(must)} mois.`] : []), 'Placements non compris.'], base)
+      return say(`${n(mean.spent)} mois sans revenu`, [`Réserve : ${f(cash)} sur les comptes courants ${aside ? `${f(put)} d’épargne et ${f(aside)} non utilisés` : `et ${f(put)} d’épargne`}.`, `Dépenses moyennes : ${f(mean.spent)} par mois.`, ...(must > 0 ? [`En ne gardant que les dépenses obligatoires, ${f(must)} par mois : ${n(must)} mois.`] : []), 'Placements non compris.'], base)
     }
     case 'forecast': {
       if (month !== monthOf(today)) return say('Prévision réservée au mois en cours', ['Un mois passé se lit dans le bilan, un mois à venir dans le budget.'])
@@ -283,8 +283,8 @@ export function reply(source: Doc, said: string, shown: Month, today: ISODate, l
     }
     case 'saved': {
       const at = lastDay(month) < today ? lastDay(month) : today, moved = savingFlows(doc).filter((x) => x.currency === currency && months.includes(monthOf(x.date!))), put = sum(moved.filter((x) => x.amount > 0).map((x) => x.amount)), out = -sum(moved.filter((x) => x.amount < 0).map((x) => x.amount))
-      const held = (type: string) => sum(live(doc.accounts).filter((a) => a.currency === currency && a.type === type).map((a) => balance(doc, a, at))), placed = held('placement')
-      return say(`Épargne versée : ${f(put)}`, [...(out ? [`Retraits : ${f(out)}, soit ${f(put - out)} net.`] : []), `Épargne détenue au ${showDate(at)} : ${f(held('epargne'))}${placed ? `, et ${f(placed)} de placements` : ''}.`, ...(moved.length ? [] : ['Aucun virement vers un compte d’épargne ou de placement sur cette période.'])])
+      const held = (of: (a: Account) => boolean) => sum(live(doc.accounts).filter((a) => a.currency === currency && of(a)).map((a) => balance(doc, a, at))), placed = held((a) => a.type === 'placement'), aside = held(isUnused)
+      return say(`Épargne versée : ${f(put)}`, [...(out ? [`Retraits : ${f(out)}, soit ${f(put - out)} net.`] : []), `Épargne détenue au ${showDate(at)} : ${f(held(isSaving))}${placed ? `, et ${f(placed)} de placements` : ''}.`, ...(aside ? [`À part, non utilisé : ${f(aside)}.`] : []), ...(moved.length ? [] : ['Aucun virement vers un compte d’épargne ou de placement sur cette période.'])])
     }
     case 'daily': {
       if (month !== monthOf(today)) { const n = total(pick([month], 'depense')), d = Number(lastDay(month).slice(8)); return month > monthOf(today) ? say('Mois à venir', ['Le plafond par jour se calcule sur le mois en cours.']) : say(`${f(Math.round(n / d))} par jour en moyenne`, [`${f(n)} dépensés sur ${d} jours.`]) }
