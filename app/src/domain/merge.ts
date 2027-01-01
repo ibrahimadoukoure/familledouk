@@ -13,6 +13,7 @@ import { showDate, showMonth } from './dates'
 import { LABEL } from './money'
 import { DISPUTABLE, type Disputable } from './disputes'
 import { changeAmount } from './recurring'
+import { lacksMineral } from './water'
 import type { Base, Budget, CollectionName, Debt, Doc, Entry, HistoryItem, Payment, Rate, Recurring } from './types'
 
 const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'recurring', 'entries', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts', 'checks', 'reports']
@@ -214,6 +215,8 @@ export function merge(base: Doc, mine: Doc, theirs: Doc, now: string): Merged {
 
   const pick = <T extends object>(b: T, m: T, t: T): T => { const out = { ...t } as Record<string, unknown>, bb = b as Record<string, unknown>; for (const [k, v] of Object.entries(m)) if (!same(v, bb[k])) out[k] = v; return out as T }
   next.settings = pick(base.settings, mine.settings, theirs.settings)
+  // Un budget écarté peut emporter l'eau minérale ajoutée sur l'autre appareil : la mise à jour la remettra.
+  if (next.settings.mineralStart && !base.settings.mineralStart && lacksMineral(next, now.slice(0, 10))) { const { mineralStart: _m, ...s } = next.settings; next.settings = s }
   const monthly = { ...theirs.monthNotes }, bn = base.monthNotes ?? {}, mn = mine.monthNotes ?? {}
   for (const k of new Set([...Object.keys(bn), ...Object.keys(mn)])) {
     if (mn[k] === bn[k] || mn[k] === monthly[k]) continue

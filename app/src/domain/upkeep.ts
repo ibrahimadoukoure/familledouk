@@ -11,7 +11,7 @@ import { entryFrom, pending, type Planned } from './recurring'
 import { stopAutoSave } from './savings'
 import { awaitsSchool, correctSchool, SCHOOL_AMOUNT } from './school'
 import { addHealth, awaitsHealth, HEALTH_START } from './start'
-import { awaitsWater, splitWater, WATER } from './water'
+import { addMineral, awaitsMineral, awaitsWater, splitWater, WATER } from './water'
 import type { Doc } from './types'
 
 const plainName = (m: { id: string; name: string }) => FIRST_NAMES.find((n) => n.id === m.id && n.was === m.name)
@@ -71,14 +71,15 @@ const startSalaries = (doc: Doc, clock: Clock): Doc => {
   return list.length ? setSettings(list.reduce((d, r) => save(d, 'recurring', { ...r, auto: clock.today }, clock), doc), { salaryStart: true }) : doc
 }
 
-export const awaitsUpkeep = (doc: Doc, today: ISODate) => awaitsHealth(doc) || awaitsWater(doc) || awaitsNames(doc) || awaitsSchool(doc, today) || !!doc.settings.autoSave || readySalaries(doc).length > 0 || dueIncomes(doc, today).length > 0
+export const awaitsUpkeep = (doc: Doc, today: ISODate) => awaitsHealth(doc) || awaitsWater(doc) || awaitsMineral(doc) || awaitsNames(doc) || awaitsSchool(doc, today) || !!doc.settings.autoSave || readySalaries(doc).length > 0 || dueIncomes(doc, today).length > 0
 
 export function upkeep(doc: Doc, clock: Clock): { doc: Doc; notes: string[] } {
-  const health = addHealth(doc, clock), school = correctSchool(addNames(health.doc, clock), clock), water = splitWater(school.doc, clock)
-  const paid = receiveIncomes(startSalaries(stopAutoSave(water.doc), clock), clock)
+  const health = addHealth(doc, clock), school = correctSchool(addNames(health.doc, clock), clock), water = splitWater(school.doc, clock), mineral = addMineral(water.doc, clock)
+  const paid = receiveIncomes(startSalaries(stopAutoSave(mineral.doc), clock), clock)
   return { doc: paid.doc, notes: [
     ...(school.name ? [`${school.name} : ${format(SCHOOL_AMOUNT, 'XOF')} par mois.`] : []),
     ...(health.added ? [`Santé : ${format(HEALTH_START, 'XOF')} par mois ajoutés aux dépenses prévues.`] : []),
-    ...(water.done ? [`SODECI et eau minérale : deux lignes de ${format(WATER, 'XOF')} par mois. Vos paiements et les mois clôturés n’ont pas changé.`] : []),
+    ...(water.done ? [`SODECI et eau minérale : deux lignes de ${format(WATER, 'XOF')} par mois. Vos paiements n’ont pas changé.`] : []),
+    ...(mineral.added ? [`Eau minérale : ${format(WATER, 'XOF')} par mois ajoutés aux dépenses prévues.`] : []),
     ...paid.notes] }
 }

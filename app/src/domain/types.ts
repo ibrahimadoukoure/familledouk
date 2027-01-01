@@ -193,6 +193,8 @@ export interface Settings {
   salaryStart?: true
   /** SODECI et eau minérale ont leurs deux lignes : elles ne seront plus ajoutées d'office. */
   waterStart?: true
+  /** L'eau minérale a été ajoutée au budget là où elle manquait. */
+  mineralStart?: true
   /** Ancienne épargne automatique (4.6 à 5.0), encore lue puis retirée : aucun versement n'est plus décidé par l'application. */
   autoSave?: { memberId: string; accountId: string; since: ISODate }
   /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */

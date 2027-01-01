@@ -1,5 +1,15 @@
 # Journal de développement
 
+## 1er janvier 2027 : version 8.0.1, eau minérale au budget partout où elle manque
+
+Demande : 20 000 FCFA d'eau minérale dans tous les mois, décembre 2026 compris.
+
+- Défauts trouvés : un budget modifié au même moment sur un autre téléphone pouvait remplacer celui de la mise à jour et emporter la ligne ; un poste archivé du même nom bloquait la mise à jour ; un budget créé en 8.0 à partir d'une liste ne recevait pas la ligne.
+- `addMineral` (`water.ts`) : une seule fois (`settings.mineralStart`), mois en cours, mois préparés et décembre 2026. Un montant déjà choisi reste. Décembre reçoit la ligne même clôturé : paiements, versements et clôture inchangés, changement tracé, rapport refait.
+- Si une fusion écarte le budget qui portait la ligne, la mise à jour repasse.
+
+Statut : TERMINÉE ET TESTÉE dans Chromium, données fictives (322 unitaires, 6 étapes `eau.cjs`, anciens parcours rejoués). Non exécutés : vrais téléphones, serveur réel.
+
 ## 1er janvier 2027 : version 8.0, pilotage du mois, registre, épargne justifiée, rapprochement, simulateur, rapport
 
 Publication soumise à l'accord explicite de l'utilisateur.

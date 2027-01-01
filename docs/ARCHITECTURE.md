@@ -242,3 +242,4 @@ Règles de calcul :
 - Le budget initial suit le révisé tant que le mois n'a pas commencé. Un poste ajouté en cours de mois a un initial nul : il apparaît dans le révisé et dans les changements.
 - Un retrait d'épargne est un virement. La dépense reliée compte une fois. Payée directement depuis une épargne, elle compte comme retrait et comme dépense, sans double débit.
 - Une reconstitution est un versement : elle entre dans l'épargne nette du mois.
+- 8.0.1 : `settings.mineralStart` marque l'ajout unique de l'eau minérale. Seule cette mise à jour écrit dans un budget passé, celui de décembre 2026.
