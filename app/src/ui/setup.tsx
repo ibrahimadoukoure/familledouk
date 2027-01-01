@@ -1,7 +1,7 @@
 /** Mise en route : salaires et charges habituelles réglés en une seule fenêtre. */
 import { useState } from 'react'
 import { parseAmount, toInput, type Currency } from '../domain/money'
-import { addMonths, monthOf } from '../domain/dates'
+import { addMonths, lastDay, monthOf } from '../domain/dates'
 import { live, SALARY } from '../domain/engine'
 import { InvalidError, save, setSettings } from '../domain/commands'
 import { changeAmount } from '../domain/recurring'
@@ -16,7 +16,7 @@ const guard = (e: Errors) => { if (Object.keys(e).length) throw new InvalidError
 export function SalaryForm() {
   const { doc, today } = useApp()
   const { errors, busy, run } = useSubmit()
-  const first = addMonths(monthOf(today), 1) + '-01', accounts = accountOptions(doc)
+  const first = lastDay(monthOf(today)), accounts = accountOptions(doc)
   const [rows, setRows] = useState(() => live(doc.members).filter((m) => !m.common).map((m) => {
     const old = live(doc.recurring).find((r) => r.categoryId === SALARY && r.memberId === m.id && !r.archived)
     return { m, old, amount: old ? toInput(old.amount, old.currency) : '', date: old?.start ?? first, accountId: old?.accountId || accounts[0]?.[0] || '', auto: old ? !!old.auto : true }

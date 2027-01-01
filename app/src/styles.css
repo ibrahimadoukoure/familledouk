@@ -309,3 +309,5 @@ input,select,textarea{background-color:var(--surface);color:var(--ink)}[data-the
 .saverinfo:nth-last-child(2){flex:1 0 100%;border-top:1px solid var(--line);border-radius:0;padding-top:6px}@media(min-width:1000px){.saver .saverinfo:nth-last-child(2){flex:1 1 220px;border:0;padding:0}}
 .unusedcard .sub{margin:0}.unusedcard .sub strong{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.unusedcard .actions{margin-top:12px}
 button.dkunspentline{width:100%;text-align:left}
+.asof{margin:0 2px 10px;color:var(--muted);font-weight:600}.paydayline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.paydayline small{display:block}
+.saver .asof{flex:1 0 100%;margin:6px 0 0;font-size:13.5px}

@@ -8,6 +8,7 @@ import { budgetView, findBudget } from '../domain/budget'
 import { journal, type Filters } from '../domain/journal'
 import { journalCsv } from '../domain/csv'
 import { nextDue } from '../domain/recurring'
+import { autoPays, movePayday } from '../domain/upkeep'
 import type { Account } from '../domain/types'
 import { FlowBars } from './charts'
 import { ask } from './ask'
@@ -19,7 +20,7 @@ import { budgetChanges, budgetLines } from '../domain/pilot'
 import { lineOf, quickView } from '../domain/quick'
 import { setSettings } from '../domain/commands'
 import { ACCOUNT_ICONS, CategoryIcon } from './icons'
-import { accountOptions, categoryOptions, Check, memberOptions, Pick, Scroll, Sheet } from './kit'
+import { accountOptions, categoryOptions, Check, memberOptions, Pick, Scroll, Sheet, Text, useSubmit } from './kit'
 import { download } from './files'
 import { Disputes } from './disputes'
 import { atClose, BillLine, billsOf, Empty, PlannedLine, Ranking, RateNote, Section } from './parts'
@@ -163,21 +164,38 @@ export function BudgetScreen() {
     </Section></>
 }
 
+/** Salaires comptés sans confirmation : la date se corrige en un geste. */
+function PaydayLine() {
+  const { doc, today, show } = useApp(), list = autoPays(doc, today), c = list[0]?.entry.currency
+  if (!list.length) return null
+  const days = [...new Set(list.map((x) => x.date))], same = list.every((x) => x.entry.currency === c)
+  return <section className="card paydayline"><div><b>{list.length > 1 ? 'Salaires comptés' : 'Salaire compté'} automatiquement</b><small>{days.map(showDate).join(', ')}{same && <> · <Secret>{format(sum(list.map((x) => x.entry.amount)), c!)}</Secret></>}</small></div><button className="soft" onClick={() => show(<PaydayForm />)}>Changer la date</button></section>
+}
+function PaydayForm() {
+  const { doc, today } = useApp(), { errors, busy, run } = useSubmit(), [list] = useState(() => autoPays(doc, today)), [dates, setDates] = useState(() => Object.fromEntries(list.map((x) => [x.entry.id, x.date])))
+  return <Sheet title="Date de paie réelle" submit="Enregistrer" errors={errors} busy={busy} onSubmit={() => void run((d, c) => list.reduce((a, x) => movePayday(a, x.entry.id, dates[x.entry.id]!, c), d), 'Date de paie enregistrée.')}>
+    {list.map((x) => <Text key={x.entry.id} label={x.entry.title} name={x.entry.id} type="date" value={dates[x.entry.id]!} set={(v) => setDates((o) => ({ ...o, [x.entry.id]: v }))} errors={errors} />)}
+    <button type="button" className="soft" onClick={() => setDates(Object.fromEntries(list.map((x) => [x.entry.id, lastDay(monthOf(today))])))}>Fin du mois</button>
+    <p>Pas encore reçu : mettez la date à venir. Il ne comptera qu’à ce moment, et les mois suivants aussi.</p></Sheet>
+}
+
 export function Accounts() {
-  const { doc, today, show } = useApp()
-  const list = live(doc.accounts), cons = (l: Account[]) => consolidate(doc, l.map((a) => ({ amount: balance(doc, a, today), currency: a.currency, date: today })), today)
+  const { doc, month, today: now, show } = useApp(), past = month < monthOf(now), today = past ? lastDay(month) : now
+  const list = live(doc.accounts).filter((a) => !past || a.openingDate <= today), cons = (l: Account[]) => consolidate(doc, l.map((a) => ({ amount: balance(doc, a, today), currency: a.currency, date: today })), today)
   const groups: [string, Account[]][] = [['Trésorerie', list.filter((a) => LIQUID.includes(a.type) && !a.archived)], ['Épargne', list.filter((a) => isSaving(a) && !a.archived)], ['Non utilisé', list.filter((a) => isUnused(a) && !a.archived)], ['Placements', list.filter((a) => a.type === 'placement' && !a.archived)], ['Archivés', list.filter((a) => a.archived)]]
   return <>
     <div className="toolbar"><EyeButton /><button className="soft" onClick={() => show(<TransferForm />)}><ArrowLeftRight />Virement ou change</button><button className="cta small" onClick={() => show(<AccountForm />)}><Plus />Compte</button></div>
+    {past && <p className="asof">Soldes au {showDate(today)}</p>}
+    {!past && <PaydayLine />}
     {groups.map(([title, l]) => { const total = cons(l); return l.length ? <Section key={title} title={title} action={<b className="sum"><Secret><Total v={total} /></Secret></b>}><div className="accounts">{l.map((a) => { const Icon = ACCOUNT_ICONS[a.type], b = balance(doc, a, today)
-      return <button key={a.id} className="line account" onClick={() => show(<AccountSheet key={a.id} account={a} />)}><i className="cat" aria-hidden><Icon /></i><span><b>{a.name}</b><small>{isUnused(a) ? 'Budget non utilisé' : ACCOUNT_TYPES[a.type]} · {doc.members.find((m) => m.id === a.ownerId)?.name}</small></span><strong className={b < 0 ? 'error' : ''}><Secret>{format(b, a.currency)}</Secret></strong></button> })}</div></Section> : null })}
+      return <button key={a.id} className="line account" onClick={() => show(<AccountSheet key={a.id} account={a} day={today} />)}><i className="cat" aria-hidden><Icon /></i><span><b>{a.name}</b><small>{isUnused(a) ? 'Budget non utilisé' : ACCOUNT_TYPES[a.type]} · {doc.members.find((m) => m.id === a.ownerId)?.name}</small></span><strong className={b < 0 ? 'error' : ''}><Secret>{format(b, a.currency)}</Secret></strong></button> })}</div></Section> : null })}
     {!list.length && <Section title="Comptes"><Empty>Aucun compte.</Empty></Section>}
     <Reconciliation />
     <RateNote v={groups.map(([, l]) => cons(l))} /></>
 }
-function AccountSheet({ account }: { account: Account }) {
-  const { doc, today, show } = useApp()
-  const [n, setN] = useState(30), m = movements(doc, account.id)
+function AccountSheet({ account, day: today }: { account: Account; day: string }) {
+  const { doc, show } = useApp()
+  const [n, setN] = useState(30), m = movements(doc, account.id).filter((x) => x.date <= today)
   return <Sheet title={account.name} dirty={false}><p>{isUnused(account) ? 'Budget non utilisé' : ACCOUNT_TYPES[account.type]} · solde calculé au {showDate(today)}</p><div className="withEye"><strong className="big dark"><Secret>{format(balance(doc, account, today), account.currency)}</Secret></strong><EyeButton /></div>
     <span className="actions"><button type="button" className="soft" onClick={() => show(<TransferForm fromId={account.id} />)}>Virement</button><button type="button" className="soft" onClick={() => show(<ReconcileForm account={account} />)}>Rapprocher</button><button type="button" className="soft" onClick={() => show(<AccountForm key={account.id} account={account} />)}>Modifier</button></span>
     <div className="moves">{m.slice(0, n).map((x, i) => <div className="move" key={i}><span>{x.label}<small>{showDate(x.date)}</small></span><b className={x.amount > 0 ? 'green' : ''}>{x.amount > 0 ? <Secret>+ {format(x.amount, account.currency)}</Secret> : format(x.amount, account.currency)}</b></div>)}
