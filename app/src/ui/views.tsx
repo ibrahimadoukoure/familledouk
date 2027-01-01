@@ -175,6 +175,7 @@ function PaydayForm() {
   const { doc, today } = useApp(), { errors, busy, run } = useSubmit(), [list] = useState(() => autoPays(doc, today)), [dates, setDates] = useState(() => Object.fromEntries(list.map((x) => [x.entry.id, x.date])))
   return <Sheet title="Date de paie réelle" submit="Enregistrer" errors={errors} busy={busy} onSubmit={() => void run((d, c) => list.reduce((a, x) => movePayday(a, x.entry.id, dates[x.entry.id]!, c), d), 'Date de paie enregistrée.')}>
     {list.map((x) => <Text key={x.entry.id} label={x.entry.title} name={x.entry.id} type="date" value={dates[x.entry.id]!} set={(v) => setDates((o) => ({ ...o, [x.entry.id]: v }))} errors={errors} />)}
+    <button type="button" className="soft" onClick={() => setDates(Object.fromEntries(list.map((x) => [x.entry.id, lastDay(monthOf(today))])))}>Fin du mois</button>
     <p>Pas encore reçu : mettez la date à venir. Il ne comptera qu’à ce moment, et les mois suivants aussi.</p></Sheet>
 }
 

@@ -7,7 +7,7 @@ import { LABEL, CURRENCIES } from './domain/money'
 import { addMonths, monthOf, showMonth, todayIn } from './domain/dates'
 import { setSettings } from './domain/commands'
 import { fromDemo } from './domain/start'
-import { awaitsUpkeep, upkeep } from './domain/upkeep'
+import { awaitsPayday, awaitsUpkeep, upkeep } from './domain/upkeep'
 import { awaitsWater } from './domain/water'
 import { followSalaries } from './domain/savings'
 import type { Filters } from './domain/journal'
@@ -136,7 +136,7 @@ function Main({ update, session, first, lock, begin, share, joining, joined }: {
   useEffect(() => {
     if (session.demo || session.offline || typing || tries.current > 3 || !awaitsUpkeep(doc, today)) return
     let done: string[] = []
-    void mutate((d, c) => { const r = upkeep(d, c); done = r.notes; return r.doc }, undefined, awaitsWater(doc) ? 'Avant la mise à jour 8.0' : undefined).then((e) => { if (e) tries.current++; else { tries.current = 0; tell(done) } })
+    void mutate((d, c) => { const r = upkeep(d, c); done = r.notes; return r.doc }, undefined, awaitsWater(doc) ? 'Avant la mise à jour 8.0' : awaitsPayday(doc, today) ? 'Avant la correction des salaires' : undefined).then((e) => { if (e) tries.current++; else { tries.current = 0; tell(done) } })
   }, [doc, today, typing])
   const adopt = async () => {
     if (!(session instanceof DemoSession)) return

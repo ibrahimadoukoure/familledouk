@@ -3,12 +3,12 @@
  * Chacune est idempotente, signalée à l'utilisateur, et ne revient jamais sur un choix déjà fait.
  */
 import { format } from './money'
-import { addDays, isDate, monthOf, showDate, type ISODate } from './dates'
+import { addDays, isDate, lastDay, monthOf, showDate, type ISODate } from './dates'
 import { InvalidError, remove, save, setSettings, type Clock } from './commands'
 import { FIRST_NAMES } from './defaults'
 import { live, SALARY } from './engine'
 import { entryFrom, pending, type Planned } from './recurring'
-import { stopAutoSave } from './savings'
+import { salaryOfTransfer, stopAutoSave } from './savings'
 import { awaitsSchool, correctSchool, SCHOOL_AMOUNT } from './school'
 import { addHealth, awaitsHealth, HEALTH_START } from './start'
 import { addMineral, awaitsMineral, awaitsWater, splitWater, WATER } from './water'
@@ -51,7 +51,7 @@ export function receiveIncomes(doc: Doc, clock: Clock): { doc: Doc; notes: strin
   for (const o of dueIncomes(doc, clock.today)) {
     const r = o.recurring, batch = crypto.randomUUID()
     try {
-      next = save(next, 'entries', { ...entryFrom(o), quick: batch, note: 'Compté automatiquement à la date de paie.',
+      next = save(next, 'entries', { ...entryFrom(o), quick: batch, note: NOTE,
         payments: [{ id: `paie-${r.id}-${o.date}`, date: o.date, accountId: r.accountId, amount: o.amount, accountAmount: o.amount, method: r.method || 'Virement', quick: batch }] }, clock)
       notes.push(`${r.title} reçu le ${showDate(o.date)} sur ${doc.accounts.find((a) => a.id === r.accountId)!.name}.`)
     } catch (e) { if (!(e instanceof InvalidError)) throw e }
@@ -80,6 +80,16 @@ export function movePayday(doc: Doc, entryId: string, date: ISODate, clock: Cloc
     : save(next, 'entries', { ...entry, recurringId: id, occurrence: date, date, due: date, payments: [{ ...entry.payments[0]!, date }] }, clock)
 }
 
+const WRONG_DAY = '2027-01-01', NOTE = 'Compté automatiquement à la date de paie.'
+/** Une seule fois, en janvier 2027 : le foyer est payé en fin de mois, or le 1er était proposé d'office. Un salaire saisi, modifié ou déjà versé à l'épargne n'est pas touché. */
+const wrongPays = (doc: Doc, today: ISODate): AutoPay[] => (doc.settings.paydayStart || monthOf(today) !== monthOf(WRONG_DAY) ? [] : autoPays(doc, today).filter(({ entry: e, date }) => date === WRONG_DAY && e.categoryId === SALARY && e.note === NOTE && e.amount === e.expected
+  && !live(doc.transfers).some((t) => salaryOfTransfer(t) === e.payments[0]!.id)))
+export const awaitsPayday = (doc: Doc, today: ISODate) => wrongPays(doc, today).length > 0
+function fixPaydays(doc: Doc, clock: Clock): { doc: Doc; fixed: AutoPay[] } {
+  const fixed = wrongPays(doc, clock.today)
+  return { doc: fixed.length ? setSettings(fixed.reduce((d, x) => movePayday(d, x.entry.id, lastDay(monthOf(WRONG_DAY)), clock), doc), { paydayStart: true }) : doc, fixed }
+}
+
 /** Salaires qui reviennent chaque mois, mais dont la réception attend encore une confirmation. */
 export const manualSalaries = (doc: Doc) => live(doc.recurring).filter((r) => r.kind === 'revenu' && r.categoryId === SALARY && !r.archived && !r.auto)
 /** Les compte comme reçus chaque mois, à partir d'aujourd'hui : une paie passée et non confirmée n'est pas ajoutée d'office. */
@@ -92,15 +102,16 @@ const startSalaries = (doc: Doc, clock: Clock): Doc => {
   return list.length ? setSettings(list.reduce((d, r) => save(d, 'recurring', { ...r, auto: clock.today }, clock), doc), { salaryStart: true }) : doc
 }
 
-export const awaitsUpkeep = (doc: Doc, today: ISODate) => awaitsHealth(doc) || awaitsWater(doc) || awaitsMineral(doc) || awaitsNames(doc) || awaitsSchool(doc, today) || !!doc.settings.autoSave || readySalaries(doc).length > 0 || dueIncomes(doc, today).length > 0
+export const awaitsUpkeep = (doc: Doc, today: ISODate) => awaitsHealth(doc) || awaitsWater(doc) || awaitsMineral(doc) || awaitsNames(doc) || awaitsSchool(doc, today) || awaitsPayday(doc, today) || !!doc.settings.autoSave || readySalaries(doc).length > 0 || dueIncomes(doc, today).length > 0
 
 export function upkeep(doc: Doc, clock: Clock): { doc: Doc; notes: string[] } {
   const health = addHealth(doc, clock), school = correctSchool(addNames(health.doc, clock), clock), water = splitWater(school.doc, clock), mineral = addMineral(water.doc, clock)
   const paid = receiveIncomes(startSalaries(stopAutoSave(mineral.doc), clock), clock)
-  return { doc: paid.doc, notes: [
+  const days = fixPaydays(paid.doc, clock)
+  return { doc: days.doc, notes: [
     ...(school.name ? [`${school.name} : ${format(SCHOOL_AMOUNT, 'XOF')} par mois.`] : []),
     ...(health.added ? [`Santé : ${format(HEALTH_START, 'XOF')} par mois ajoutés aux dépenses prévues.`] : []),
     ...(water.done ? [`SODECI et eau minérale : deux lignes de ${format(WATER, 'XOF')} par mois. Vos paiements n’ont pas changé.`] : []),
     ...(mineral.added ? [`Eau minérale : ${format(WATER, 'XOF')} par mois ajoutés aux dépenses prévues.`] : []),
-    ...paid.notes] }
+    ...(days.fixed.length ? [`${days.fixed.map((x) => x.recurring.title).join(' et ')} : payé${days.fixed.length > 1 ? 's' : ''} en fin de mois. Retiré${days.fixed.length > 1 ? 's' : ''} du 1er janvier, compté${days.fixed.length > 1 ? 's' : ''} le 31.`] : paid.notes)] }
 }

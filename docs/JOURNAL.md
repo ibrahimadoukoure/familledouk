@@ -3,9 +3,11 @@
 ## 1er janvier 2027 : version 8.1.1, soldes d'un mois passé et vraie date de paie
 
 - « Comptes » et l'accueil montraient les soldes du jour même avec un mois passé choisi. Ils montrent maintenant ceux du dernier jour de ce mois, avec la date.
-- La mise en route propose le 1er du mois comme jour de paie, et un salaire automatique est compté ce jour-là sans confirmation. « Comptes » le signale et « Changer la date » le corrige (`movePayday`, `upkeep.ts`) : une date à venir retire la paie jusqu'à ce jour, les mois passés ne bougent pas.
+- La mise en route proposait le 1er du mois comme jour de paie, et un salaire automatique est compté ce jour-là sans confirmation. « Comptes » le signale et « Changer la date » le corrige (`movePayday`, `upkeep.ts`) : une date à venir retire la paie jusqu'à ce jour, les mois passés ne bougent pas.
+- Le foyer est payé en fin de mois, et aucune nouvelle paie n'est arrivée fin décembre (confirmé par l'utilisateur). Une seule fois, en janvier 2027 (`settings.paydayStart`), les salaires comptés d'office le 1er passent au 31, après une copie « Avant la correction des salaires ». Un salaire saisi, modifié ou déjà versé à l'épargne n'est pas touché.
+- La mise en route propose le dernier jour du mois, plus le 1er.
 
-Statut : TERMINÉE ET TESTÉE dans Chromium, données fictives (330 unitaires, 4 étapes `version811.cjs`, anciens parcours rejoués). Non exécutés : vrais téléphones, Safari, Firefox, serveur réel. Publication soumise à l'accord de l'utilisateur.
+Statut : TERMINÉE ET TESTÉE dans Chromium, données fictives (333 unitaires, 7 étapes `version811.cjs`, anciens parcours rejoués). Non exécutés : vrais téléphones, Safari, Firefox, serveur réel. Publication soumise à l'accord de l'utilisateur.
 
 ## 1er janvier 2027 : version 8.1, épargne et argent non utilisé séparés
 
