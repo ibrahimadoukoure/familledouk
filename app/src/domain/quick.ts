@@ -10,7 +10,7 @@ import { budgetView, closureOf, findBudget, reviseBudget } from './budget'
 import { InvalidError, remove, save, type Clock } from './commands'
 import { dues, reserve, type Due } from './commitments'
 import { debtMonth } from './debts'
-import { dueOf, flows, live, remaining, SALARY } from './engine'
+import { budgetMonthOf, dueOf, flows, live, remaining, SALARY } from './engine'
 import { entryFrom, pending, plannedSum } from './recurring'
 import { isUnused } from './unused'
 import type { Account, Budget, Doc, Entry, Payment } from './types'
@@ -29,6 +29,7 @@ export interface QuickLine {
 export const openLeft = (l: QuickLine) => (l.settled ? 0 : Math.max(0, l.left))
 export const isDone = (l: QuickLine) => l.planned > 0 && (l.left <= 0 || !!l.settled)
 export interface QuickView {
+  month: Month
   currency: Currency
   /** `transfers` : ce que les virements ont ajouté aux comptes courants du mois. `balance` : revenus − dépenses ; un virement interne n'y compte pas. */
   received: number; spent: number; transfers: number; balance: number
@@ -36,6 +37,8 @@ export interface QuickView {
   debts: number
   /** Revenus retenus pour la prévision : le plus élevé entre ceux du budget et la somme des encaissés et des revenus réguliers encore attendus. */
   income: number
+  /** Revenus encore attendus ce mois-ci : jamais disponibles tant qu'ils ne sont pas reçus. */
+  awaited: number
   /** Revenus − dépenses payées − enveloppes encore ouvertes − charges dues qu'elles ne couvrent pas − ce qui est déjà parti à l'épargne. Null sans budget : aucune prévision n'est inventée. */
   forecast: number | null
   /** « repris » : enveloppes du dernier budget, tant que le mois n'a pas le sien. */
@@ -69,7 +72,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   const cat = new Map(doc.categories.map((c) => [c.id, c]))
   const [budget, own] = model(doc, month, currency)
   const view = budgetView(doc, { ...(budget ?? { lines: [] as Budget['lines'] }), month, currency } as Budget)
-  const all = flows(doc).filter((f) => f.currency === currency && monthOf(f.date) === month)
+  const all = flows(doc).filter((f) => f.currency === currency && f.month === month)
   const total = (kind: string) => sum(all.filter((f) => f.kind === kind).map((f) => f.amount))
   const received = total('revenu'), spent = total('depense')
   const liquid = new Set(doc.accounts.filter((a) => a.currency === currency && LIQUID.includes(a.type)).map((a) => a.id))
@@ -78,7 +81,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   const debts = debtMonth(doc, month, today, currency)
   const owed = reserve(doc, dues(doc, month, today, currency), view.rows, month)
   const budgeted = new Set(view.rows.map((r) => r.categoryId)), ended = new Set<string>()
-  for (const e of live(doc.entries)) if (e.currency === currency && e.payments.some((p) => p.final && monthOf(p.date) === month)) {
+  for (const e of live(doc.entries)) if (e.currency === currency && e.payments.some((p) => p.final && budgetMonthOf(e, p) === month)) {
     const parent = cat.get(e.categoryId)?.parentId
     ended.add(e.kind === 'revenu' ? 'salaire-' + e.memberId : !budgeted.has(e.categoryId) && parent ? parent : e.categoryId)
   }
@@ -99,7 +102,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   const entries = new Map(doc.entries.map((e) => [e.id, e])), extra = new Map<string, number>()
   for (const f of all) if (f.kind === 'depense' && entries.get(f.ref)?.unplanned) extra.set(f.ref, (extra.get(f.ref) ?? 0) + f.amount)
   const others = CURRENCIES.filter((c) => c !== currency).flatMap((c) => {
-    const l = flows(doc).filter((f) => f.currency === c && monthOf(f.date) === month), of = (kind: string) => sum(l.filter((f) => f.kind === kind).map((f) => f.amount))
+    const l = flows(doc).filter((f) => f.currency === c && f.month === month), of = (kind: string) => sum(l.filter((f) => f.kind === kind).map((f) => f.amount))
     const x = { currency: c, received: of('revenu'), spent: of('depense'), planned: sum(findBudget(doc, month, c)?.lines.map((k) => k.revised) ?? []) }
     return l.length || x.planned ? [x] : []
   })
@@ -111,7 +114,7 @@ export function quickView(doc: Doc, month: Month, today: ISODate): QuickView {
   // Mois clôturé : les restes mis dans la Cagnotte ne sont plus réservés.
   const released = new Set(currency === 'XOF' ? closureOf(doc, month)?.released : [])
   return {
-    currency, received, spent, transfers, debts, balance: received - spent, income,
+    month, currency, received, spent, transfers, debts, balance: received - spent, income, awaited,
     forecast: budget ? income - spent - sum(lines.map((l) => (released.has(l.categoryId) ? l.due ?? 0 : openLeft(l)))) - owed.extra + transfers + debts : null,
     reserved: owed.extra, doubt: owed.doubt, uncovered: owed.outside,
     budget: budget ? (own ? 'propre' : 'repris') : null, planned: view.revised, salaries, lines, outside: view.outside,
@@ -149,6 +152,21 @@ export function monthBalance(doc: Doc, v: QuickView) {
   return { budget: v.planned, planned: v.spent - extra, extra, spent: v.spent, left: v.planned - v.spent, awaited }
 }
 
+/**
+ * Ce que disent les cases cochées. Un poste coché est réglé : payé en entier, ou terminé pour moins que prévu.
+ * Le prévu des cochés, le payé et le reste sont trois montants distincts : une facture plus basse crée une économie, pas une dette.
+ */
+export function tickRecap(v: QuickView) {
+  const all = v.lines.filter((l) => l.planned > 0), off = all.filter((l) => l.unused), on = all.filter((l) => !l.unused && isDone(l)), partial = all.filter((l) => !l.unused && !isDone(l) && l.paid > 0)
+  const of = (l: QuickLine[], k: 'planned' | 'paid') => sum(l.map((x) => x[k])), released = new Set(v.closed), counted = sum(all.map((l) => l.planned)), active = counted - of(off, 'planned'), ticked = of(on, 'planned')
+  return { count: all.length, done: on.length, open: all.length - on.length - off.length, off: off.length, partial: partial.length,
+    planned: counted, ticked, paid: of(all, 'paid'), paidTicked: of(on, 'paid'), paidPartial: of(partial, 'paid'),
+    left: sum(all.map((l) => (released.has(l.categoryId) ? 0 : openLeft(l)))), percent: active > 0 ? Math.round((ticked * 100) / active) : 0,
+    saved: sum(on.map((l) => Math.max(0, l.left))), over: sum(all.map((l) => Math.max(0, -l.left))), overCount: all.filter((l) => l.left < 0).length,
+    /** Budget révisé moins toutes les dépenses du mois. */
+    unspent: v.planned - v.spent }
+}
+
 /** Le poste suivi couvre-t-il cette opération ? Une sous-catégorie sans enveloppe propre suit sa catégorie mère. */
 function covers(doc: Doc, month: Month, currency: Currency, line: QuickLine) {
   const own = new Set(model(doc, month, currency)[0]?.lines.map((l) => l.categoryId))
@@ -162,7 +180,7 @@ function covers(doc: Doc, month: Month, currency: Currency, line: QuickLine) {
 /** Payé ou reçu dans le mois pour ce poste, même s'il n'a pas d'enveloppe et n'apparaît donc pas dans « Mon mois ». */
 export function paidOn(doc: Doc, line: QuickLine, month: Month): number {
   const currency = doc.settings.displayCurrency, mine = covers(doc, month, currency, line)
-  return sum(flows(doc).filter((f) => monthOf(f.date) === month && mine(f as Parameters<typeof mine>[0])).map((f) => f.amount))
+  return sum(flows(doc).filter((f) => f.month === month && mine(f as Parameters<typeof mine>[0])).map((f) => f.amount))
 }
 
 export interface QuickPay { month: Month; amount: number; accountId: string; date: ISODate
@@ -258,7 +276,7 @@ export function quickExtra(doc: Doc, x: QuickPay & { categoryId: string; reason:
 /** Dernière saisie rapide du poste sur le mois, ou null si le poste a été réglé autrement. */
 export function lastQuick(doc: Doc, line: QuickLine, month: Month): { amount: number; date: ISODate; accountId: string; batch: (e: Entry, p: Payment) => boolean } | null {
   const mine = covers(doc, month, doc.settings.displayCurrency, line)
-  const found = live(doc.entries).filter(mine).flatMap((e) => e.payments.filter((p) => p.quick && monthOf(p.date) === month).map((p) => ({ e, p })))
+  const found = live(doc.entries).filter(mine).flatMap((e) => e.payments.filter((p) => p.quick && budgetMonthOf(e, p) === month).map((p) => ({ e, p })))
     .sort((a, b) => a.e.updatedAt.localeCompare(b.e.updatedAt)).at(-1)
   if (!found) return null
   const batch = (e: Entry, p: Payment) => mine(e) && (typeof found.p.quick === 'string' ? p.quick === found.p.quick : p.id === found.p.id)
@@ -289,15 +307,15 @@ function withdraw(doc: Doc, gone: (e: Entry, p: Payment) => boolean, clock: Cloc
 function reopen(doc: Doc, line: QuickLine, month: Month, clock: Clock): Doc {
   const mine = covers(doc, month, doc.settings.displayCurrency, line)
   let next = doc
-  for (const e of live(doc.entries)) if (mine(e) && e.payments.some((p) => p.final && monthOf(p.date) === month)) {
-    const here = (p: Payment) => !!p.final && monthOf(p.date) === month, billed = e.payments.find((p) => here(p) && p.billed)?.billed
+  for (const e of live(doc.entries)) if (mine(e) && e.payments.some((p) => p.final && budgetMonthOf(e, p) === month)) {
+    const here = (p: Payment) => !!p.final && budgetMonthOf(e, p) === month, billed = e.payments.find((p) => here(p) && p.billed)?.billed
     next = save(next, 'entries', { ...e, ...(billed ? { amount: billed } : {}), payments: e.payments.map((p) => { if (!here(p)) return p; const { final: _f, billed: _b, ...kept } = p; return kept }) }, clock)
   }
   return next
 }
 /** Termine un poste sans rien payer de plus : la marque va sur son dernier paiement, quelle que soit la façon dont il a été saisi. */
 function finish(doc: Doc, line: QuickLine, month: Month, clock: Clock): Doc {
-  const last = live(doc.entries).filter(covers(doc, month, doc.settings.displayCurrency, line)).flatMap((e) => e.payments.filter((p) => monthOf(p.date) === month).map((p) => ({ e, p })))
+  const last = live(doc.entries).filter(covers(doc, month, doc.settings.displayCurrency, line)).flatMap((e) => e.payments.filter((p) => budgetMonthOf(e, p) === month).map((p) => ({ e, p })))
     .sort((a, b) => a.p.date.localeCompare(b.p.date) || a.e.updatedAt.localeCompare(b.e.updatedAt)).at(-1)
   if (!last) throw new InvalidError({ _: 'Aucun paiement à terminer pour ce poste.' })
   const { e } = last, short = remaining(e) > 0

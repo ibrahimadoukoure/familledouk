@@ -2,8 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, CalendarPlus, HandCoins, Plus, Scale, X } from 'lucide-react'
 import { CURRENCIES, format, LABEL, sum, type Currency } from '../domain/money'
 import { addDays, addMonths, daysBetween, lastDay, monthOf, showDate, showMonth } from '../domain/dates'
-import { ACCOUNT_TYPES, FREQUENCIES, LIQUID } from '../domain/defaults'
-import { balance, breakdown, consolidate, dueOf, live, monthView, movements, remaining, statusOf, yearRows } from '../domain/engine'
+import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, SOURCES } from '../domain/defaults'
+import { balance, breakdown, consolidate, dueOf, flows, live, monthView, movements, remaining, statusOf, yearRows } from '../domain/engine'
 import { budgetView, findBudget } from '../domain/budget'
 import { journal, type Filters } from '../domain/journal'
 import { journalCsv } from '../domain/csv'
@@ -11,7 +11,13 @@ import { nextDue } from '../domain/recurring'
 import type { Account } from '../domain/types'
 import { FlowBars } from './charts'
 import { ask } from './ask'
-import { AccountForm, BudgetForm, DeleteButton, EntryForm, ReconcileForm, RecurringForm, TransferForm } from './forms'
+import { AccountForm, BudgetForm, DeleteButton, EntryForm, RecurringForm, TransferForm } from './forms'
+import { ReconcileForm, Reconciliation } from './reconcile'
+import { CompareScreen, ReportScreen } from './report'
+import { Changes, LineSheet, Status } from './ticks'
+import { budgetChanges, budgetLines } from '../domain/pilot'
+import { lineOf, quickView } from '../domain/quick'
+import { setSettings } from '../domain/commands'
 import { ACCOUNT_ICONS, CategoryIcon } from './icons'
 import { accountOptions, categoryOptions, Check, memberOptions, Pick, Scroll, Sheet } from './kit'
 import { download } from './files'
@@ -28,12 +34,19 @@ const dayName = (d: string, today: string) => (d === today ? 'Aujourd’hui, ' :
 export function Journal() {
   const { doc, month, today, show, go, filters } = useApp()
   const [f, setF] = useState<Filters>(filters), [all, setAll] = useState(false), [size, setSize] = useState(60)
-  const range = all || f.paidIn ? {} : { from: month + '-01', to: lastDay(month) }
+  const range = all || f.paidIn || f.month ? {} : { from: month + '-01', to: lastDay(month) }
   const rows = journal(doc, { ...f, ...range, ...(f.from ? { from: f.from } : {}), ...(f.to ? { to: f.to } : {}) })
   const set = (k: keyof Filters) => (v: string) => { setSize(60); setF((x) => ({ ...x, [k]: v || undefined })) }
   const active = Object.values(f).filter(Boolean).length
   const opts = (l: string[]) => l.map((x): [string, string] => [x, x])
   const days = rows.slice(0, size).reduce<[string, typeof rows][]>((acc, r) => { const last = acc.at(-1); if (last?.[0] === r.date) last[1].push(r); else acc.push([r.date, [r]]); return acc }, [])
+  // Derrière un total de l'accueil : la somme des paiements du mois, même quand une facture est réglée en plusieurs fois.
+  const paid = useMemo(() => {
+    if (!f.month) return []
+    const ids = new Set(rows.map((r) => r.id)), out = new Map<string, number>()
+    for (const x of flows(doc)) if (x.month === f.month && ids.has(x.ref)) out.set(x.kind + ' ' + x.currency, (out.get(x.kind + ' ' + x.currency) ?? 0) + x.amount)
+    return [...out].map(([k, n]) => [...k.split(' '), n] as [string, Currency, number])
+  }, [doc, f.month, rows])
   const open = (r: (typeof rows)[number]) => {
     if (r.collection === 'entries') { const e = doc.entries.find((x) => x.id === r.id)!; show(<EntryForm key={e.id} kind={e.kind} entry={e} />) }
     else if (r.collection === 'debts') go('dettes')
@@ -41,20 +54,25 @@ export function Journal() {
     else show(<Sheet title="Ajustement" dirty={false} danger={<DeleteButton name="adjustments" id={r.id} />}><p>{showDate(r.date)} · {r.accounts} · {format(r.amount, r.currency)}</p><p>{r.title}</p></Sheet>)
   }
   return <Section title="Opérations" action={<span className="actions"><EyeButton /><button className="soft" onClick={() => show(<StatementForm />)}>Importer un relevé</button><button className="soft" disabled={!rows.length} onClick={async () => await ask('Le fichier CSV contient vos opérations en clair, sans mot de passe.', 'Exporter') && download(journalCsv(rows), `journal-${all ? 'complet' : month}.csv`, 'text/csv;charset=utf-8')}>Exporter en CSV</button></span>}>
-    <input type="search" aria-label="Rechercher" placeholder="Rechercher un intitulé, une note, un compte…" value={f.text ?? ''} onChange={(e) => set('text')(e.target.value)} />
+    <input type="search" aria-label="Rechercher" placeholder="Intitulé, motif, bénéficiaire, compte…" value={f.text ?? ''} onChange={(e) => set('text')(e.target.value)} />
+    {(f.month || f.unplanned || f.unjustified) && <button className="chip" onClick={() => setF((x) => ({ ...x, month: undefined, unplanned: undefined, unjustified: undefined }))}>{f.unplanned ? 'Dépenses non prévues' : f.unjustified ? 'Motif à préciser' : 'Budget'}{f.month && ` de ${showMonth(f.month).toLowerCase()}`}{f.categoryId && ` · ${doc.categories.find((c) => c.id === f.categoryId)?.name}`}<X aria-hidden /><span className="sr">, retirer ce filtre</span></button>}
     {f.paidIn && <button className="chip" onClick={() => setF((x) => ({ ...x, paidIn: undefined }))}>Payé en {f.paidIn.length === 4 ? f.paidIn : showMonth(f.paidIn).toLowerCase()}{f.categoryId && ` · ${doc.categories.find((c) => c.id === f.categoryId)?.name}`}<X aria-hidden /><span className="sr">, retirer ce filtre</span></button>}
-    <div className="choice period"><label><input type="radio" name="p" checked={!all && !f.paidIn} onChange={() => { setAll(false); set('paidIn')('') }} /><span>{showMonth(month)}</span></label><label><input type="radio" name="p" checked={all && !f.paidIn} onChange={() => { setAll(true); set('paidIn')('') }} /><span>Toutes les dates</span></label></div>
+    <div className="choice period"><label><input type="radio" name="p" checked={!all && !f.paidIn && !f.month} onChange={() => { setAll(false); set('paidIn')(''); set('month')('') }} /><span>{showMonth(month)}</span></label><label><input type="radio" name="p" checked={all && !f.paidIn && !f.month} onChange={() => { setAll(true); set('paidIn')(''); set('month')('') }} /><span>Toutes les dates</span></label></div>
     <details><summary>Filtres{active ? ` (${active})` : ''}</summary><div className="filters">
       <Pick label="Type" name="t" value={f.type ?? ''} set={set('type')} empty="Tous" options={opts(['Dépense', 'Revenu', 'Virement', 'Change', 'Ajustement', 'Dette ou prêt'])} />
       <Pick label="Statut" name="s" value={f.status ?? ''} set={set('status')} empty="Tous" options={opts(['payée', 'partielle', 'impayée', 'encaissé', 'partiel', 'attendu', 'effectué'])} />
       <Pick label="Personne" name="m" value={f.memberId ?? ''} set={set('memberId')} empty="Tout le foyer" options={memberOptions(doc)} />
       <Pick label="Compte" name="a" value={f.accountId ?? ''} set={set('accountId')} empty="Tous" options={accountOptions(doc)} />
       <Pick label="Catégorie" name="c" value={f.categoryId ?? ''} set={set('categoryId')} empty="Toutes" options={<>{categoryOptions(doc, 'depense')}{categoryOptions(doc, 'revenu')}</>} />
+      <Pick label="Source du financement" name="o" value={f.source ?? ''} set={set('source')} empty="Toutes" options={Object.entries(SOURCES)} />
+      <Pick label="Nature" name="n" value={f.unplanned ?? ''} set={set('unplanned')} empty="Toutes" options={[['1', 'Non prévues']]} />
+      <div className="field"><label htmlFor="fmin">Montant à partir de</label><input id="fmin" inputMode="decimal" value={f.min ?? ''} onChange={(e) => set('min')(e.target.value)} /></div>
+      <div className="field"><label htmlFor="fmax">Montant jusqu’à</label><input id="fmax" inputMode="decimal" value={f.max ?? ''} onChange={(e) => set('max')(e.target.value)} /></div>
       <div className="field"><label htmlFor="ff">Du</label><input id="ff" type="date" value={f.from ?? ''} onChange={(e) => set('from')(e.target.value)} /></div>
       <div className="field"><label htmlFor="ft">Au</label><input id="ft" type="date" value={f.to ?? ''} onChange={(e) => set('to')(e.target.value)} /></div>
       <button className="soft" onClick={() => setF({})}>Effacer</button></div></details>
-    <p>{rows.length} opération{rows.length > 1 ? 's' : ''}</p>
-    {days.map(([day, list]) => <div key={day}><h3 className="day">{dayName(day, today)}</h3>{list.map((r) => <button key={r.id} className="line" onClick={() => open(r)}>{r.collection === 'entries' ? <CategoryIcon doc={doc} id={r.categoryId} /> : <i className="cat" aria-hidden>{r.collection === 'transfers' ? <ArrowLeftRight /> : r.collection === 'debts' ? <HandCoins /> : <Scale />}</i>}<span><b>{r.title}</b><small>{[r.type === 'Dépense' ? r.category : r.type, r.member, r.accounts, r.refunded && `remboursé ${format(r.refunded, r.currency)}`].filter(Boolean).join(' · ')}</small></span>
+    <p>{rows.length} opération{rows.length > 1 ? 's' : ''}{paid.map(([k, c, n]) => <span key={k + c}> · {k === 'revenu' ? <><Secret>{format(n, c)}</Secret> reçus</> : `${format(n, c)} payés`} en {showMonth(f.month!).toLowerCase()}</span>)}</p>
+    {days.map(([day, list]) => <div key={day}><h3 className="day">{dayName(day, today)}</h3>{list.map((r) => <button key={r.id} className="line" onClick={() => open(r)}>{r.collection === 'entries' ? <CategoryIcon doc={doc} id={r.categoryId} /> : <i className="cat" aria-hidden>{r.collection === 'transfers' ? <ArrowLeftRight /> : r.collection === 'debts' ? <HandCoins /> : <Scale />}</i>}<span><b>{r.title}</b><small>{[r.type === 'Dépense' ? r.category : r.type, r.beneficiary, r.reason !== r.title && r.reason, r.member, r.accounts, r.refunded && `remboursé ${format(r.refunded, r.currency)}`].filter(Boolean).join(' · ')}</small></span>
       <strong className={r.sign > 0 ? 'green' : ''}>{r.type === 'Dépense' ? `− ${format(r.amount, r.currency)}` : <Secret>{r.sign > 0 ? '+ ' : ''}{format(r.amount, r.currency)}</Secret>}<em className={'tag ' + (r.status === 'impayée' || r.status === 'partielle' ? 'late' : '')}>{r.status}</em></strong></button>)}</div>)}
     {!rows.length && <Empty>Aucune opération ne correspond.</Empty>}
     {rows.length > size && <button className="soft wide" onClick={() => setSize(size + 100)}>Afficher plus</button>}
@@ -122,10 +140,13 @@ function Calendar() {
 }
 
 export function BudgetScreen() {
-  const { doc, month, today, show, go } = useApp()
+  const { doc, month, today, show, go, mutate } = useApp()
   const [currency, setCurrency] = useState<Currency>(doc.settings.country === 'CA' ? 'CAD' : 'XOF')
   const b = findBudget(doc, month, currency), v = b && budgetView(doc, b), past = month < monthOf(today), days = month === monthOf(today) ? daysBetween(today, lastDay(month)) + 1 : 0
   const name = (id: string) => doc.categories.find((c) => c.id === id)?.name ?? ''
+  // Lecture dans la devise du budget affiché, même si les totaux de l'application sont dans l'autre.
+  const seen = useMemo(() => (doc.settings.displayCurrency === currency ? doc : { ...doc, settings: { ...doc.settings, displayCurrency: currency } }), [doc, currency]), status = useMemo(() => new Map(budgetLines(seen, quickView(seen, month, today)).map((l) => [l.categoryId, l])), [seen, month, today]), changes = b ? budgetChanges(b) : []
+  const detail = async (id: string) => { if (doc.settings.displayCurrency !== currency) await mutate((d) => setSettings(d, { displayCurrency: currency })); show(<LineSheet key={id} line={lineOf(seen, id, month, today)} />) }
   return <>
     <div className="switcher" role="group" aria-label="Devise du budget">{CURRENCIES.map((c) => <button key={c} aria-pressed={currency === c} onClick={() => setCurrency(c)}>Budget {LABEL[c]}</button>)}</div>
     <Section title={showMonth(month)} action={!past && <button className="cta small" onClick={() => show(<BudgetForm key={month + currency} month={month} currency={currency} />)}>{b ? 'Réviser' : 'Préparer'}</button>}>
@@ -134,9 +155,11 @@ export function BudgetScreen() {
       {v && b && <><div className="totals"><div><small>Initial</small><b>{format(v.initial, currency)}</b></div><div><small>Révisé</small><b>{format(v.revised, currency)}</b></div><div><small>Payé</small><b>{format(v.actual, currency)}</b></div><div><small>Solde budgétaire</small><b className={v.left < 0 ? 'error' : ''}>{format(v.left, currency)}</b></div></div>
         <div className="bar main"><progress max={v.revised || 1} value={Math.max(0, v.actual)} className={v.left < 0 ? 'over' : ''} aria-label="Budget utilisé" /><small>{v.revised ? Math.round((v.actual * 100) / v.revised) : 0} % utilisé{v.left > 0 && days > 0 && `, soit ${format(Math.floor(v.left / days), currency)} par jour jusqu’à la fin du mois`}</small></div>
         <p>Revenus prévus : <Secret>{format(b.income.revised, currency)}</Secret></p>
-        {v.rows.map((r) => <button className="bar tap" key={r.categoryId} onClick={() => go('journal', { categoryId: r.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={r.categoryId} /><span>{name(r.categoryId)}<b>{format(r.actual, currency)} / {format(r.revised, currency)}</b></span><progress max={r.revised || 1} value={Math.max(0, r.actual)} className={r.left < 0 ? 'over' : ''} aria-label={name(r.categoryId)} />
-          <small className={r.left < 0 ? 'error' : ''}>{r.left < 0 ? 'Dépassement' : 'Reste'} {format(Math.abs(r.left), currency)}{r.initial !== r.revised && ` · initial ${format(r.initial, currency)}`}</small></button>)}
-        {v.outside.length > 0 && <><h3>Hors budget</h3>{v.outside.map((o) => <div className="bar" key={o.categoryId}><span>{name(o.categoryId)}<b className="error">{format(o.actual, currency)}</b></span></div>)}</>}</>}
+        {v.rows.map((r) => { const l = status.get(r.categoryId); return <div className="budgetrow" key={r.categoryId}><button className="bar tap" onClick={() => go('journal', { categoryId: r.categoryId, paidIn: month })}><CategoryIcon doc={doc} id={r.categoryId} /><span>{name(r.categoryId)}<b>{format(r.actual, currency)} / {format(r.revised, currency)}</b></span><progress max={r.revised || 1} value={Math.max(0, r.actual)} className={r.left < 0 ? 'over' : ''} aria-label={name(r.categoryId)} />
+          <small className={r.left < 0 ? 'error' : ''}>{r.left < 0 ? 'Dépassement' : 'Reste'} {format(Math.abs(r.left), currency)}{r.initial !== r.revised && ` · initial ${format(r.initial, currency)}`}{r.revised > 0 && ` · ${Math.round((r.actual * 100) / r.revised)} %`}</small></button>
+          <span className="budgetfoot">{l ? <Status light={l.light} text={l.hidden ? 'Au-delà du budget initial' : l.text} /> : <Status light="neutre" text="Sans montant" />}<button className="soft quiet" aria-label={`Détail : ${name(r.categoryId)}`} onClick={() => void detail(r.categoryId)}>Détail</button></span></div> })}
+        {v.outside.length > 0 && <><h3>Hors budget</h3>{v.outside.map((o) => <div className="bar" key={o.categoryId}><span>{name(o.categoryId)}<b className="error">{format(o.actual, currency)}</b></span></div>)}</>}
+        {changes.length > 0 && <details className="more"><summary>Changements en cours de mois ({changes.length})</summary><Changes list={changes} budgetId={b.id} /></details>}</>}
     </Section></>
 }
 
@@ -149,6 +172,7 @@ export function Accounts() {
     {groups.map(([title, l]) => { const total = cons(l); return l.length ? <Section key={title} title={title} action={<b className="sum"><Secret><Total v={total} /></Secret></b>}><div className="accounts">{l.map((a) => { const Icon = ACCOUNT_ICONS[a.type], b = balance(doc, a, today)
       return <button key={a.id} className="line account" onClick={() => show(<AccountSheet key={a.id} account={a} />)}><i className="cat" aria-hidden><Icon /></i><span><b>{a.name}</b><small>{ACCOUNT_TYPES[a.type]} · {doc.members.find((m) => m.id === a.ownerId)?.name}</small></span><strong className={b < 0 ? 'error' : ''}><Secret>{format(b, a.currency)}</Secret></strong></button> })}</div></Section> : null })}
     {!list.length && <Section title="Comptes"><Empty>Aucun compte.</Empty></Section>}
+    <Reconciliation />
     <RateNote v={groups.map(([, l]) => cons(l))} /></>
 }
 function AccountSheet({ account }: { account: Account }) {
@@ -168,7 +192,7 @@ function Split({ title, by, period }: { title: string; by: 'memberId' | 'nature'
 }
 
 export function Reports() {
-  const { doc, month, today, setMonth } = useApp()
+  const { doc, month, today, setMonth, filters } = useApp(), [mode, setMode] = useState<'' | 'rapport' | 'comparer'>(filters.text === 'rapport' ? 'rapport' : '')
   const [year, setYear] = useState(false), [chosen, setCat] = useState(''), y = month.slice(0, 4)
   // Par défaut, la catégorie active la plus utilisée ; sans opération, la première de la liste.
   const usual = useMemo(() => { const n = new Map<string, number>(); for (const e of live(doc.entries)) n.set(e.categoryId, (n.get(e.categoryId) ?? 0) + 1); return live(doc.categories).filter((c) => c.kind === 'depense' && !c.archived).sort((a, b) => (n.get(b.id) ?? 0) - (n.get(a.id) ?? 0))[0]?.id ?? '' }, [doc]), cat = chosen || usual
@@ -176,8 +200,10 @@ export function Reports() {
   const last = year && y < today.slice(0, 4) ? y + '-12' : month, trackOf = (m: string) => live(doc.entries).filter((e) => (e.categoryId === cat || doc.categories.find((c) => c.id === e.categoryId)?.parentId === cat) && monthOf(e.date) === m)
   const track = Array.from({ length: 12 }, (_, i) => addMonths(last, -i)).map((m) => ({ m, list: trackOf(m) })).filter((x) => x.list.length)
   const bars = rows.slice(0, 12).map((r) => ({ month: r.label, received: r.received.total, spent: r.spent.total }))
+  const tabs = <div className="switcher" role="group" aria-label="Période"><button aria-pressed={!mode && !year} onClick={() => { setMode(''); setYear(false) }}>{showMonth(month)}</button><button aria-pressed={!mode && year} onClick={() => { setMode(''); setYear(true) }}>Année {y}</button><button aria-pressed={mode === 'rapport'} onClick={() => setMode('rapport')}>Rapport</button><button aria-pressed={mode === 'comparer'} onClick={() => setMode('comparer')}>Comparer</button></div>
+  if (mode) return <>{tabs}{mode === 'rapport' ? <ReportScreen /> : <CompareScreen />}</>
   return <>
-    <div className="switcher" role="group" aria-label="Période"><button aria-pressed={!year} onClick={() => setYear(false)}>{showMonth(month)}</button><button aria-pressed={year} onClick={() => setYear(true)}>Année {y}</button></div>
+    {tabs}
     <Section title={`Entrées et sorties ${y}`}><Veil><FlowBars rows={bars} currency={doc.settings.displayCurrency} selected={month} onPick={(m) => { setMonth(m); setYear(false) }} /></Veil></Section>
     <div className="cols"><Section title="Dépenses par catégorie"><Ranking kind="depense" period={period} before={before} /></Section><Section title="Revenus par source"><Ranking kind="revenu" period={period} before={before} /></Section><Split title="Fixes et variables" by="nature" period={period} /><Split title="Dépenses par personne" by="memberId" period={period} /></div>
     <Section title="Suivre un poste"><Pick label="Catégorie" name="track" value={cat} set={setCat} options={categoryOptions(doc, 'depense', cat)} />

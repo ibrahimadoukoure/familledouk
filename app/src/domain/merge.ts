@@ -15,7 +15,7 @@ import { DISPUTABLE, type Disputable } from './disputes'
 import { changeAmount } from './recurring'
 import type { Base, Budget, CollectionName, Debt, Doc, Entry, HistoryItem, Payment, Rate, Recurring } from './types'
 
-const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'recurring', 'entries', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts']
+const NAMES: CollectionName[] = ['members', 'accounts', 'categories', 'recurring', 'entries', 'transfers', 'adjustments', 'budgets', 'goals', 'rates', 'debts', 'checks', 'reports']
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** Contenu utile : ni l'historique ni les horodatages, qui changent sans que la fiche change. */
 const content = (x: Base | undefined) => { if (!x) return ''; const { history: _h, updatedAt: _u, createdAt: _c, ...r } = x; return JSON.stringify(Object.entries(r).sort(([a], [b]) => (a < b ? -1 : 1))) }
@@ -23,6 +23,11 @@ const fieldsOf = (x: Base) => { const { id: _i, history: _h, updatedAt: _u, crea
 /** Une suppression de la version 3.1 ne datait que `deletedAt`. */
 const stamp = (x: Base) => (x.deletedAt && x.deletedAt > x.updatedAt ? x.deletedAt : x.updatedAt)
 const setAside = (kept: Base, other: Base, now: string): Base => ({ ...kept, history: [...kept.history, { at: now, action: 'autre version écartée', before: fieldsOf(other) }] })
+/** Les motifs et clôtures notés des deux côtés sont tous gardés, même quand un seul des deux budgets l'est. */
+const bothLogs = (kept: Budget, other: Budget): Budget => {
+  const all = <T extends { id: string; at: string }>(a: T[] = [], b: T[] = []) => [...a, ...b.filter((x) => !a.some((y) => y.id === x.id))].sort((x, y) => x.at.localeCompare(y.at))
+  return { ...kept, ...(kept.changes || other.changes ? { changes: all(kept.changes, other.changes) } : {}), ...(kept.log || other.log ? { log: all(kept.log, other.log) } : {}) }
+}
 const nameOf = (x: Base) => { const y = x as { title?: string; name?: string; reason?: string; date?: string; month?: string }; return y.title ?? y.name ?? y.reason ?? (y.month ? 'Budget de ' + showMonth(y.month).toLowerCase() : y.date ? 'Fiche du ' + showDate(y.date) : 'Fiche') }
 
 
@@ -98,8 +103,11 @@ export function keepNewer(known: Doc, incoming: Doc, now: string): Merged {
     })
     return touched ? next : list
   }
-  const entries = mend(incoming.entries, known.entries, (y, k) => {
-    if (!k.refunds?.length || y.refunds !== undefined || refundedAmount(k) > paidAmount(y)) return null
+  const entries = mend(incoming.entries, known.entries, (e, k) => {
+    // Registre détaillé : un champ absent n'a pas été vidé, il a été perdu.
+    const lost = (['beneficiary', 'reason', 'proof', 'source', 'budgetMonth', 'withdrawalId', 'use'] as const).filter((f) => k[f] && e[f] === undefined)
+    const y = lost.length ? { ...e, ...Object.fromEntries(lost.map((f) => [f, k[f]])) } : e
+    if (!k.refunds?.length || y.refunds !== undefined || refundedAmount(k) > paidAmount(y)) return lost.length ? y : null
     notes.push(`Le remboursement de « ${y.title} » avait disparu, car un appareil utilise une version plus ancienne. Il est rétabli : retirez-le à nouveau si c’était voulu, et rechargez l’application sur l’autre appareil.`)
     return { ...y, refunds: k.refunds }
   })
@@ -107,9 +115,17 @@ export function keepNewer(known: Doc, incoming: Doc, now: string): Merged {
     if (!k.former?.length || y.former !== undefined) return null
     return { ...y, former: k.former, ...(y.amount === k.amount ? {} : changeAmount({ ...k, start: y.start }, y.amount, y.updatedAt.slice(0, 7) + '-01')) }
   })
-  const plain = (n: 'transfers' | 'adjustments' | 'accounts') => mend(incoming[n] as Base[], known[n] as Base[], () => null)
-  const next = { ...incoming, entries, recurring, transfers: plain('transfers'), adjustments: plain('adjustments'), accounts: plain('accounts') } as Doc
-  return (['entries', 'recurring', 'transfers', 'adjustments', 'accounts'] as const).every((n) => next[n] === incoming[n]) ? { doc: incoming, notes } : { doc: checkDoc(next), notes }
+  const transfers = mend(incoming.transfers, known.transfers, (y, k) => {
+    const same = y.fromId === k.fromId && y.toId === k.toId, use = same && k.use && !y.use, back = same && k.rebuilds && !y.rebuilds
+    return use || back ? { ...y, ...(use ? { use: k.use } : {}), ...(back ? { rebuilds: k.rebuilds } : {}) } : null
+  })
+  const budgets = mend(incoming.budgets, known.budgets, (y, k) => {
+    const lost = (['changes', 'lineNotes', 'saving', 'log'] as const).filter((f) => k[f] && y[f] === undefined)
+    return lost.length ? { ...y, ...Object.fromEntries(lost.map((f) => [f, k[f]])) } : null
+  })
+  const plain = (n: 'adjustments' | 'accounts') => mend(incoming[n] as Base[], known[n] as Base[], () => null)
+  const next = { ...incoming, entries, recurring, budgets, transfers, adjustments: plain('adjustments'), accounts: plain('accounts') } as Doc
+  return (['entries', 'recurring', 'transfers', 'budgets', 'adjustments', 'accounts'] as const).every((n) => next[n] === incoming[n]) ? { doc: incoming, notes } : { doc: checkDoc(next), notes }
 }
 
 export interface Merged { doc: Doc; notes: string[] }
@@ -132,7 +148,7 @@ export function merge(base: Doc, mine: Doc, theirs: Doc, now: string): Merged {
       if (cy === co) { list.push(x); continue }
       if ((DISPUTABLE as readonly string[]).includes(n)) { const j = join(n as Disputable, o, x, y, now); list.push(j.kept); if (j.note) notes.push(j.note); continue }
       const [kept, other] = stamp(x) > stamp(y) ? [x, y] : [y, x]
-      list.push(setAside(kept, other, now))
+      list.push(n === 'budgets' ? bothLogs(setAside(kept, other, now) as Budget, other as Budget) : setAside(kept, other, now))
       notes.push(`« ${nameOf(kept)} » a été modifié sur deux appareils. La version la plus récente est gardée, l’autre figure dans son historique.`)
     }
     put(n, list)
@@ -168,7 +184,7 @@ export function merge(base: Doc, mine: Doc, theirs: Doc, now: string): Merged {
     const twin = budgets[i]!
     if (twin.deletedAt && !b.deletedAt) { budgets[i] = { ...b, id: twin.id, createdAt: twin.createdAt, history: [...twin.history, ...b.history] }; continue }
     if (b.deletedAt || (same(twin.lines, b.lines) && same(twin.income, b.income) && same(twin.unused ?? [], b.unused ?? []))) continue
-    budgets[i] = setAside(twin, b, now) as Budget
+    budgets[i] = bothLogs(setAside(twin, b, now) as Budget, b)
     notes.push(`Le budget de ${showMonth(b.month).toLowerCase()} en ${LABEL[b.currency]} a été préparé sur deux appareils. Celui déjà partagé est gardé, l’autre figure dans son historique.`)
   }
   put('budgets', budgets)

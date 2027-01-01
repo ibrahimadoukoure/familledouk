@@ -1,6 +1,6 @@
 /** Montants de départ du foyer. Ils sont proposés une seule fois : tout choix de l'utilisateur les remplace définitivement. */
 import { monthOf } from './dates'
-import { findBudget, reviseBudget } from './budget'
+import { closureOf, findBudget, reviseBudget } from './budget'
 import { save, setSettings, type Clock } from './commands'
 import { emptyDoc } from './defaults'
 import { live } from './engine'
@@ -24,7 +24,7 @@ export function addHealth(doc: Doc, clock: Clock): { doc: Doc; added: number } {
   const add = (d: Doc, month: string, model: Budget, existing?: Budget) => save(d, 'budgets', reviseBudget(existing, month, 'XOF', model.income.revised,
     [...model.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised })), { categoryId: HEALTH, amount: HEALTH_START }]), clock)
   let next = doc, added = 0
-  for (const b of all) if (b.month >= now && lacksHealth(doc, b.lines)) { next = add(next, b.month, b, b); added++ }
+  for (const b of all) if (b.month >= now && !(b.currency === 'XOF' && closureOf(doc, b.month)) && lacksHealth(doc, b.lines)) { next = add(next, b.month, b, b); added++ }
   // Le mois en cours suit encore le dernier budget : il reçoit le sien, Santé comprise.
   const last = all.filter((b) => b.month < now).sort((a, b) => b.month.localeCompare(a.month))[0]
   if (last && !findBudget(doc, now, 'XOF') && lacksHealth(doc, last.lines)) { next = add(next, now, last); added++ }

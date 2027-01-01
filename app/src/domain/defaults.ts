@@ -1,4 +1,4 @@
-import type { AccountType, Category, Doc, Frequency, Settings } from './types'
+import type { AccountType, Category, Doc, Frequency, FundingSource, Settings } from './types'
 
 const T0 = '1970-01-01T00:00:00.000Z'
 const base = (id: string) => ({ id, createdAt: T0, updatedAt: T0, history: [] })
@@ -8,7 +8,8 @@ type Def = [id: string, name: string, nature: 'fixe' | 'variable', obligatory: b
 const EXPENSES: Def[] = [
   ['logement', 'Logement / Loyer', 'fixe', true],
   ['electricite', 'Électricité', 'fixe', true],
-  ['eau', 'SODECI / Eau', 'variable', true],
+  ['eau', 'SODECI', 'variable', true],
+  ['eau-minerale', 'Eau minérale', 'variable', true],
   ['menage', 'Aide-ménagère', 'fixe', true],
   ['alimentation', 'Alimentation', 'variable', true],
   ['marche', 'Marché', 'variable', true, 'alimentation'],
@@ -48,7 +49,7 @@ const CANADA: Def[] = [
   ['ca-admin', 'Frais administratifs et immigration', 'variable', true],
   ['ca-transport', 'Transport en commun', 'fixe', true, 'transport'],
 ]
-const toCategory = ([id, name, nature, obligatory, parent]: Def): Category => ({
+export const toCategory = ([id, name, nature, obligatory, parent]: Def): Category => ({
   ...base('cat-' + id), name, kind: 'depense', nature, obligatory, archived: false,
   ...(parent ? { parentId: 'cat-' + parent } : {}),
 })
@@ -76,8 +77,8 @@ export function emptyDoc(): Doc {
         ...base('rev-' + (i + 1)), name, kind: 'revenu', nature: i ? 'variable' : 'fixe', obligatory: false, archived: false,
       })),
     ],
-    entries: [], recurring: [], transfers: [], adjustments: [], budgets: [], goals: [], rates: [], debts: [],
-    settings: { ...DEFAULT_SETTINGS, namesStart: true, salaryStart: true },
+    entries: [], recurring: [], transfers: [], adjustments: [], budgets: [], goals: [], rates: [], debts: [], checks: [], reports: [],
+    settings: { ...DEFAULT_SETTINGS, namesStart: true, salaryStart: true, waterStart: true },
   }
 }
 
@@ -101,4 +102,8 @@ export const TIMEZONES: Record<string, string> = {
   'America/Regina': 'Saskatchewan (Regina)',
   'America/Edmonton': 'Rocheuses (Calgary, Edmonton)',
   'America/Vancouver': 'Pacifique (Vancouver)',
+}
+export const SOURCES: Record<FundingSource, string> = {
+  revenus: 'Revenus du mois', report: 'Solde reporté du mois précédent', 'epargne-mois': 'Épargne du mois', 'epargne-passee': 'Épargne des mois précédents',
+  urgence: 'Fonds d’urgence', autres: 'Autres ressources',
 }

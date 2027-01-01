@@ -81,7 +81,7 @@ describe('Reçu rangé automatiquement', () => {
     const d = record(budget(), s); expect(view(d).spent).toBe(17_400); expect(view(undoBatch(d, 'b1', D)).spent).toBe(17_400 - s.parts[1]!.amount); expect(live(d.entries).find((e) => e.categoryId === 'cat-pharmacie')!.note).toBe('Superette les palmiers')
   })
   it('articles dont la somme ne tombe pas juste : un seul poste', () => expect(planReceipt(budget(), MIXED.replace('1 200', '1 700'), 'XOF', T, 'courant').parts).toMatchObject([{ categoryId: 'cat-alimentation', amount: 17_400 }]))
-  it('un mot d’article ne désigne pas une facture de service', () => expect(planReceipt(budget(), 'SUPERETTE LES PALMIERS\n24/12/2026\nEAU MINERALE 1 000\nPAIN 500\nTOTAL 1 500', 'XOF', T, 'courant').parts).toMatchObject([{ categoryId: 'cat-alimentation', amount: 1_500 }]))
+  it('l’eau minérale d’un ticket va dans sa ligne, jamais dans la facture SODECI', () => expect(planReceipt(budget(), 'SUPERETTE LES PALMIERS\n24/12/2026\nEAU MINERALE 1 000\nPAIN 500\nTOTAL 1 500', 'XOF', T, 'courant').parts).toMatchObject([{ categoryId: 'cat-alimentation', amount: 500 }, { categoryId: 'cat-eau-minerale', amount: 1_000 }]))
   it('le doute attend une validation : dépassement, poste ou total incertain, date ancienne', () => {
     const doubts = (raw: string, d = budget()) => planReceipt(d, raw, 'XOF', T, 'courant').doubts.join(' ; ')
     expect(doubts('PHARMACIE DU JARDIN\n20/12/2026\nTOTAL 80 000')).toContain('dépasse ce qui reste pour Santé'); expect(doubts('ETS ZOGBO ET FILS\n20/12/2026\nTOTAL 5 000')).toContain('poste')

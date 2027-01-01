@@ -9,9 +9,9 @@ import { useApp } from './state'
 export function DossierForm({ question: first }: { question: string }) {
   const { doc, today, toast } = useApp(), [question, setQuestion] = useState(first), [rounded, setRounded] = useState(true), [asked, setAsked] = useState(false), [error, setError] = useState('')
   const text = useMemo(() => dossier(doc, today, question, rounded, asked), [doc, today, question, rounded, asked])
-  const copy = async () => { try { await navigator.clipboard.writeText(text); toast('Dossier copié. Collez-le dans l’IA de votre choix.') } catch { setError('La copie automatique est refusée ici. Sélectionnez le texte ci-dessous, puis copiez-le.') } }
+  const copy = async () => { try { await navigator.clipboard.writeText(text); toast('Dossier copié. Collez-le où vous voulez poser la question.') } catch { setError('La copie automatique est refusée ici. Sélectionnez le texte ci-dessous, puis copiez-le.') } }
   return <Sheet title="Question complexe" dirty={false}>
-    <p>Résumé sans noms ni comptes, à coller dans l’IA de votre choix. Les montants sont ceux de votre foyer.</p>
+    <p>Résumé sans noms ni comptes, à copier et à transmettre à la personne ou à l’outil de votre choix. Les montants sont ceux de votre foyer.</p>
     <label className="field">Votre question<textarea rows={3} maxLength={600} value={question} placeholder="Ex. Vaut-il mieux rembourser un prêt ou constituer d’abord une réserve avant de partir au Canada ?" onChange={(e) => setQuestion(e.target.value)} /></label>
     <Check label="Ajouter ma question telle que je l’ai écrite" value={asked} set={setAsked} />
     {asked && <p className="ratenote">Retirez-en les noms, numéros et adresses.</p>}

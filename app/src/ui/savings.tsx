@@ -16,6 +16,7 @@ import { Empty, RateNote, Section } from './parts'
 import { GoalLine } from './projects'
 import { EyeButton, Secret, Veil } from './secret'
 import { Total, useApp } from './state'
+import { SavingMonth, UsesSection } from './uses'
 
 const FREE = 'compte:'
 export function FeedSheet() {
@@ -60,7 +61,7 @@ export function FeedSheet() {
 const ICON: Record<MoveKind, typeof ArrowDownLeft> = { versement: ArrowDownLeft, retrait: ArrowUpRight, interne: ArrowLeftRight, ajustement: Scale }
 const LABELS: Record<MoveKind, string> = { versement: 'Versement', retrait: 'Retrait', interne: 'Entre épargnes', ajustement: 'Ajustement' }
 export function Savings() {
-  const { doc, today, show, go, mutate } = useApp(), month = monthOf(today)
+  const { doc, today, month, show, go, mutate } = useApp()
   const v = useMemo(() => savingsView(doc, month, today), [doc, month, today]), goals = live(doc.goals).filter((g) => !g.archived)
   const [size, setSize] = useState(12), [kind, setKind] = useState<'tout' | 'versement' | 'retrait'>('tout'), [table, setTable] = useState(false), [picked, setPicked] = useState(month)
   const c = doc.settings.displayCurrency, f = (n: number) => format(n, c), moves = v.moves.filter((m) => kind === 'tout' || m.kind === kind), at = v.months.find((m) => m.month === picked) ?? v.months.at(-1)!
@@ -71,6 +72,8 @@ export function Savings() {
       <div className="purseacts"><button className="cta gold" onClick={() => show(<FeedSheet />)}><PiggyBank />Alimenter mon épargne</button><button className="ghost" disabled={!v.pockets.some((p) => p.balance > 0)} onClick={() => show(<TransferForm key="retrait" fromId={v.pockets.find((p) => p.balance > 0)?.account.id} />)}>Retirer</button></div></section>
     <div className="stats"><div><small>Versé en {showMonth(month).split(' ')[0]!.toLowerCase()}</small><b><Secret><Total v={v.monthIn} /></Secret></b></div><div><small>Versé en tout</small><b><Secret><Total v={v.allIn} /></Secret></b></div><div><small>Retiré en tout</small><b><Secret><Total v={v.allOut} /></Secret></b></div></div>
     <RateNote v={[v.total, v.allIn, v.allOut]} />
+    <SavingMonth />
+    <UsesSection />
     {v.pockets.length > 0 && <Section title="Disponible par épargne">{v.pockets.map(({ account: a, balance: b }) => <button className="line" key={a.id} onClick={() => show(<TransferForm key={a.id} toId={a.id} />)}><i className="cat" aria-hidden><PiggyBank /></i><span><b>{a.name}</b></span><strong><Secret>{format(b, a.currency)}</Secret></strong></button>)}</Section>}
     <Section title="Objectifs" action={<span className="actions"><button className="soft" onClick={() => go('projets')}>Gérer</button><button className="soft" onClick={() => show(<GoalForm key="g" kind="projet" />)}>Ajouter</button></span>}>
       {goals.length ? <div className="goals">{goals.map((g) => <GoalLine key={g.id} g={g} />)}</div> : <Empty>Aucun objectif.</Empty>}</Section>

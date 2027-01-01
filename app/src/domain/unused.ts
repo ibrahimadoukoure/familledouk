@@ -16,7 +16,7 @@ function unusedKeys(doc: Doc): Set<string> {
   const out = new Set<string>()
   for (const b of doc.budgets) if (!b.deletedAt) for (const id of b.unused ?? []) {
     const own = new Set(b.lines.map((l) => l.categoryId)), ids = [id, ...doc.categories.filter((c) => c.parentId === id && !own.has(c.id)).map((c) => c.id)]
-    if (doc.entries.some((e) => !e.deletedAt && e.kind === 'depense' && e.currency === b.currency && ids.includes(e.categoryId) && e.payments.some((p) => monthOf(p.date) === b.month))) continue
+    if (doc.entries.some((e) => !e.deletedAt && e.kind === 'depense' && e.currency === b.currency && ids.includes(e.categoryId) && e.payments.some((p) => (e.budgetMonth || monthOf(p.date)) === b.month))) continue
     for (const x of ids) out.add(key(b.month, b.currency, x))
   }
   if (!cache.has(doc.budgets)) cache.set(doc.budgets, new WeakMap())

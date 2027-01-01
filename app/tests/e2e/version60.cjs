@@ -42,11 +42,11 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
   })
   await test('17. Page installée en 5.0 : la 6.0 arrive par le cache hors connexion', async () => {
     await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(300); root = next
-    let seen = ''; for (let i = 0; i < 4 && !/version [67]/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version [67]/.test(seen), seen.slice(0, 200))
+    let seen = ''; for (let i = 0; i < 4 && !/version [678]/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version [678]/.test(seen), seen.slice(0, 200))
   })
   await test('1 et 3. École à 55 000 dès l’ouverture, le reste intact', async () => {
     await unlock(); await p.locator('.demo.notes', { hasText: 'École du petit : 55 000 FCFA par mois' }).waitFor()
-    await tab('Mon mois'); assert(flat(await row('École du petit').innerText()).includes('Prévu ' + SCHOOL)); await tab('Budget'); assert((await main()).includes('École du petit 0 FCFA / 55 000 FCFA')); assert((await main()).includes('/ 9 000 FCFA'))
+    await tab('Mon mois'); assert(flat(await row('École du petit').innerText()).includes('Prévu ' + SCHOOL)); await tab('Budget'); assert((await main()).includes('École du petit 0 FCFA / 55 000 FCFA')); assert((await main()).includes('/ 20 000 FCFA'))
     await p.getByRole('button', { name: 'Mois suivant' }).click(); assert((await main()).includes('55 000 FCFA') || (await main()).includes('Préparer')); await p.getByRole('button', { name: 'Mois précédent' }).click()
   })
   await test('2. Toujours juste après fermeture et réouverture, et modifiable à la main', async () => {
@@ -73,7 +73,7 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     assert.equal(await solde('Courant'), '0 FCFA'); assert.equal(await solde('Réserve'), '450 000 FCFA'); await p.reload(); await unlock(); await eye(); assert.equal(await solde('Réserve'), '450 000 FCFA'); await tab('Épargne'); assert.equal(await p.getByRole('button', { name: /^Annuler le versement/ }).count(), 1); await shot('v60-epargne')
   })
   await test('11. Dépenses à zéro, revenu compté une fois, aucune perte affichée', async () => {
-    await tab('Accueil'); assert((await main()).includes('Dépensé 0 FCFA')); await tab('Vue détaillée'); const t = await main(); assert(t.includes('Revenus encaissés 450 000 FCFA')); assert(t.includes('Dépenses payées 0 FCFA')); assert(!/Virements nets|[−-] ?450 000/.test(t), t); await tab('Mon mois'); assert(!/Virements nets|[−-] ?450 000/.test(await main()))
+    await tab('Accueil'); assert((await main()).includes('Dépenses réalisées 0 FCFA')); await tab('Vue détaillée'); const t = await main(); assert(t.includes('Revenus encaissés 450 000 FCFA')); assert(t.includes('Dépenses payées 0 FCFA')); assert(!/Virements nets|[−-] ?450 000/.test(t), t); await tab('Mon mois'); assert(!/Virements nets|[−-] ?450 000/.test(await main()))
   })
   await test('12. Mois suivant : versé 0, total conservé, école toujours juste', async () => {
     await c.clock.setFixedTime(new Date('2027-01-03T10:00:00Z')); await p.reload(); await unlock(); await eye(); await tab('Épargne'); const t = await main(); assert(t.includes('Versé en janvier 0 FCFA'), t.slice(0, 300)); assert(t.includes('Total épargné 450 000 FCFA')); await tab('Mon mois'); assert(flat(await row('École du petit').innerText()).includes('Prévu ' + SCHOOL))

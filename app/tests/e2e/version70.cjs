@@ -53,12 +53,12 @@ const test = async (n, f) => { try { await f(); results.push(['RÉUSSI', n]) } c
     await spoil(); await enterBad(); await p.locator('[role=alert], .error').first().waitFor(); const t = await body(); assert(/incohérent|illisible/i.test(t), t.slice(0, 300)); assert(!/copie du|Exporter/.test(t), t.slice(0, 400)); await shot('v70-avant-abime')
   })
   await test('La 7.0 arrive par le cache et propose la copie saine et l’export', async () => {
-    root = next; let seen = ''; for (let i = 0; i < 5 && !/version 7/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version 7/.test(seen), seen.slice(0, 200))
+    root = next; let seen = ''; for (let i = 0; i < 5 && !/version [78]/.test(seen); i++) { await p.reload(); await p.waitForTimeout(700); seen = await body() } assert(/version [78]/.test(seen), seen.slice(0, 200))
     await enterBad(); await p.getByText('Votre budget est toujours là').waitFor(); await shot('v70-abime')
     const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exporter mes données' }).click()]); assert(d.suggestedFilename().endsWith('.ffos')); assert(JSON.parse(fs.readFileSync(await d.path(), 'utf8')).cipher)
   })
   await test('Ouvrir la copie : le budget de la veille revient, la version abîmée reste parmi les copies', async () => {
-    await p.getByRole('button', { name: /^Ouvrir la copie du/ }).click(); await answer('Repartir de cette copie'); await p.locator('.top').waitFor(); await eye(); assert.equal(await solde('Courant'), '490 000 FCFA'); await tab('Budget'); assert((await main()).includes('/ 9 000 FCFA'))
+    await p.getByRole('button', { name: /^Ouvrir la copie du/ }).click(); await answer('Repartir de cette copie'); await p.locator('.top').waitFor(); await eye(); assert.equal(await solde('Courant'), '490 000 FCFA'); await tab('Budget'); assert((await main()).includes('/ 20 000 FCFA'))
     const n = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('family-finance-os', 1); r.onsuccess = () => { const q = r.result.transaction('snapshots').objectStore('snapshots').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.map((x) => x.reason)) } } })); assert(n.includes('Version illisible'), JSON.stringify(n))
     await p.reload(); await unlock(); await eye(); assert.equal(await solde('Courant'), '490 000 FCFA')
   })

@@ -1,20 +1,23 @@
 import { useState } from 'react'
-import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, ReceiptText, Target, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, BanknoteArrowDown, BanknoteArrowUp, CalendarClock, ReceiptText, Scale, Target, type LucideIcon } from 'lucide-react'
 import { DECIMALS, effectiveRate, format, LABEL, parseAmount, readRate, sum, toInput, type Currency } from '../domain/money'
 import { isDate, monthOf, showDate, showMonth, type Month } from '../domain/dates'
-import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS } from '../domain/defaults'
-import { balance, live, paidAmount, refundedAmount, remaining } from '../domain/engine'
+import { ACCOUNT_TYPES, FREQUENCIES, LIQUID, METHODS, SOURCES } from '../domain/defaults'
+import { live, paidAmount, refundedAmount, remaining } from '../domain/engine'
 import { setSettings, InvalidError, paymentsFor, remove, restore, save, type PayMode } from '../domain/commands'
 import { carryForward, HEALTH, HEALTH_START, lacksHealth, laterBudgets } from '../domain/start'
 import { findBudget, proposeBudget, reviseBudget } from '../domain/budget'
 import { changeAmount, entryFrom, type Planned } from '../domain/recurring'
-import type { Account, AccountType, Category, CollectionName, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
+import type { Account, AccountType, Category, CollectionName, Doc, Entry, Errors, Frequency, Goal, Payment, Rate, Recurring, Transfer } from '../domain/types'
 import { CategoryIcon, iconName, ICONS } from './icons'
 import { accountOptions, Amount, categoryOptions, Check, Choice, Field, History, memberOptions, Pick, Sheet, Text, useSubmit } from './kit'
 import { ask } from './ask'
 import { RATE_SOURCES } from '../domain/sources'
 import { EyeButton, Secret } from './secret'
 import { useApp } from './state'
+import { directUse, isWithdrawal, sourceOf, spendSavings, withdrawals, withdrawSavings } from '../domain/withdrawals'
+import { AffordForm } from './afford'
+import { UseFields, useOf, type Use } from './uses'
 
 const CUR: [string, string][] = [['XOF', 'FCFA (XOF)'], ['CAD', 'Dollar canadien (CAD)']]
 const METHOD_OPTIONS = METHODS.map((m): [string, string] => [m, m])
@@ -35,26 +38,28 @@ export function DeleteButton({ name, id, label = 'Supprimer' }: { name: Collecti
 }
 
 /** Dépense, facture ou revenu. */
-export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 'revenu'; entry?: Entry; planned?: Planned; preset?: { categoryId?: string; memberId?: string; due?: string; mode?: PayMode } }) {
+export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 'revenu'; entry?: Entry; planned?: Planned; preset?: { categoryId?: string; memberId?: string; due?: string; mode?: PayMode; amount?: number; accountId?: string; title?: string; beneficiary?: string; withdrawalId?: string; unplanned?: boolean } }) {
   const { doc, today, show } = useApp()
   const { errors, setErrors, busy, run } = useSubmit()
   const income = kind === 'revenu'
   const from = entry ?? (planned ? entryFrom(planned) : undefined)
   const pays = entry?.payments ?? [], many = pays.length > 1, only = pays[0]
   const accounts = accountOptions(doc, only?.accountId)
-  const lastAccount = [...live(doc.entries)].reverse().find((e) => e.payments.length && e.kind === kind)?.payments[0]
+  // Une dépense payée par l'épargne reste une exception : elle ne devient pas le compte proposé la fois suivante.
+  const everyday = (id?: string) => doc.accounts.some((a) => a.id === id && LIQUID.includes(a.type))
+  const lastAccount = [...live(doc.entries)].reverse().find((e) => e.kind === kind && everyday(e.payments[0]?.accountId))?.payments[0]
   const firstCat = from?.categoryId ?? preset?.categoryId ?? (income ? 'rev-1' : '')
   const cat0 = doc.categories.find((c) => c.id === firstCat)
-  const defaultAccount = only?.accountId ?? planned?.recurring.accountId ?? (accounts.some(([id]) => id === lastAccount?.accountId) ? lastAccount!.accountId : accounts[0]?.[0] ?? '')
+  const defaultAccount = only?.accountId ?? preset?.accountId ?? planned?.recurring.accountId ?? (accounts.some(([id]) => id === lastAccount?.accountId) ? lastAccount!.accountId : (accounts.find(([id]) => everyday(id)) ?? accounts[0])?.[0] ?? '')
   const paidFrom = doc.accounts.find((a) => a.id === only?.accountId)
   const seeded = only && entry && paidFrom && paidFrom.currency !== entry.currency ? toInput(only.accountAmount, paidFrom.currency) : ''
   const [f, setF] = useState({
-    title: from?.title ?? '', currency: from?.currency ?? doc.accounts.find((a) => a.id === defaultAccount)?.currency ?? doc.settings.displayCurrency as Currency,
-    amount: from ? toInput(from.amount, from.currency) : '', categoryId: firstCat,
+    title: from?.title ?? preset?.title ?? '', currency: from?.currency ?? doc.accounts.find((a) => a.id === defaultAccount)?.currency ?? doc.settings.displayCurrency as Currency,
+    amount: from ? toInput(from.amount, from.currency) : preset?.amount ? toInput(preset.amount, doc.accounts.find((a) => a.id === defaultAccount)?.currency ?? doc.settings.displayCurrency) : '', categoryId: firstCat,
     memberId: from?.memberId ?? preset?.memberId ?? (income ? live(doc.members).find((m) => !m.common)?.id : live(doc.members).find((m) => m.common)?.id) ?? '',
     date: from ? from.date > today && planned ? today : from.date : today, due: from?.due ?? preset?.due ?? '',
-    nature: from?.nature ?? cat0?.nature ?? 'variable', obligatory: from?.obligatory ?? cat0?.obligatory ?? false, unplanned: from?.unplanned ?? false,
-    note: from?.note ?? '', repeat: '',
+    nature: from?.nature ?? cat0?.nature ?? 'variable', obligatory: from?.obligatory ?? cat0?.obligatory ?? false, unplanned: from?.unplanned ?? preset?.unplanned ?? false,
+    note: from?.note ?? '', repeat: '', beneficiary: entry?.beneficiary ?? preset?.beneficiary ?? '', why: entry?.reason ?? '', source: entry?.source ?? '', budgetMonth: entry?.budgetMonth ?? '', proof: entry?.proof ?? '', withdrawalId: entry?.withdrawalId ?? preset?.withdrawalId ?? '',
     mode: (entry ? (remaining(entry) <= 0 ? 'payee' : only ? 'partielle' : 'impayee') : preset?.mode ?? 'payee') as string,
     paid: only && entry ? toInput(only.amount, entry.currency) : '', payDate: only?.date ?? today, accountId: defaultAccount,
     accountAmount: seeded, method: only?.method ?? planned?.recurring.method ?? lastAccount?.method ?? 'Espèces',
@@ -62,6 +67,9 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
   const acc = doc.accounts.find((a) => a.id === f.accountId)
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
   const cross = !!acc && acc.currency !== f.currency
+  /** Dépense prise directement sur une épargne : elle se justifie comme un retrait, sans virement en double. */
+  const [use, setUse] = useState<Use>(() => useOf(entry?.use, firstCat)), fromSavings = !income && !many && f.mode !== 'impayee' && acc?.type === 'epargne' && (!entry || !!entry.use)
+  const [drawn] = useState(() => (income ? [] : withdrawals(doc).filter((w) => w.transfer && w.currency === (from?.currency ?? w.currency) && (w.id === f.withdrawalId || w.unspent !== 0)).slice(0, 12)))
   // Raccourcis : les catégories les plus utilisées, complétées par les plus courantes.
   const [shortcuts] = useState(() => {
     const used = new Map<string, number>(), usable = (id: string) => doc.categories.some((c) => c.id === id && c.kind === kind && !c.archived && !c.deletedAt)
@@ -73,7 +81,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
     const c = doc.categories.find((x) => x.id === id)
     setF((x) => ({ ...x, categoryId: id, ...(c && !entry && !planned ? { nature: c.nature, obligatory: c.obligatory } : {}) }))
   }
-  const again = () => { setErrors({}); setF((x) => ({ ...x, amount: '', title: '', note: '', paid: '', accountAmount: '', repeat: '', unplanned: false })) }
+  const again = () => { setErrors({}); setF((x) => ({ ...x, amount: '', title: '', note: '', paid: '', accountAmount: '', repeat: '', unplanned: false, beneficiary: '', why: '', source: '', budgetMonth: '', proof: '', withdrawalId: '' })); setUse(useOf()) }
   const submit = (after?: () => void) => run((d, clock) => {
     const e: Errors = {}
     const amount = read(f.amount, f.currency, 'amount', e)
@@ -84,7 +92,15 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
     guard(e)
     const payments = paymentsFor(pays, f.mode as PayMode, amount, { date: f.payDate, accountId: f.accountId, amount: part, accountAmount: real, method: f.method }, !cross)
     const title = f.title.trim() || d.categories.find((c) => c.id === f.categoryId)!.name
-    const draft = { ...(entry ? { id: entry.id } : {}), kind, title, amount, currency: f.currency, categoryId: f.categoryId, memberId: f.memberId, date: f.date,
+    // Un champ jamais rempli n'est pas écrit ; un champ vidé garde une chaîne vide.
+    const extra = Object.fromEntries(([['beneficiary', f.beneficiary], ['reason', f.why], ['source', f.source], ['budgetMonth', f.budgetMonth], ['proof', f.proof], ['withdrawalId', f.withdrawalId]] as const).flatMap(([k, v]) => (v.trim() || entry?.[k] !== undefined ? [[k, v.trim()]] : []))) as Partial<Entry>
+    if (fromSavings) {
+      const spent = f.mode === 'partielle' ? part : amount, clear = entry ? { ...d, entries: d.entries.filter((x) => x.id !== entry.id) } : d
+      extra.use = directUse(clear, { ...use, accountId: f.accountId, amount: cross ? real : spent, date: f.payDate, categoryId: f.categoryId }, clock)
+      if (!extra.source) extra.source = sourceOf(clear, f.accountId, cross ? real : spent, f.payDate)
+      extra.reason ||= extra.use.reason; extra.beneficiary ||= extra.use.destination
+    }
+    const draft = { ...(entry ? { id: entry.id } : {}), ...extra, kind, title, amount, currency: f.currency, categoryId: f.categoryId, memberId: f.memberId, date: f.date,
       ...(f.due ? { due: f.due } : {}), nature: f.nature, obligatory: f.obligatory, unplanned: f.unplanned, payments, note: f.note.trim(), ...(entry?.refunds?.length ? { refunds: entry.refunds } : {}),
       ...(from?.recurringId ? { recurringId: from.recurringId, occurrence: from.occurrence!, expected: from.expected! } : {}) }
     if (!f.repeat) return save(d, 'entries', draft, clock)
@@ -119,14 +135,23 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
             <Pick label="Moyen de paiement" name="method" value={f.method} set={set('method')} options={METHOD_OPTIONS} />
           </div>
         </>}
+        {fromSavings && <UseFields value={use} set={setUse} errors={errors} accountId={f.accountId} amount={parseAmount(cross ? f.accountAmount : f.mode === 'partielle' ? f.paid : f.amount, acc!.currency)} date={f.payDate} category={false} />}
         {f.mode !== 'payee' && !income && <Text label="Échéance" name="due" type="date" value={f.due} set={set('due')} errors={errors} />}
       </>}
-      <details open={!!errors.due}><summary>Plus de détails</summary>
+      <details open={!!errors.due || !!errors.budgetMonth || !!f.withdrawalId}><summary>Plus de détails</summary>
         {!income && <>
           <Choice legend="Type" name="nature" value={f.nature} set={set('nature')} options={[['fixe', 'Fixe'], ['variable', 'Variable']]} />
           <Check label="Dépense obligatoire" value={f.obligatory} set={set('obligatory')} />
           <Check label="Dépense imprévue" value={f.unplanned} set={set('unplanned')} />
           {(f.mode === 'payee' || many) && <Text label="Échéance (facultative)" name="due" type="date" value={f.due} set={set('due')} errors={errors} />}
+        </>}
+        {!income && <>
+          <Text label="Bénéficiaire ou fournisseur" name="beneficiary" value={f.beneficiary} set={set('beneficiary')} />
+          {!fromSavings && <Text label="Motif" name="why" value={f.why} set={set('why')} max={200} />}
+          <Pick label="Source du financement" name="source" value={f.source} set={set('source')} empty="Non précisée" options={Object.entries(SOURCES)} />
+          {drawn.length > 0 && !fromSavings && <Pick label="Payée avec un retrait d’épargne" name="withdrawalId" value={f.withdrawalId} set={set('withdrawalId')} empty="Non" options={drawn.map((w): [string, string] => [w.id, `${showDate(w.date)}, ${w.reason || w.pocket}`])} />}
+          <Text label="Mois budgétaire" name="budgetMonth" type="month" value={f.budgetMonth} set={set('budgetMonth')} errors={errors} hint="Vide : le mois du paiement." />
+          <Text label="Justificatif" name="proof" value={f.proof} set={set('proof')} max={200} hint="Numéro ou emplacement du reçu." />
         </>}
         {!entry && !planned && <Pick label="Répéter" name="repeat" value={f.repeat} set={set('repeat')} empty="Une seule fois" options={Object.entries(FREQUENCIES).filter(([k]) => k !== 'perso') as [string, string][]} />}
         <Text label="Note" name="note" value={f.note} set={set('note')} max={300} />
@@ -142,6 +167,7 @@ export function EntryForm({ kind, entry, planned, preset }: { kind: 'depense' | 
           {(entry.refunds ?? []).map((p) => <button type="button" className="line" key={p.id} onClick={() => show(<PayForm key={p.id} entry={entry} payment={p} refund />)}>
             <span><b>{showDate(p.date)}</b><small>{doc.accounts.find((a) => a.id === p.accountId)?.name} · {p.method}</small></span><strong className="green">{format(p.amount, entry.currency)}</strong></button>)}
           {!!entry.refunds?.length && <p>Coût réel après remboursement : <b>{format(paidAmount(entry) - refundedAmount(entry), entry.currency)}</b></p>}</>}</div>}
+      {entry && <p><small>Enregistrée le {showDate(entry.createdAt.slice(0, 10))} · n° {entry.id.slice(0, 8)}</small></p>}
       {entry && <History items={entry.history} currency={entry.currency} />}
     </Sheet>
   )
@@ -153,7 +179,7 @@ export function PayForm({ entry, payment, refund = false }: { entry: Entry; paym
   const { errors, busy, run } = useSubmit()
   const accounts = accountOptions(doc, payment?.accountId), income = entry.kind === 'revenu', left = refund ? paidAmount(entry) - refundedAmount(entry) + (payment?.amount ?? 0) : remaining(entry)
   const paidFrom = doc.accounts.find((a) => a.id === payment?.accountId)
-  const init = payment?.accountId ?? (refund ? entry.payments[0]?.accountId : undefined) ?? doc.recurring.find((r) => r.id === entry.recurringId)?.accountId ?? accounts[0]?.[0] ?? ''
+  const init = payment?.accountId ?? (refund ? entry.payments[0]?.accountId : undefined) ?? doc.recurring.find((r) => r.id === entry.recurringId)?.accountId ?? (accounts.find(([id]) => doc.accounts.some((a) => a.id === id && LIQUID.includes(a.type))) ?? accounts[0])?.[0] ?? ''
   const [f, setF] = useState({ amount: toInput(payment?.amount ?? left, entry.currency), date: payment?.date ?? today, accountId: init, method: payment?.method ?? 'Espèces',
     real: payment && paidFrom && paidFrom.currency !== entry.currency ? toInput(payment.accountAmount, paidFrom.currency) : '' })
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
@@ -194,16 +220,23 @@ export function TransferForm({ transfer, fromId, toId }: { transfer?: Transfer; 
   const from = cur(f.fromId), to = cur(f.toId), exchange = from !== to
   const s = parseAmount(f.sent, from), r = parseAmount(f.received, to)
   const rate = exchange && s && r ? effectiveRate(from === 'XOF' ? s : r, from === 'CAD' ? s : r) : null
+  const [op] = useState(() => crypto.randomUUID()), [use, setUse] = useState<Use>(() => useOf(transfer?.use)), [spend, setSpend] = useState(false), out = isWithdrawal(doc, f)
+  /** Les erreurs d'un retrait s'affichent sous les champs de cet écran. */
+  const named = (fn: () => Doc) => { try { return fn() } catch (x) { if (!(x instanceof InvalidError)) throw x; const { amount, ...r } = x.errors; throw new InvalidError({ ...r, ...(amount ? { sent: amount } : {}) }) } }
   const submit = () => run((d, c) => {
     const e: Errors = {}
     const sent = read(f.sent, from, 'sent', e), received = exchange ? read(f.received, to, 'received', e) : sent, fees = f.fees.trim() ? read(f.fees, from, 'fees', e) : 0
     if (exchange && !f.rateSource.trim()) e.rateSource = 'Indiquez qui a fait le change (banque, application, bureau).'
     guard(e)
-    return save(d, 'transfers', { ...(transfer ? { id: transfer.id, ...(transfer.salaryId ? { salaryId: transfer.salaryId } : {}), ...(transfer.released ? { released: transfer.released } : {}) } : {}), fromId: f.fromId, toId: f.toId, date: f.date, sent, fees, received, ...(exchange ? { rateDate: f.rateDate } : {}), rateSource: exchange ? f.rateSource.trim() : '', note: f.note.trim() }, c)
-  }, exchange ? 'Change enregistré.' : 'Virement enregistré.')
+    if (out) return named(() => {
+      const w = { ...use, op, fromId: f.fromId, toId: f.toId, amount: sent, fees, date: f.date, note: f.note, received, rateSource: f.rateSource.trim() }
+      return spend && !transfer ? spendSavings(d, w, { title: use.reason, memberId: live(d.members).find((m) => m.common)!.id, unplanned: false }, c) : withdrawSavings(d, w, c, transfer?.id)
+    })
+    return save(d, 'transfers', { ...(transfer ? { id: transfer.id, ...(transfer.salaryId ? { salaryId: transfer.salaryId } : {}), ...(transfer.released ? { released: transfer.released } : {}), ...(transfer.rebuilds ? { rebuilds: transfer.rebuilds } : {}) } : {}), fromId: f.fromId, toId: f.toId, date: f.date, sent, fees, received, ...(exchange ? { rateDate: f.rateDate } : {}), rateSource: exchange ? f.rateSource.trim() : '', note: f.note.trim() }, c)
+  }, out ? (spend ? 'Retrait et dépense enregistrés.' : 'Retrait enregistré.') : exchange ? 'Change enregistré.' : 'Virement enregistré.')
   if (accounts.length < 2 && !transfer) return <Sheet title="Virement" dirty={false}><p>Il faut au moins deux comptes. Créez-les dans l’onglet Comptes.</p></Sheet>
   return (
-    <Sheet title={transfer ? 'Modifier le virement' : 'Virement ou change'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={transfer && <DeleteButton name="transfers" id={transfer.id} />}>
+    <Sheet title={out ? (transfer ? 'Modifier le retrait' : 'Retirer de l’épargne') : transfer ? 'Modifier le virement' : 'Virement ou change'} submit="Enregistrer" onSubmit={submit} errors={errors} busy={busy} danger={transfer && <DeleteButton name="transfers" id={transfer.id} />}>
       <Pick label="Depuis" name="fromId" value={f.fromId} set={set('fromId')} errors={errors} options={accounts} />
       <Pick label="Vers" name="toId" value={f.toId} set={set('toId')} errors={errors} options={accounts} />
       <Amount label="Montant envoyé, hors frais" name="sent" currency={from} value={f.sent} set={set('sent')} errors={errors} />
@@ -213,6 +246,8 @@ export function TransferForm({ transfer, fromId, toId }: { transfer?: Transfer; 
           <Text label="Date du taux" name="rateDate" type="date" value={f.rateDate} set={set('rateDate')} /></div></>}
       <div className="two"><Amount label="Frais" name="fees" currency={from} value={f.fees} set={set('fees')} errors={errors} hint="Vide si aucun." />
         <Text label="Date" name="date" type="date" value={f.date} set={set('date')} errors={errors} /></div>
+      {out && <UseFields value={use} set={setUse} errors={errors} accountId={f.fromId} amount={s} date={f.date} />}
+      {out && !transfer && <Check label="La dépense est déjà faite : l’enregistrer aussi" value={spend} set={setSpend} />}
       <Text label="Note" name="note" value={f.note} set={set('note')} />
       {transfer && <History items={transfer.history} />}
     </Sheet>
@@ -241,26 +276,6 @@ export function AccountForm({ account }: { account?: Account }) {
       <p>Solde au début de cette journée.</p>
       {account && <Check label="Compte archivé (masqué des saisies, historique conservé)" value={f.archived} set={set('archived')} />}
       {account && <History items={account.history} currency={account.currency} />}
-    </Sheet>
-  )
-}
-
-export function ReconcileForm({ account }: { account: Account }) {
-  const { doc, today } = useApp()
-  const { errors, busy, run } = useSubmit()
-  const now = balance(doc, account, today)
-  const [real, setReal] = useState(''), [reason, setReason] = useState('')
-  const n = parseAmount(real, account.currency)
-  return (
-    <Sheet title={`Rapprocher : ${account.name}`} submit="Enregistrer l’écart" errors={errors} busy={busy} onSubmit={() => run((d, c) => {
-      const e: Errors = {}, value = read(real, account.currency, 'real', e)
-      guard(e)
-      return save(d, 'adjustments', { accountId: account.id, date: today, amount: value - now, reason: reason.trim() }, c)
-    }, 'Écart enregistré.')}>
-      <p>Solde calculé : <b>{format(now, account.currency)}</b>. Cherchez d’abord une opération oubliée. L’écart restant sera tracé, sans compter comme revenu ni dépense.</p>
-      <Amount label="Solde réel" name="real" currency={account.currency} value={real} set={setReal} errors={errors} />
-      {n !== null && <p className="note">Écart : {format(n - now, account.currency)}</p>}
-      <Text label="Motif" name="reason" value={reason} set={setReason} errors={errors} />
     </Sheet>
   )
 }
@@ -347,6 +362,7 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
     const p = budget ? { income: budget.income.revised, lines: budget.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised })) } : withStart(proposeBudget(doc, month, currency, carry))
     return { income: toInput(p.income, currency), lines: p.lines.map((l) => ({ id: l.categoryId, text: toInput(l.amount, currency) })) }
   }
+  const [why, setWhy] = useState(''), { today } = useApp(), started = !!budget && month <= monthOf(today)
   const [spread, setSpread] = useState(true), later = budget ? laterBudgets(doc, budget) : []
   const [carry, setCarry] = useState(false), [f, setF] = useState(() => seed(false))
   const name = (id: string) => doc.categories.find((c) => c.id === id)?.name ?? ''
@@ -355,8 +371,10 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
     const e: Errors = {}
     const inc = f.income.trim() ? read(f.income, currency, 'income', e) : 0
     const lines = f.lines.map((l) => ({ categoryId: l.id, amount: l.text.trim() ? read(l.text, currency, l.id, e) : 0 }))
+    const was = new Map(budget?.lines.map((l) => [l.categoryId, l.revised])), moved = started && (budget!.income.revised !== inc || lines.some((l) => (was.get(l.categoryId) ?? 0) !== l.amount) || [...was].some(([id, n]) => n && !lines.some((l) => l.categoryId === id)))
+    if (moved && !why.trim()) e.why = 'Indiquez pourquoi le budget change en cours de mois.'
     guard(e)
-    const kept = save(d, 'budgets', reviseBudget(findBudget(d, month, currency), month, currency, inc, lines), c), saved = currency === 'XOF' ? setSettings(kept, { healthStart: true }) : kept
+    const kept = save(d, 'budgets', reviseBudget(findBudget(d, month, currency), month, currency, inc, lines), { ...c, reason: why }), saved = currency === 'XOF' ? setSettings(kept, { healthStart: true }) : kept
     return budget && spread ? carryForward(saved, findBudget(saved, month, currency)!, { income: budget.income.revised, lines: budget.lines.map((l) => ({ categoryId: l.categoryId, amount: l.revised })) }, c) : saved
   }, budget && spread && later.length ? 'Budget enregistré, mois suivants compris.' : 'Budget enregistré. Les prochains mois partiront de ces montants.')
   return (
@@ -369,6 +387,7 @@ export function BudgetForm({ month, currency }: { month: Month; currency: Curren
         <button type="button" className="soft" aria-label={'Retirer ' + name(l.id)} onClick={() => { setErrors({}); setF((x) => ({ ...x, lines: x.lines.filter((y) => y.id !== l.id) })) }}>Retirer</button></div>)}
       <Pick label="Ajouter un poste" name="add" value="" set={(id) => id && !f.lines.some((l) => l.id === id) && setF((x) => ({ ...x, lines: [...x.lines, { id, text: '' }] }))} empty="Choisir une catégorie" options={categoryOptions(doc, 'depense')} />
       {later.length > 0 && <Check label={`Appliquer aussi ces changements aux mois suivants déjà préparés (${later.map((b) => showMonth(b.month).toLowerCase()).join(', ')})`} value={spread} set={setSpread} />}
+      {started && <Text label="Motif du changement" name="why" value={why} set={setWhy} errors={errors} />}
       <p className="note">Total des enveloppes : <b>{format(total, currency)}</b>. Reste à répartir : <b className={income < total ? 'error' : ''}><Secret>{format(income - total, currency)}</Secret></b></p>
     </Sheet>
   )
@@ -422,6 +441,7 @@ export function AddMenu() {
     ['Revenu', 'Salaire, prime, activité…', BanknoteArrowDown, 'in', () => show(<EntryForm key="r" kind="revenu" />)],
     ['Facture à payer', 'Sans débit immédiat', ReceiptText, '', () => show(<EntryForm key="f" kind="depense" preset={{ mode: 'impayee' }} />)],
     ['Virement, épargne ou change', 'Entre vos comptes', ArrowLeftRight, '', () => show(<TransferForm key="t" />)],
+    ['Peut-on se le permettre ?', 'Simuler une dépense', Scale, '', () => show(<AffordForm key="s" />)],
     ['Charge récurrente', 'Proposée à chaque échéance', CalendarClock, '', () => show(<RecurringForm key="c" />)],
     ['Projet d’épargne', 'Objectif et échéance', Target, '', () => show(<GoalForm key="g" />)],
   ]

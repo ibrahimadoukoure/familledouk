@@ -64,7 +64,17 @@ export interface Entry extends Base {
   recurringId?: string; occurrence?: ISODate; expected?: number
   /** Lot qui a créé la fiche, si elle vient de « Mon mois ». */
   quick?: string | true
+  /** Registre détaillé, facultatif. Un champ vidé garde une chaîne vide : une version plus ancienne qui l'aurait perdu se distingue ainsi d'un choix. */
+  beneficiary?: string; reason?: string; proof?: string
+  source?: FundingSource | ''
+  /** Mois dont le budget porte la dépense, s'il diffère du mois du paiement. Les comptes, eux, suivent toujours la date du paiement. */
+  budgetMonth?: Month | ''
+  /** Dépense payée directement par une épargne : mêmes précisions qu'un retrait. */
+  use?: SavingUse
+  /** Retrait d'épargne qui a financé cette dépense. */
+  withdrawalId?: string
 }
+export type FundingSource = 'revenus' | 'report' | 'epargne-mois' | 'epargne-passee' | 'urgence' | 'autres'
 
 export type Frequency = 'hebdo' | 'mensuel' | 'trimestriel' | 'annuel' | 'perso'
 export interface Recurring extends Base {
@@ -92,6 +102,16 @@ export interface Transfer extends Base {
   salaryId?: string
   /** Clôture d'un mois : postes dont le reste a été mis dans la Cagnotte. */
   released?: string[]
+  /** Retrait d'épargne : pourquoi, pour quoi, et s'il doit être reconstitué. */
+  use?: SavingUse
+  /** Versement qui reconstitue ce retrait d'épargne. */
+  rebuilds?: string
+}
+export interface SavingUse {
+  reason: string; categoryId: string; destination: string
+  /** Solde du compte d'épargne juste avant et juste après, au moment de l'enregistrement. */
+  before: number; after: number
+  rebuild: boolean; rebuildBy?: ISODate
 }
 
 /** Écart constaté au rapprochement : ni revenu ni dépense, toujours motivé. */
@@ -106,6 +126,27 @@ export interface Budget extends Base {
   unused?: string[]
   /** Mois clôturé sans versement dans la Cagnotte, budget dépassé par exemple. `released` : restes qui ne sont plus réservés. */
   closed?: { released: string[] }
+  /** Chaque changement de montant prévu, avec son motif. L'initial, lui, ne bouge plus. */
+  changes?: BudgetChange[]
+  /** Observations par poste. */
+  lineNotes?: Record<string, string>
+  /** Objectif d'épargne du mois, et ce qui est prévu. Repris des mois précédents quand il manque. */
+  saving?: { goal: number; planned: number }
+  /** Clôtures et réouvertures du mois. */
+  log?: MonthLog[]
+}
+/** `categoryId` vaut « revenus » pour les revenus prévus. */
+export interface BudgetChange { id: string; at: string; categoryId: string; from: number; to: number; reason: string; by?: string }
+export interface MonthLog { id: string; at: string; action: 'clôture' | 'réouverture'; reason: string; by?: string }
+
+/** Solde réel relevé sur un compte à une date. L'écart se recalcule toujours : une opération oubliée, saisie ensuite, l'explique. */
+export interface BalanceCheck extends Base { accountId: string; date: ISODate; real: number; /** Solde calculé au moment du relevé. */ expected: number; note: string }
+/** Chiffres d'un mois, tels qu'ils étaient à sa clôture. */
+export interface ClosedReport extends Base {
+  month: Month; currency: Currency; closedAt: string
+  figures: Record<string, number>
+  rows: { categoryId: string; name: string; initial: number; revised: number; actual: number }[]
+  watch: string[]
 }
 
 export interface Goal extends Base {
@@ -150,6 +191,8 @@ export interface Settings {
   schoolStart?: true
   /** Les salaires réguliers sont comptés comme reçus au jour de paie : le choix de l'utilisateur vaut ensuite. */
   salaryStart?: true
+  /** SODECI et eau minérale ont leurs deux lignes : elles ne seront plus ajoutées d'office. */
+  waterStart?: true
   /** Ancienne épargne automatique (4.6 à 5.0), encore lue puis retirée : aucun versement n'est plus décidé par l'application. */
   autoSave?: { memberId: string; accountId: string; since: ISODate }
   /** Conseils du coach marqués comme traités, pour une semaine donnée (lundi). */
@@ -163,6 +206,8 @@ export interface Doc {
   budgets: Budget[]; goals: Goal[]; rates: Rate[]
   /** Absent des budgets écrits avant la 7.0 : `checkDoc` le remplace par une liste vide. */
   debts: Debt[]
+  /** Absents des budgets écrits avant la 8.0. */
+  checks: BalanceCheck[]; reports: ClosedReport[]
   settings: Settings
   /** Notes libres par mois. Aucun effet sur les calculs. */
   monthNotes?: Record<Month, string>

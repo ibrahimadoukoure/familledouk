@@ -39,7 +39,7 @@ export function SalaryForm() {
   </Sheet>
 }
 
-const USUAL = ['logement', 'electricite', 'eau', 'menage', 'internet', 'telephone', 'loisirs', 'education', 'assurances', 'abonnements'].map((x) => 'cat-' + x)
+const USUAL = ['logement', 'electricite', 'eau', 'eau-minerale', 'menage', 'internet', 'telephone', 'loisirs', 'education', 'assurances', 'abonnements'].map((x) => 'cat-' + x)
 export function ChargesForm() {
   const { doc, today } = useApp()
   const { errors, busy, run } = useSubmit()

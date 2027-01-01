@@ -18,6 +18,7 @@ import { Disputes } from './disputes'
 import { Explorer } from './explorer'
 import { Balance, Pots } from './pots'
 import { PlanInline } from './plan'
+import { LineSheet, TickRecap } from './ticks'
 import { Unspent } from './unspent'
 import { closureOf } from '../domain/pots'
 import { Steps } from './home'
@@ -47,7 +48,7 @@ export function Simple() {
   const [seen, setSeen] = useState(month)
   if (seen !== month) { setSeen(month); setOpen(''); setAmount(''); setDate(payDay(month, today)); setError('') }
   if (!live(doc.accounts).length) return <Steps />
-  const future = month > monthOf(today), from = v.accounts.find((a) => a.id === account) ?? v.accounts[0], blocked = busy || future || !from
+  const future = month > monthOf(today), from = v.accounts.find((a) => a.id === account) ?? v.accounts[0], shut = !!closureOf(doc, month), blocked = busy || future || !from || shut
   const released = new Set(closureOf(doc, month)?.released)
   const covered = v.lines.filter(isDone).length, counted = v.lines.filter((l) => l.planned > 0).length
 
@@ -101,7 +102,7 @@ export function Simple() {
   const row = (l: QuickLine) => {
     const done = isDone(l) && !l.unused, share = l.planned > 0 ? Math.min(100, Math.round((l.paid * 100) / l.planned)) : 0, on = open === l.id
     const typed = on ? parseAmount(amount, v.currency) : null, sum = typed === null ? null : total ? typed : l.paid + typed, gap = sum === null || l.planned <= 0 ? null : sum - l.planned
-    const tick = l.planned > 0 && !l.paid && !closed, editable = l.planned > 0 && month >= monthOf(today)
+    const tick = l.planned > 0 && !l.paid && !closed, editable = l.planned > 0 && month >= monthOf(today) && !closed
     return <form id={on ? 'ligne-ouverte' : undefined} className={'dkline' + (done ? ' ok' : l.unused ? ' off' : '') + (on ? ' on' : '')} key={l.id} onSubmit={submit(l)} noValidate>
       <div className="dkrow">
         {l.planned > 0 ? <button type="button" className="dkcheck" role="checkbox" aria-checked={done} aria-label={`${done ? 'Annuler' : 'Marquer réglé'} : ${l.name}`} disabled={blocked} onClick={() => void (done ? undo(l) : pay(l))}><i>{done && <Check />}</i></button>
@@ -121,6 +122,7 @@ export function Simple() {
         <div className="dksend"><label>Date<input type="date" value={date} min={month + '-01'} max={month === monthOf(today) ? today : lastDay(month)} onChange={(e) => setDate(e.target.value)} /></label></div>
         <span className="actions"><button type="button" className="soft quiet" onClick={() => toggle(l)}>Fermer</button>
           {l.paid > 0 && <button type="button" className="soft quiet" onClick={() => void undo(l)}>Annuler la dernière saisie</button>}
+          <button type="button" className="soft quiet" onClick={() => show(<LineSheet key={l.id} line={l} />)}>Détail</button>
           <button type="button" className="soft quiet" onClick={() => go('journal', { categoryId: l.categoryId, paidIn: month })}>Opérations</button></span></div>}
     </form>
   }
@@ -141,6 +143,8 @@ export function Simple() {
       <section className="dkpanel" id="cocher">
         <div className="sub"><h2>À cocher</h2>{v.accounts.length > 1 && <label className="dkaccount">Compte<span className="sr"> utilisé</span><select value={from?.id} onChange={(e) => setAccount(e.target.value)}>{v.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}</div>
         {(future || !from) && <p>{future ? 'Mois à venir.' : !from ? `Aucun compte en ${unit} ouvert à cette date. Ajoutez-en un dans Comptes, ou changez la devise affichée.` : ''}</p>}
+        {shut && <p className="note">Mois clôturé. Rouvrez-le plus bas pour le corriger.</p>}
+        <TickRecap v={v} />
         {v.budget === 'repris' && <p className="note">Montants repris du dernier budget.</p>}
         <div className="dkpills" role="group" aria-label="Filtrer les postes">{FILTERS.map((x) => <button key={x} aria-pressed={filter === x} onClick={() => setFilter(x)}>{x}</button>)}</div>
         {shown.map(([t, l]) => <div key={t}><h3 className="dkhead">{t}<small aria-hidden>Montant réel</small></h3>{l.map(row)}</div>)}
