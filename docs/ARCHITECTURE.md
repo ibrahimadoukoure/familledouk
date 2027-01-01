@@ -244,3 +244,4 @@ Règles de calcul :
 - Une reconstitution est un versement : elle entre dans l'épargne nette du mois.
 - 8.0.1 : `settings.mineralStart` marque l'ajout unique de l'eau minérale. Seule cette mise à jour écrit dans un budget passé, celui de décembre 2026.
 - 8.1 : la Cagnotte (`acc-cagnotte`) garde le type `epargne`, mais n'est jamais de l'épargne. Tester `isSaving` ou `isUnused`, jamais `type === 'epargne'`, sauf pour les contrôles communs (solde négatif, rapprochement).
+- 8.1.1 : `movePayday` ne modifie jamais le début d'une règle qui a des échéances. L'ancienne est archivée ou arrêtée, une nouvelle `<id>-<date>` prend la suite.

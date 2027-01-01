@@ -1,5 +1,12 @@
 # Journal de développement
 
+## 1er janvier 2027 : version 8.1.1, soldes d'un mois passé et vraie date de paie
+
+- « Comptes » et l'accueil montraient les soldes du jour même avec un mois passé choisi. Ils montrent maintenant ceux du dernier jour de ce mois, avec la date.
+- La mise en route propose le 1er du mois comme jour de paie, et un salaire automatique est compté ce jour-là sans confirmation. « Comptes » le signale et « Changer la date » le corrige (`movePayday`, `upkeep.ts`) : une date à venir retire la paie jusqu'à ce jour, les mois passés ne bougent pas.
+
+Statut : TERMINÉE ET TESTÉE dans Chromium, données fictives (330 unitaires, 4 étapes `version811.cjs`, anciens parcours rejoués). Non exécutés : vrais téléphones, Safari, Firefox, serveur réel. Publication soumise à l'accord de l'utilisateur.
+
 ## 1er janvier 2027 : version 8.1, épargne et argent non utilisé séparés
 
 Demande : voir l'épargne d'un côté et le budget non utilisé de l'autre.

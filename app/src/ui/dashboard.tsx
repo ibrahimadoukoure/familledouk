@@ -39,7 +39,8 @@ export function Dashboard() {
   const lines = [...v.lines].filter((l) => l.planned > 0).sort((a, b) => Number(a.left === 0) - Number(b.left === 0) || b.paid / b.planned - a.paid / a.planned || b.planned - a.planned).slice(0, 5)
   const goals = live(doc.goals).filter((g) => !g.archived).slice(0, 3)
   const waiting = awaitingClosure(doc, addMonths(monthOf(today), -1), today)
-  const held = (l: ReturnType<typeof pocketsOf>) => consolidate(doc, l.map((a) => ({ amount: balance(doc, a, today), currency: a.currency, date: today })), today)
+  const day = month < monthOf(today) ? lastDay(month) : today
+  const held = (l: ReturnType<typeof pocketsOf>) => consolidate(doc, l.map((a) => ({ amount: balance(doc, a, day), currency: a.currency, date: day })), today)
   const openDue = (key: string) => {
     const e = doc.entries.find((x) => x.id === key)
     if (e) return show(<PayForm key={e.id} entry={e} />)
@@ -55,8 +56,8 @@ export function Dashboard() {
       {canRead() && <button onClick={() => { go('simple'); setTimeout(() => { document.getElementById('lire-recu')?.click(); document.getElementById('saisie')?.scrollIntoView() }, 60) }}><i><Camera /></i>Reçu</button>}
       <button onClick={() => go('simple')}><i><ListChecks /></i>Cocher</button><button onClick={() => show(<TransferForm key="t" />)}><i><ArrowLeftRight /></i>Virement</button><button onClick={() => show(<AffordForm />)}><i><Scale /></i>Simuler</button></div>
     <div className="cols pilot"><Situation p={p} /><Execution p={p} /><SavingBlock p={p} /><Actions p={p} /></div>
-    <section className="card saver"><button className="saverinfo" onClick={() => go('epargne')}><i className="cat gold" aria-hidden><PiggyBank /></i><span><b>Mon épargne</b><small><Secret><Total v={held(pocketsOf(doc))} /></Secret></small></span></button><EyeButton /><button className="soft" aria-label="Alimenter mon épargne" onClick={() => show(<FeedSheet />)}>Alimenter</button>
-      <button className="saverinfo" onClick={() => go('epargne')}><i className="cat" aria-hidden><Archive /></i><span><b>Non utilisé</b><small><Secret><Total v={unusedHeld(doc, today)} /></Secret>{waiting > 0 && <> · à mettre à part <Secret>{format(waiting, 'XOF')}</Secret></>}</small></span><ChevronRight /></button>
+    <section className="card saver">{day !== today && <p className="asof">Au {showDate(day)}</p>}<button className="saverinfo" onClick={() => go('epargne')}><i className="cat gold" aria-hidden><PiggyBank /></i><span><b>Mon épargne</b><small><Secret><Total v={held(pocketsOf(doc))} /></Secret></small></span></button><EyeButton /><button className="soft" aria-label="Alimenter mon épargne" onClick={() => show(<FeedSheet />)}>Alimenter</button>
+      <button className="saverinfo" onClick={() => go('epargne')}><i className="cat" aria-hidden><Archive /></i><span><b>Non utilisé</b><small><Secret><Total v={unusedHeld(doc, day, today)} /></Secret>{waiting > 0 && <> · à mettre à part <Secret>{format(waiting, 'XOF')}</Secret></>}</small></span><ChevronRight /></button>
       <button className="saverinfo" onClick={() => go('comptes')}><i className="cat" aria-hidden><Wallet /></i><span><b>Comptes courants</b><small><Secret><Total v={held(live(doc.accounts).filter((a) => LIQUID.includes(a.type) && !a.archived))} /></Secret></small></span><ChevronRight /></button></section>
     <Charts p={p} />
     <div className="cols">

@@ -3,8 +3,8 @@
  * Chacune est idempotente, signalée à l'utilisateur, et ne revient jamais sur un choix déjà fait.
  */
 import { format } from './money'
-import { monthOf, showDate, type ISODate } from './dates'
-import { InvalidError, save, setSettings, type Clock } from './commands'
+import { addDays, isDate, monthOf, showDate, type ISODate } from './dates'
+import { InvalidError, remove, save, setSettings, type Clock } from './commands'
 import { FIRST_NAMES } from './defaults'
 import { live, SALARY } from './engine'
 import { entryFrom, pending, type Planned } from './recurring'
@@ -12,7 +12,7 @@ import { stopAutoSave } from './savings'
 import { awaitsSchool, correctSchool, SCHOOL_AMOUNT } from './school'
 import { addHealth, awaitsHealth, HEALTH_START } from './start'
 import { addMineral, awaitsMineral, awaitsWater, splitWater, WATER } from './water'
-import type { Doc } from './types'
+import type { Doc, Entry, Recurring } from './types'
 
 const plainName = (m: { id: string; name: string }) => FIRST_NAMES.find((n) => n.id === m.id && n.was === m.name)
 export const awaitsNames = (doc: Doc) => !doc.settings.namesStart && live(doc.members).some(plainName)
@@ -57,6 +57,27 @@ export function receiveIncomes(doc: Doc, clock: Clock): { doc: Doc; notes: strin
     } catch (e) { if (!(e instanceof InvalidError)) throw e }
   }
   return { doc: next, notes }
+}
+
+export interface AutoPay { entry: Entry; recurring: Recurring; date: ISODate }
+/** Salaires de ce mois que l'application a comptés d'elle-même, à la date de paie réglée : personne n'a confirmé leur arrivée. */
+export const autoPays = (doc: Doc, today: ISODate): AutoPay[] => live(doc.entries).flatMap((entry) => {
+  const p = entry.payments[0], recurring = live(doc.recurring).find((r) => r.id === entry.recurringId && !r.archived)
+  return entry.kind === 'revenu' && recurring && entry.payments.length === 1 && p!.id.startsWith('paie-') && p!.date <= today && monthOf(p!.date) === monthOf(today) ? [{ entry, recurring, date: p!.date }] : []
+})
+/**
+ * Corrige la date de paie d'un salaire compté automatiquement, ce mois-ci et les suivants. Date à venir : il redevient attendu et se comptera ce jour-là.
+ * Les mois précédents ne changent pas : l'ancienne règle s'arrête et une autre prend la suite.
+ */
+export function movePayday(doc: Doc, entryId: string, date: ISODate, clock: Clock): Doc {
+  const x = autoPays(doc, clock.today).find((y) => y.entry.id === entryId)
+  if (!x || x.date === date) return doc
+  const first = monthOf(clock.today) + '-01'
+  if (!isDate(date) || monthOf(date) !== monthOf(clock.today)) throw new InvalidError({ [entryId]: 'Choisissez une date de ce mois.' })
+  const { entry, recurring: r } = x, { createdAt: _c, updatedAt: _u, history: _h, ...base } = r, id = `${r.id}-${date}`
+  const ended = save(doc, 'recurring', r.start >= first ? { ...r, archived: true } : { ...r, end: addDays(first, -1) }, clock), next = save(ended, 'recurring', { ...base, id, start: date, skipped: [] }, clock)
+  return date > clock.today ? remove(next, 'entries', entry.id, clock)
+    : save(next, 'entries', { ...entry, recurringId: id, occurrence: date, date, due: date, payments: [{ ...entry.payments[0]!, date }] }, clock)
 }
 
 /** Salaires qui reviennent chaque mois, mais dont la réception attend encore une confirmation. */
